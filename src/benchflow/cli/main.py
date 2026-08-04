@@ -1234,7 +1234,10 @@ def eval_metrics(
 def eval_view(
     rollout_dir: Annotated[
         Path,
-        typer.Argument(help="Rollout or job directory with trajectories"),
+        typer.Argument(
+            help="Rollout/job directory, or a trajectory .jsonl file "
+            "(e.g. trajectory/llm_trajectory.jsonl)"
+        ),
     ],
     port: Annotated[int, typer.Option(help="Server port")] = 8888,
 ) -> None:

@@ -12,6 +12,7 @@ _THINKING_PREVIEW = 600  # max chars for thinking block preview
 _ARGS_PREVIEW = 300  # max chars for tool args display
 _CONTENT_PREVIEW = 200  # max chars for write/agent content preview
 _RESULT_PREVIEW = 300  # max chars for result summary
+_SUMMARY_PREVIEW = 120  # short preview in collapsed <summary> labels
 
 
 def render_turn(events: list[dict], turn_number: int, prompt: str = "") -> str:
@@ -392,6 +393,312 @@ body {{ font-family: -apple-system, sans-serif; background: #0d1117; color: #c9d
 </body></html>"""
 
 
+def _find_trial_dir(path: Path) -> Path:
+    """Locate the trial directory that owns a trajectory file.
+
+    Trajectory files normally live in ``<trial>/trajectory/*.jsonl`` while
+    ``result.json``/``prompts.json`` sit one level up in the trial root. Walk
+    up at most one level to find them.
+    """
+    for cand in (path.parent, path.parent.parent):
+        if (cand / "result.json").exists() or (cand / "prompts.json").exists():
+            return cand
+    return path.parent
+
+
+def render_jsonl_file(path: Path, prompts: list[str] | None = None) -> str:
+    """Render a single trajectory ``.jsonl`` file as HTML.
+
+    Routes by filename: ``llm_trajectory.jsonl`` (raw LiteLLM HTTP captures,
+    OpenAI Chat Completions shape) and ``acp_trajectory.jsonl`` (high-level
+    ACP events) each have their own renderer. Any other ``.jsonl`` is treated
+    as a raw LLM capture.
+    """
+    trial_dir = _find_trial_dir(path)
+    if path.name == "acp_trajectory.jsonl":
+        return _render_acp_trajectory(trial_dir, path, prompts)
+    return _render_llm_trajectory(trial_dir, path, prompts)
+
+
+def _stringify_content(content) -> str:
+    """Flatten an OpenAI message ``content`` (str | list of parts) to text."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        out = []
+        for part in content:
+            if isinstance(part, dict):
+                if part.get("type") == "text":
+                    out.append(part.get("text", ""))
+                else:
+                    out.append(json.dumps(part, ensure_ascii=False))
+            else:
+                out.append(str(part))
+        return "\n".join(out)
+    return str(content)
+
+
+def _msg_preview(msg: dict) -> str:
+    """One-line preview for a message's collapsed <summary>."""
+    tool_calls = msg.get("tool_calls") or []
+    if tool_calls:
+        names = ", ".join(
+            str((tc.get("function") or {}).get("name", "?")) for tc in tool_calls
+        )
+        return f"[{len(tool_calls)} tool_call → {names}]"
+    text = _stringify_content(msg.get("content")).strip().replace("\n", " ")
+    return text[:_SUMMARY_PREVIEW] + ("…" if len(text) > _SUMMARY_PREVIEW else "")
+
+
+def _details(summary: str, inner: str, open_attr: bool = False, cls: str = "") -> str:
+    """A native collapsible <details> block (no JS needed)."""
+    open_flag = " open" if open_attr else ""
+    class_attr = f' class="{cls}"' if cls else ""
+    return (
+        f"<details{class_attr}{open_flag}><summary>{summary}</summary>"
+        f"{inner}</details>"
+    )
+
+
+def _render_llm_message(msg: dict) -> str:
+    """Render one request message as a collapsible block with full content."""
+    role = msg.get("role", "?")
+    inner = []
+    tool_call_id = msg.get("tool_call_id")
+    if tool_call_id is not None:
+        inner.append(
+            '<div class="kv"><span class="k">tool_call_id</span>'
+            f'<span class="v">{html.escape(str(tool_call_id))}</span></div>'
+        )
+    name = msg.get("name")
+    if name:
+        inner.append(
+            '<div class="kv"><span class="k">name</span>'
+            f'<span class="v">{html.escape(str(name))}</span></div>'
+        )
+    content_text = _stringify_content(msg.get("content"))
+    if content_text:
+        inner.append(f'<pre class="full">{html.escape(content_text)}</pre>')
+    for tc in msg.get("tool_calls", []) or []:
+        fn = tc.get("function", {}) or {}
+        inner.append(
+            '<div class="kv"><span class="k">tool_call</span>'
+            f' <span class="tool-name">{html.escape(str(fn.get("name", "?")))}</span>'
+            f' <span class="muted">{html.escape(str(tc.get("id", "")))}</span></div>'
+        )
+        inner.append(f'<pre class="full">{html.escape(str(fn.get("arguments", "")))}</pre>')
+    summary = (
+        f'<span class="role {html.escape(role)}">{html.escape(role)}</span> '
+        f'<span class="muted">{html.escape(_msg_preview(msg))}</span>'
+    )
+    return _details(summary, "".join(inner), cls="msg-block")
+
+
+def _render_llm_trajectory(
+    rollout_dir: Path, llm_path: Path, prompts: list[str] | None
+) -> str:
+    """Render a LiteLLM LLM trajectory JSONL (raw HTTP captures) as full HTML.
+
+    Each line is one request→response exchange in OpenAI Chat Completions
+    shape. Everything is shown verbatim — the complete system prompt, every
+    message in the accumulated history, the full tool definitions, the
+    model's reasoning_content, tool results, and per-exchange token usage.
+    Long sections live behind <details> so the page stays navigable; expand
+    on demand.
+    """
+    exchanges = [
+        json.loads(line)
+        for line in llm_path.read_text().splitlines()
+        if line.strip()
+    ]
+
+    result_data = {}
+    result_path = rollout_dir / "result.json"
+    if result_path.exists():
+        result_data = json.loads(result_path.read_text())
+
+    blocks = []
+    total_prompt = 0
+    total_completion = 0
+
+    for idx, ex in enumerate(exchanges, 1):
+        request = ex.get("request", {}) or {}
+        response = ex.get("response", {}) or {}
+        body = request.get("body", {}) or {}
+        resp_body = response.get("body", {}) if isinstance(response, dict) else {}
+        usage = resp_body.get("usage", {}) or {}
+        prompt_tok = usage.get("prompt_tokens") or 0
+        comp_tok = usage.get("completion_tokens") or 0
+        total_prompt += prompt_tok
+        total_completion += comp_tok
+
+        model = html.escape(str(body.get("model", "?")))
+        status = response.get("status_code", "?")
+        dur = ex.get("duration_ms", "?")
+
+        inner = []
+
+        # Request params (everything in body except messages/tools/input).
+        # `input` is LiteLLM's Responses-style echo of `messages` minus the
+        # system message — pure redundancy, so exclude it to avoid confusion.
+        req_meta = {
+            k: v for k, v in body.items() if k not in ("messages", "tools", "input")
+        }
+        if req_meta:
+            inner.append(
+                _details(
+                    '<span class="sec">request</span>',
+                    f'<pre class="full">{html.escape(json.dumps(req_meta, indent=2, ensure_ascii=False))}</pre>',
+                    open_attr=True,
+                    cls="section",
+                )
+            )
+
+        # Tools — full definitions, collapsed (large, stable across turns).
+        tools = body.get("tools", []) or []
+        if tools:
+            inner.append(
+                _details(
+                    '<span class="sec">tools</span> '
+                    f'<span class="muted">({len(tools)})</span>',
+                    f'<pre class="full">{html.escape(json.dumps(tools, indent=2, ensure_ascii=False))}</pre>',
+                    cls="section",
+                )
+            )
+
+        # Messages — full accumulated history incl. system, each folded.
+        messages = body.get("messages", []) or []
+        if messages:
+            mblocks = "".join(_render_llm_message(m) for m in messages)
+            inner.append(
+                _details(
+                    '<span class="sec">messages</span> '
+                    f'<span class="muted">({len(messages)})</span>',
+                    mblocks,
+                    open_attr=True,
+                    cls="section",
+                )
+            )
+
+        # Response — assistant output, expanded by default.
+        rinner = []
+        choices = resp_body.get("choices", []) or []
+        if choices:
+            msg = choices[0].get("message", {}) or {}
+            reasoning = msg.get("reasoning_content") or msg.get("reasoning")
+            if reasoning:
+                rinner.append(
+                    _details(
+                        '<span class="role thinking">reasoning</span>',
+                        f'<pre class="full thinking-pre">{html.escape(str(reasoning))}</pre>',
+                        cls="section",
+                    )
+                )
+            content_text = _stringify_content(msg.get("content"))
+            if content_text:
+                rinner.append(
+                    '<div class="kv"><span class="role assistant">content</span></div>'
+                    f'<pre class="full">{html.escape(content_text)}</pre>'
+                )
+            for tc in msg.get("tool_calls", []) or []:
+                fn = tc.get("function", {}) or {}
+                rinner.append(
+                    '<div class="kv"><span class="role tool">tool_call</span>'
+                    f' <span class="tool-name">{html.escape(str(fn.get("name", "?")))}</span>'
+                    f' <span class="muted">{html.escape(str(tc.get("id", "")))}</span></div>'
+                    f'<pre class="full">{html.escape(str(fn.get("arguments", "")))}</pre>'
+                )
+            finish = choices[0].get("finish_reason")
+            if finish:
+                rinner.append(
+                    '<div class="kv"><span class="k">finish_reason</span>'
+                    f'<span class="v">{html.escape(str(finish))}</span></div>'
+                )
+        if usage:
+            rinner.append(
+                '<div class="kv"><span class="k">usage</span>'
+                f'<span class="v">{html.escape(json.dumps(usage, ensure_ascii=False))}</span></div>'
+            )
+        inner.append(
+            _details(
+                '<span class="sec">response</span>',
+                "".join(rinner),
+                open_attr=True,
+                cls="section",
+            )
+        )
+
+        summary = (
+            f"exchange {idx} · {model} · HTTP {status} · {dur} ms · "
+            f"in={prompt_tok} out={comp_tok}"
+        )
+        blocks.append(
+            _details(html.escape(summary), "".join(inner), open_attr=True, cls="exchange")
+        )
+
+    # Result summary
+    if result_data:
+        agent = html.escape(str(result_data.get("agent_name", "?")))
+        rewards = result_data.get("rewards", {})
+        n_tools = result_data.get("n_tool_calls", 0)
+        blocks.append(
+            '<div class="step result">'
+            '<div class="step-header"><span class="label result">RESULT</span></div>'
+            f'<div class="msg">Agent: {agent} | Rewards: {rewards} | '
+            f"Tool calls: {n_tools}</div></div>"
+        )
+
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>benchflow — {html.escape(llm_path.name)}</title>
+<style>
+* {{ margin: 0; padding: 0; box-sizing: border-box; }}
+body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 20px; max-width: 1080px; margin: 0 auto; }}
+.header {{ border-bottom: 1px solid #30363d; padding-bottom: 16px; margin-bottom: 24px; }}
+.header h1 {{ font-size: 20px; color: #f0f6fc; margin-bottom: 8px; }}
+.meta {{ display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: #8b949e; }}
+.meta span {{ background: #161b22; padding: 4px 10px; border-radius: 6px; border: 1px solid #30363d; }}
+details {{ margin: 6px 0; background: #161b22; border: 1px solid #30363d; border-radius: 6px; }}
+details > summary {{ cursor: pointer; padding: 8px 12px; font-size: 13px; color: #c9d1d9; user-select: none; }}
+details[open] > summary {{ border-bottom: 1px solid #30363d; margin-bottom: 6px; }}
+details.exchange {{ background: #0d1117; }}
+details.exchange > summary {{ font-weight: 600; color: #f0f6fc; background: #161b22; }}
+details.section {{ margin: 6px 12px; background: #0d1117; }}
+details.msg-block {{ margin: 4px 12px; background: #0d1117; border-left: 3px solid #30363d; }}
+details.msg-block > summary {{ font-size: 12px; }}
+.sec {{ color: #58a6ff; font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .5px; }}
+.role {{ font-family: monospace; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; text-transform: uppercase; }}
+.role.system {{ background: #2d333b; color: #79c0ff; }}
+.role.user {{ background: #1f3a5f; color: #58a6ff; }}
+.role.assistant {{ background: #1a2f1a; color: #3fb950; }}
+.role.tool {{ background: #3b2a1a; color: #f0883e; }}
+.role.thinking {{ background: #2a1f3a; color: #bc8cff; font-style: italic; }}
+.muted {{ color: #8b949e; }}
+.kv {{ display: flex; gap: 8px; align-items: baseline; padding: 2px 12px; font-size: 12px; }}
+.kv .k {{ color: #8b949e; min-width: 90px; }}
+.kv .v {{ color: #c9d1d9; word-break: break-word; }}
+.tool-name {{ background: #2d333b; color: #f0883e; padding: 1px 6px; border-radius: 4px; font-family: monospace; font-size: 11px; font-weight: 600; }}
+pre.full {{ font-size: 12px; color: #c9d1d9; background: #010409; padding: 10px 12px; margin: 4px 12px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; max-height: 600px; overflow: auto; }}
+pre.full.thinking-pre {{ color: #bc8cff; font-style: italic; border-left: 3px solid #484f58; }}
+.step.result {{ background: #1a2f1a; border: 1px solid #238636; border-radius: 6px; padding: 10px 14px; margin-top: 16px; }}
+.step-header {{ margin-bottom: 6px; }}
+.label {{ padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px; text-transform: uppercase; }}
+.label.result {{ background: #1a2f1a; color: #3fb950; }}
+.msg {{ font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }}
+</style></head><body>
+<div class="header">
+<h1>{html.escape(llm_path.name)}</h1>
+<div class="meta">
+<span>exchanges: {len(exchanges)}</span>
+<span>prompt tokens: {total_prompt}</span>
+<span>completion tokens: {total_completion}</span>
+</div>
+</div>
+{"".join(blocks)}
+</body></html>"""
+
+
 def _join_with_divider(blocks: list[str]) -> str:
     return '<div class="turn-divider"></div>'.join(blocks)
 
@@ -399,21 +706,27 @@ def _join_with_divider(blocks: list[str]) -> str:
 def serve(
     rollout_path: str, port: int = 8888, prompts: list[str] | None = None
 ) -> None:
-    """Serve a trial directory as a web page."""
+    """Serve a trial directory or a single trajectory .jsonl file as a web page."""
     from http.server import HTTPServer, SimpleHTTPRequestHandler
 
     path = Path(rollout_path)
-    if not path.is_dir():
-        print(f"Not a directory: {path}")
+
+    if path.is_file() and path.suffix == ".jsonl":
+        html_content = render_jsonl_file(path, prompts)
+        out_dir = path.parent
+    elif path.is_dir():
+        html_content = render_rollout(path, prompts)
+        if html_content == _NO_TRAJECTORIES_HTML:
+            # Don't write a blank trajectory.html into an unrelated directory or
+            # start a server for nothing — fail fast like the not-a-directory path.
+            print(f"No trajectories found in {path}")
+            sys.exit(1)
+        out_dir = path
+    else:
+        print(f"Not a directory or .jsonl file: {path}")
         sys.exit(1)
 
-    html_content = render_rollout(path, prompts)
-    if html_content == _NO_TRAJECTORIES_HTML:
-        # Don't write a blank trajectory.html into an unrelated directory or
-        # start a server for nothing — fail fast like the not-a-directory path.
-        print(f"No trajectories found in {path}")
-        sys.exit(1)
-    (path / "trajectory.html").write_text(html_content)
+    (out_dir / "trajectory.html").write_text(html_content)
 
     print(f"Trajectory viewer: http://localhost:{port}")
     print(f"Trial: {path}")
@@ -436,9 +749,56 @@ def serve(
         print("\nStopped.")
 
 
+def _write_trajectory_html(jsonl_path: Path) -> Path:
+    """Render one trajectory .jsonl to a sibling .html and return its path."""
+    html_content = render_jsonl_file(jsonl_path)
+    out = jsonl_path.with_suffix(".html")
+    out.write_text(html_content)
+    return out
+
+
+def _find_trajectory_jsonls(root: Path) -> list[Path]:
+    """All ``*.jsonl`` inside directories named ``trajectory`` under ``root``.
+
+    Matches ``<root>/trajectory/*.jsonl`` (root is a rollout) and
+    ``<root>/**/trajectory/*.jsonl`` (root is a run/job directory). Files in
+    sibling folders such as ``agent/`` are intentionally excluded.
+    """
+    traj_dirs: list[Path] = []
+    if root.name == "trajectory" and root.is_dir():
+        traj_dirs.append(root)
+    traj_dirs.extend(p for p in root.rglob("trajectory") if p.is_dir())
+    files: list[Path] = []
+    for td in sorted(set(traj_dirs)):
+        files.extend(td.glob("*.jsonl"))
+    return sorted(set(files))
+
+
+def generate_html(target: str) -> list[Path]:
+    """Render trajectory .jsonl file(s) to HTML without starting a server.
+
+    A ``.jsonl`` file renders to a sibling ``.html``. A directory renders
+    every ``.jsonl`` inside ``trajectory/`` folders found beneath it (e.g.
+    ``<rollout>/trajectory/{acp,llm}_trajectory.jsonl``), each to its own
+    ``.html``. Files outside ``trajectory/`` (``agent/acp_trajectory.jsonl``,
+    ``results.jsonl``, ``rewards.jsonl``) are skipped.
+    """
+    path = Path(target)
+    if path.is_file() and path.suffix == ".jsonl":
+        return [_write_trajectory_html(path)]
+    if path.is_dir():
+        traj_files = _find_trajectory_jsonls(path)
+        if not traj_files:
+            print(f"No trajectory/*.jsonl files under {path}")
+            sys.exit(1)
+        return [_write_trajectory_html(p) for p in traj_files]
+    print(f"Not a directory or .jsonl file: {path}")
+    sys.exit(1)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python -m benchflow.viewer <rollout_dir> [port]")
+        print("Usage: python -m benchflow.trajectories.viewer <dir or .jsonl>")
         sys.exit(1)
-    port = int(sys.argv[2]) if len(sys.argv) > 2 else 8888
-    serve(sys.argv[1], port)
+    for out in generate_html(sys.argv[1]):
+        print(f"wrote {out}")
