@@ -94,6 +94,12 @@ class ProviderConfig:
     credential_files: list[dict] = field(default_factory=list)
     # Files to write into container (e.g. GCP ADC).
     # Each dict: {"path": str, "env_source": str, "post_env": {k: v} (optional)}
+    # Preferred upstream wire protocol when routed through the LiteLLM proxy,
+    # overriding the agent's own protocol (litellm does any cross-protocol
+    # translation). Used when one endpoint bills differently from another —
+    # e.g. Zhipu's GLM coding plan covers only the anthropic endpoint, so glm
+    # forces anthropic upstream even for openai-wire agents (opencode).
+    proxy_upstream_protocol: str | None = None
 
     @property
     def all_endpoints(self) -> dict[str, str]:
@@ -310,6 +316,17 @@ PROVIDERS: dict[str, ProviderConfig] = {
         auth_env="GLM_API_KEY",
         url_params={"base_url": "GLM_BASE_URL"},
         model_prefixes=["glm"],
+        endpoints={
+            # Zhipu's Anthropic-compatible surface. The GLM coding plan only
+            # bills against THIS endpoint (the openai paas/v4 endpoint goes to
+            # pay-as-you-go balance), so route every litellm-routed agent here:
+            # claude-agent-acp natively, opencode via litellm openai->anthropic
+            # translation (see proxy_upstream_protocol below).
+            "anthropic-messages": "https://open.bigmodel.cn/api/anthropic",
+        },
+        # Force all litellm-routed agents through the anthropic endpoint above so
+        # they bill against the coding plan, not the openai pay-as-you-go balance.
+        proxy_upstream_protocol="anthropic-messages",
         models=[
             {
                 "id": "glm-5.1",

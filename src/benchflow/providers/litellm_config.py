@@ -275,14 +275,34 @@ def _route_registered_provider(
             litellm_params=params,
         )
 
-    protocol = (
-        "openai-completions"
-        if "openai-completions" in provider_cfg.all_endpoints
-        else provider_cfg.api_protocol
-    )
+    # A provider can force its LiteLLM upstream protocol regardless of the
+    # agent's wire protocol (proxy_upstream_protocol) — litellm then does any
+    # cross-protocol translation. Used so all agents bill against one endpoint:
+    # e.g. glm forces anthropic upstream (coding plan) even for openai-wire
+    # agents like opencode, which would otherwise hit the pay-as-you-go openai
+    # endpoint. Then try the agent's own protocol, then the openai-first default.
+    forced = provider_cfg.proxy_upstream_protocol
+    agent_protocol = (env.get("BENCHFLOW_PROVIDER_PROTOCOL") or "").strip()
+    if forced and forced in provider_cfg.all_endpoints:
+        protocol = forced
+    elif agent_protocol and agent_protocol in provider_cfg.all_endpoints:
+        protocol = agent_protocol
+    else:
+        protocol = (
+            "openai-completions"
+            if "openai-completions" in provider_cfg.all_endpoints
+            else provider_cfg.api_protocol
+        )
     explicit_api_base = (env.get("BENCHFLOW_PROVIDER_BASE_URL") or "").strip()
     explicit_api_key = (env.get("BENCHFLOW_PROVIDER_API_KEY") or "").strip()
-    if explicit_api_base and explicit_api_key:
+    if forced and forced in provider_cfg.all_endpoints:
+        # proxy_upstream_protocol overrides api_base too: the forced endpoint
+        # (e.g. glm anthropic for the coding plan) is what the upstream must hit
+        # — not BENCHFLOW_PROVIDER_BASE_URL, which resolve_provider_env recorded
+        # for the AGENT's protocol (openai paas/v4 for opencode) and would make
+        # litellm POST anthropic to /v4/v1/messages -> 404.
+        api_base = resolve_base_url(provider_cfg, env, protocol=forced)
+    elif explicit_api_base and explicit_api_key:
         api_base = explicit_api_base
     else:
         try:
