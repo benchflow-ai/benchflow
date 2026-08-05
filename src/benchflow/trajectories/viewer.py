@@ -723,7 +723,13 @@ def serve(
             sys.exit(1)
         out_dir = path
     else:
-        print(f"Not a directory or .jsonl file: {path}")
+        if not path.exists():
+            print(
+                f"路径不存在: {path}\n"
+                "  (检查路径拼写,或 SynologyDrive 按需同步是否已完成下载)"
+            )
+            sys.exit(1)
+        print(f"类型不支持(需为目录或 .jsonl 文件): {path}")
         sys.exit(1)
 
     (out_dir / "trajectory.html").write_text(html_content)
@@ -757,6 +763,22 @@ def _write_trajectory_html(jsonl_path: Path) -> Path:
     return out
 
 
+def _write_trajectory_json(jsonl_path: Path) -> Path:
+    """把一个 trajectory .jsonl（每行一个紧凑 JSON）格式化为同名 .json 数组。
+
+    便于在 IDE 中折叠/展开阅读——原始 .jsonl 每行是一个紧凑单行 JSON，
+    而 llm_trajectory 单行可包含整个请求历史，不可读。
+    """
+    records = [
+        json.loads(line)
+        for line in jsonl_path.read_text().splitlines()
+        if line.strip()
+    ]
+    out = jsonl_path.with_suffix(".json")
+    out.write_text(json.dumps(records, indent=2, ensure_ascii=False))
+    return out
+
+
 def _find_trajectory_jsonls(root: Path) -> list[Path]:
     """All ``*.jsonl`` inside directories named ``trajectory`` under ``root``.
 
@@ -774,26 +796,42 @@ def _find_trajectory_jsonls(root: Path) -> list[Path]:
     return sorted(set(files))
 
 
-def generate_html(target: str) -> list[Path]:
-    """Render trajectory .jsonl file(s) to HTML without starting a server.
+def _resolve_trajectory_files(target: str) -> list[Path]:
+    """Resolve ``target`` to the list of trajectory ``.jsonl`` files to render.
 
-    A ``.jsonl`` file renders to a sibling ``.html``. A directory renders
-    every ``.jsonl`` inside ``trajectory/`` folders found beneath it (e.g.
-    ``<rollout>/trajectory/{acp,llm}_trajectory.jsonl``), each to its own
-    ``.html``. Files outside ``trajectory/`` (``agent/acp_trajectory.jsonl``,
+    Shared by :func:`generate_html` and :func:`generate_json` so both produce
+    artifacts for the same set of files. A ``.jsonl`` file maps to itself; a
+    directory maps to every ``.jsonl`` inside ``trajectory/`` folders beneath
+    it. Files outside ``trajectory/`` (``agent/acp_trajectory.jsonl``,
     ``results.jsonl``, ``rewards.jsonl``) are skipped.
     """
     path = Path(target)
     if path.is_file() and path.suffix == ".jsonl":
-        return [_write_trajectory_html(path)]
+        return [path]
     if path.is_dir():
         traj_files = _find_trajectory_jsonls(path)
         if not traj_files:
             print(f"No trajectory/*.jsonl files under {path}")
             sys.exit(1)
-        return [_write_trajectory_html(p) for p in traj_files]
-    print(f"Not a directory or .jsonl file: {path}")
+        return traj_files
+    if not path.exists():
+        print(
+            f"路径不存在: {path}\n"
+            "  (检查路径拼写,或 SynologyDrive 按需同步是否已完成下载)"
+        )
+        sys.exit(1)
+    print(f"类型不支持(需为目录或 .jsonl 文件): {path}")
     sys.exit(1)
+
+
+def generate_html(target: str) -> list[Path]:
+    """Render trajectory .jsonl file(s) to HTML without starting a server."""
+    return [_write_trajectory_html(p) for p in _resolve_trajectory_files(target)]
+
+
+def generate_json(target: str) -> list[Path]:
+    """Render trajectory .jsonl file(s) to formatted, human-readable JSON."""
+    return [_write_trajectory_json(p) for p in _resolve_trajectory_files(target)]
 
 
 if __name__ == "__main__":
@@ -801,4 +839,6 @@ if __name__ == "__main__":
         print("Usage: python -m benchflow.trajectories.viewer <dir or .jsonl>")
         sys.exit(1)
     for out in generate_html(sys.argv[1]):
+        print(f"wrote {out}")
+    for out in generate_json(sys.argv[1]):
         print(f"wrote {out}")
