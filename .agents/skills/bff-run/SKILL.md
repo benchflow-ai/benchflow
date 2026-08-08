@@ -5,7 +5,7 @@ description: Launch or repeat local BenchFlow Fast mounted evaluations with the 
 
 # Run BFF
 
-Run from the `benchflow-fast` repository root. Use a direct absolute task path and a new absolute jobs directory for every rollout. Never add, pass, print, or override API-key variables on the command line.
+Run from the `benchflow-fast` repository root. Use a direct absolute task path and a new absolute jobs directory for every rollout. Never add, pass, print, or override API-key variables on the command line. Start the rollout directly; do not run a separate credential preflight unless the user explicitly requests one. Treat the rollout's first provider request as the credential check and report authentication failures from the rollout.
 
 Start from this template:
 

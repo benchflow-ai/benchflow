@@ -188,3 +188,4 @@ context/
 tutorials/
 .playwright-mcp/
 /.claude/handoffs
+.codex/
