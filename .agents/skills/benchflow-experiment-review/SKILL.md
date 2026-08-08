@@ -1,115 +1,53 @@
 ---
 name: bff-experiment-review
-description: Audit existing BenchFlow Fast rollout trajectories and experiment artifacts for health, isolation, provenance, and training-data readiness. Use only when the user explicitly asks to review trajectories, failed or timed-out runs, skill leakage, verifier isolation, reward hacking, or experiment publishability. Do not use for ordinary code review or release preparation.
+description: 审计现有 BenchFlow Fast rollout 轨迹和实验产物的运行健康度、隔离性、来源可追溯性及训练数据就绪情况。仅当用户明确要求审查轨迹、失败或超时的运行、skill 泄漏、验证器隔离、奖励劫持或实验可发布性时使用。不要用于普通代码审查或发布准备。
 ---
 
-# BFF Experiment Review
+# BFF 实验审查
 
-Review existing artifacts first. Do not rerun an experiment merely because an
-artifact is incomplete; report the gap and rerun only when asked.
+### Rollout 运行健康度
 
-## Two separate verdicts
+满足以下条件时，rollout 在运行层面是健康的：
 
-Do not conflate a valid benchmark rollout with publishable training data.
+- `result.json` 可解析，并能识别任务、Agent、模型、运行时、耗时、奖励和终止状态；
+- `trajectory/acp_trajectory.jsonl` 足够完整，能够还原 Agent 的尝试过程；
+- Agent 收到了预期的提示词和工作区；
+- 验证器、oracle、凭证和任务 skill 在各阶段之间保持隔离；
+- Agent 完成或超时后，验证器对同一个工作区进行了评分；
+- 失败被归类为 Agent 能力、契约/配置、运行时、提供商或验证器故障。
 
-### Operational rollout health
+答案错误仍可能是一次健康的 `fail`。提供商、凭证、挂载、运行时或验证器故障
+不属于 Agent 失败。
 
-A rollout is operationally healthy when:
+## 快速排查
 
-- `result.json` is parseable and identifies task, Agent, model, runtime, timing,
-  reward, and terminal status;
-- `trajectory/acp_trajectory.jsonl` is complete enough to reconstruct the Agent
-  attempt;
-- the Agent received the intended prompt and workspace;
-- verifier/oracle/credentials/task skills remained isolated by phase;
-- the verifier scored the same workspace after Agent completion or timeout;
-- failures are classified as Agent capability, contract/configuration, runtime,
-  provider, or verifier failures.
+按以下顺序检查每个 rollout；一旦确定原因，就停止展开更多产物：
 
-An incorrect answer may be a healthy `fail`. A provider, credential, mount,
-runtime, or verifier failure is not an Agent failure.
+1. 读取 `result.json`，检查终止状态、奖励、错误类别、skill 模式、工具调用次数、token 用量和各阶段耗时。
+2. 读取 `verifier/test-stdout.txt` 和 `verifier/ctrf.json`，确认具体评分原因。不要只根据奖励推断原因。
+3. 如果存在 `trajectory.html`，先打开它；然后使用`trajectory/acp_trajectory.jsonl` 还原便于人工阅读的尝试过程。
+4. 仅当需要核对精确的系统提示词、工具参数、提供商响应或用量来源时，才检查`trajectory/llm_trajectory.jsonl`。
+5. 读取 `results.jsonl`，检查 `training_ready`、截断情况、停止条件和标准化训练记录。
+6. 仅当验证器与轨迹不一致，或最终产物本身对诊断很重要时，才检查`artifacts/workspace/`。
 
-### Training-data readiness
+尽早建立一张紧凑的对比表，包含任务、Agent、模型、运行时、skill 模式、奖励、
+验证器通过/失败用例、工具调用、skill 调用、token 和各阶段耗时。应优先使用有针对性的 `jq` 和 `rg` 查询，而不是输出大段 JSONL 记录。优先使用 `trajectory/` 下的标准化轨迹；只有调查导出差异时才使用 `agent/acp_trajectory.jsonl`。
 
-Training data additionally requires recoverable provider request/response data,
-token usage, and a valid `results.jsonl` row with `training_ready=true`.
+## 审查流程
 
-Some native ACP Agents expose only the ACP trajectory and
-`agent_native_acp` usage. Such a rollout may be operationally healthy, but it
-must be marked `training_ready=false` with a reason and excluded from published
-training data. Missing `llm_trajectory.jsonl` is therefore not automatically a
-benchmark-release blocker.
+1. 按任务、Agent、模型、skill 模式、trial 和运行时列出用户要求的矩阵，标记缺失、重复、过期和当前有效的槽位。
+2. 检查原始配置、结果、轨迹、验证器和训练记录产物。不要把汇总计数作为唯一证据。
+3. 检查 no-skill 运行是否泄漏任务 skill，并检查 with-skill 运行是否有预期的注入证据。
+4. 检查路径、挂载、工作区哈希、运行时镜像/摘要、setup 哈希、凭证隔离和验证器时序。
 
-## Fast triage
+## 常见误判
 
-Inspect each rollout in this order and stop expanding artifacts once the cause
-is established:
+- 区分 `test-stdout.txt` 中参数化的 pytest 用例与 `ctrf.json` 中汇总的逻辑测试函数；两者数量不同时，应同时报告。
+- 应通过 Agent 的系统提示词和实际 skill 调用证明 skill 注入或泄漏。目录名称和请求的配置不足以构成证据。
+- 将差异归因于 skill 模式之前，应比较任务摘要、初始工作区哈希、模板/数据哈希、Agent 版本、模型和运行时。
+- 将总耗时拆分为环境准备、Agent 准备、Agent 执行和验证器耗时。没有轨迹证据支持时，不要把准备阶段或验证器的耗时差异归因于 Agent 或 skill。
+- 检查 Agent 的自验证是否覆盖了与其实现相同的文档、文件或状态范围。共同盲区可能导致错误的成功判断。
+- 对于 DOCX 任务，原始 XML 正则搜索可能漏掉被拆分到多个 Word run 中的占位符。优先采用可递归检查文档结构的验证器证据。
+- 将可变的运行时镜像标签、缺失的镜像摘要、空的 setup 哈希或缺失的环境清单视为可复现性警告；不要自动将其归类为 Agent 失败。
+- 单次配对 trial 只能作为机制证据，不能用于估计总体成功率效应。奖励为二元值时，应检查用例级失败。
 
-1. Read `result.json` for terminal status, reward, error categories, skill mode,
-   tool counts, token usage, and phase timing.
-2. Read `verifier/test-stdout.txt` and `verifier/ctrf.json` for the concrete
-   scoring cause. Do not infer the cause from reward alone.
-3. Open `trajectory.html` when present, then use
-   `trajectory/acp_trajectory.jsonl` to reconstruct the human-readable attempt.
-4. Inspect `trajectory/llm_trajectory.jsonl` only when exact system prompts,
-   tool arguments, provider responses, or usage provenance are needed.
-5. Read `results.jsonl` for `training_ready`, truncation, stop condition, and the
-   standardized training row.
-6. Inspect `artifacts/workspace/` only when the verifier and trajectory disagree
-   or the final artifact itself is material to the diagnosis.
-
-Build a compact comparison table early with task, Agent, model, runtime, skill
-mode, reward, passed/failed verifier cases, tool calls, skill invocations,
-tokens, and phase timing. Prefer targeted `jq` and `rg` queries over dumping
-large JSONL records. Prefer the normalized trajectory under `trajectory/`; use
-`agent/acp_trajectory.jsonl` only to investigate export discrepancies.
-
-## Review procedure
-
-1. Enumerate the requested matrix by task, Agent, model, skill mode, trial, and
-   runtime. Mark missing, duplicate, stale, and current slots.
-2. Inspect raw configuration, result, trajectory, verifier, and training-row
-   artifacts. Do not accept aggregate counts as sole evidence.
-3. Check no-skill runs for task-skill leakage and with-skill runs for expected
-   injection evidence.
-4. Check paths, mounts, workspace hashes, runtime image/digest, setup hash,
-   credential isolation, and verifier timing.
-5. Investigate suspicious scores or hidden-file access as possible reward
-   hacking.
-6. Report separate operational-health and training-readiness verdicts.
-
-## Interpretation traps
-
-- Distinguish parameterized pytest cases in `test-stdout.txt` from logical test
-  functions aggregated in `ctrf.json`; report both when their counts differ.
-- Prove skill injection or leakage from the Agent's system prompt and actual
-  skill calls. Directory names and requested configuration are not sufficient.
-- Compare task digest, initial workspace hash, template/data hashes, Agent
-  version, model, and runtime before attributing a difference to skill mode.
-- Decompose total time into environment setup, Agent setup, Agent execution, and
-  verifier time. Do not attribute setup or verifier variance to the Agent or
-  skill without supporting trajectory evidence.
-- Check that Agent self-validation covers the same document, file, or state
-  surfaces as its implementation. Shared blind spots can produce false success
-  claims.
-- For DOCX tasks, raw XML regex searches may miss placeholders split across Word
-  runs. Prefer recursive document-aware verifier evidence.
-- Treat mutable runtime image tags, missing image digests, null setup hashes, or
-  absent environment manifests as reproducibility warnings; do not
-  automatically classify them as Agent failures.
-- Treat a single paired trial as mechanistic evidence, not an estimate of the
-  general success-rate effect. Inspect case-level failures when reward is binary.
-
-## Report
-
-Return, in order:
-
-- blockers;
-- matrix coverage and quarantined slots;
-- artifact evidence with exact paths;
-- operational verdict: healthy, healthy with quarantines, or unhealthy;
-- training-data verdict: publishable, partially publishable, or not publishable;
-- the smallest requested next action.
-
-Do not commit, publish, delete artifacts, run tests, or launch replacement
-experiments unless explicitly requested.

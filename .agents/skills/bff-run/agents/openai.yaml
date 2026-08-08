@@ -1,0 +1,4 @@
+interface:
+  display_name: "BFF Run"
+  short_description: "Launch repeatable local BFF evaluations"
+  default_prompt: "Use $bff-run to launch this BFF evaluation with the established command template."

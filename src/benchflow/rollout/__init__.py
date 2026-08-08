@@ -103,6 +103,7 @@ from benchflow.provisioning import (
     WorkspaceMount,
     collect_workspace,
     materialize_workspace,
+    resolve_runtime_image_digest,
     validate_bff_task_contract,
 )
 from benchflow.rollout._config import GENERATED_SKILLS_ROOT as GENERATED_SKILLS_ROOT
@@ -120,6 +121,9 @@ from benchflow.rollout._results import (
     _user_confirmation_policy as _user_confirmation_policy,
 )
 from benchflow.rollout._results import _write_config as _write_config
+from benchflow.rollout._results import (
+    _update_config_runtime_image_digest as _update_config_runtime_image_digest,
+)
 from benchflow.rollout._results import _write_rewards_jsonl as _write_rewards_jsonl
 from benchflow.rollout._results import (
     _write_trainer_artifact as _write_trainer_artifact,
@@ -763,6 +767,7 @@ class Rollout:
         self._mounted_workspace: WorkspaceMount | None = None
         self._workspace_hash: str | None = None
         self._setup_hash: str | None = None
+        self._runtime_image_digest: str | None = None
         self._agent_version: str | None = None
         self._task_skill_policy: TaskSkillPolicy | None = None
         self._usage_runtime: Any = None
@@ -968,6 +973,29 @@ class Rollout:
             raise RuntimeError("Rollout.setup() must run before building a result")
         return self._started_at
 
+    async def _capture_runtime_image_digest(
+        self, *, warn_on_failure: bool, refresh: bool = False
+    ) -> None:
+        if (
+            self._config.provisioning != PROVISIONING_MOUNTED
+            or not self._config.runtime_image
+            or (self._runtime_image_digest is not None and not refresh)
+        ):
+            return
+        try:
+            digest = await asyncio.to_thread(
+                resolve_runtime_image_digest,
+                self._config.environment,
+                self._config.runtime_image,
+            )
+        except (RuntimeError, ValueError) as exc:
+            log = logger.warning if warn_on_failure else logger.debug
+            log("Runtime image digest unavailable: %s", exc)
+            return
+        self._runtime_image_digest = digest
+        if self._rollout_dir is not None:
+            _update_config_runtime_image_digest(self._rollout_dir, digest)
+
     # Phase 1: SETUP (host-side, no container yet)
 
     async def setup(self) -> None:
@@ -1033,6 +1061,7 @@ class Rollout:
                 if self._bff_contract.setup is not None
                 else None
             )
+            await self._capture_runtime_image_digest(warn_on_failure=False)
 
         self._disallow_web_tools = (
             _task_disallows_internet(self._task) or cfg.self_gen_no_internet
@@ -1208,6 +1237,7 @@ class Rollout:
             loop_strategy=cfg.loop_strategy_spec,
             provisioning=cfg.provisioning,
             runtime_image=cfg.runtime_image,
+            runtime_image_digest=self._runtime_image_digest,
             workspace_hash=self._workspace_hash,
             setup_hash=self._setup_hash,
         )
@@ -1239,6 +1269,11 @@ class Rollout:
                 or self._config.primary_agent == "oracle"
                 or self._config.oracle_access
             ),
+        )
+
+        await self._capture_runtime_image_digest(
+            warn_on_failure=True,
+            refresh=True,
         )
 
         for hook in self._config.pre_agent_hooks or []:
@@ -2812,6 +2847,7 @@ class Rollout:
             provisioning=self._config.provisioning,
             runtime=self._config.environment,
             runtime_image=self._config.runtime_image,
+            runtime_image_digest=getattr(self, "_runtime_image_digest", None),
             workspace_hash=getattr(self, "_workspace_hash", None),
             setup_hash=getattr(self, "_setup_hash", None),
             agent_version=getattr(self, "_agent_version", None),

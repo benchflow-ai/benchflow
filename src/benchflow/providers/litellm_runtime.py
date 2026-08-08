@@ -56,7 +56,8 @@ from benchflow.usage_tracking import UsageTrackingConfig, usage_unavailable
 
 logger = logging.getLogger(__name__)
 
-LITELLM_VERSION_SPEC = "litellm[proxy]==1.89.0"
+LITELLM_VERSION = "1.91.0"
+LITELLM_VERSION_SPEC = f"litellm[proxy]=={LITELLM_VERSION}"
 LITELLM_SANDBOX_ROOT = "/tmp/benchflow-litellm"
 _CALLBACK_MODULE = "benchflow_litellm_callback"
 _PATCH_MODULE = "benchflow_litellm_bedrock_patch"
@@ -783,6 +784,29 @@ async def _ensure_sandbox_litellm(
     sandbox: Any, *, venv_dir: str, install_timeout_sec: int = 600
 ) -> str:
     vq = shlex.quote(venv_dir)
+    # The universal mounted runtime preinstalls the exact proxy dependencies.
+    # Reuse them when present instead of downloading the full LiteLLM proxy
+    # dependency tree for every fresh rollout container. Keep the isolated-venv
+    # path below as a fallback for other compatible runtime images.
+    system_probe = f"""
+set -eu
+PY="$(command -v python3 || command -v python)"
+LITELLM="$(command -v litellm || true)"
+[ -n "$LITELLM" ]
+"$PY" - <<'PY'
+from importlib.metadata import version
+
+assert version("litellm") == {LITELLM_VERSION!r}
+import boto3  # noqa: F401
+PY
+mkdir -p {vq}/bin
+ln -sf "$PY" {vq}/bin/python
+ln -sf "$LITELLM" {vq}/bin/litellm
+"""
+    probe_result = await sandbox.exec(system_probe, timeout_sec=20)
+    if probe_result.return_code == 0:
+        return f"{venv_dir}/bin/python"
+
     # Prefer uv to bootstrap the venv: many sandbox base images ship a python3
     # without ensurepip and marked externally-managed (PEP 668), where both
     # `python -m venv` and `pip install` fail. uv needs neither (it is the same

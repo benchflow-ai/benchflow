@@ -164,6 +164,7 @@ def _write_config(
     loop_strategy: LoopStrategySpec | None = None,
     provisioning: str = "build",
     runtime_image: str | None = None,
+    runtime_image_digest: str | None = None,
     workspace_hash: str | None = None,
     setup_hash: str | None = None,
 ) -> None:
@@ -188,6 +189,7 @@ def _write_config(
         "environment": environment,
         "provisioning": provisioning,
         "runtime_image": runtime_image,
+        "runtime_image_digest": runtime_image_digest,
         "workspace_hash": workspace_hash,
         "setup_hash": setup_hash,
         "acp_transport": selected_acp_transport(
@@ -235,6 +237,19 @@ def _write_config(
             "patch": config_override,
         }
     (rollout_dir / "config.json").write_text(json.dumps(config_data, indent=2))
+
+
+def _update_config_runtime_image_digest(
+    rollout_dir: Path, runtime_image_digest: str
+) -> None:
+    """Backfill a digest resolved after the runtime image was pulled."""
+
+    config_path = rollout_dir / "config.json"
+    if not config_path.is_file():
+        return
+    config_data = json.loads(config_path.read_text())
+    config_data["runtime_image_digest"] = runtime_image_digest
+    config_path.write_text(json.dumps(config_data, indent=2))
 
 
 def _role_metadata(role: Role) -> dict[str, Any]:
@@ -307,6 +322,7 @@ def _build_rollout_result(
     provisioning: str = "build",
     runtime: str | None = None,
     runtime_image: str | None = None,
+    runtime_image_digest: str | None = None,
     workspace_hash: str | None = None,
     setup_hash: str | None = None,
     agent_version: str | None = None,
@@ -368,6 +384,7 @@ def _build_rollout_result(
         provisioning=provisioning,
         runtime=runtime,
         runtime_image=runtime_image,
+        runtime_image_digest=runtime_image_digest,
         workspace_hash=workspace_hash,
         setup_hash=setup_hash,
         agent_version=agent_version,
@@ -416,6 +433,7 @@ def _build_rollout_result(
         "provisioning": result.provisioning,
         "runtime": result.runtime,
         "runtime_image": result.runtime_image,
+        "runtime_image_digest": result.runtime_image_digest,
         "workspace_hash": result.workspace_hash,
         "setup_hash": result.setup_hash,
         "agent_version": result.agent_version,

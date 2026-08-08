@@ -91,6 +91,7 @@ def rollout_result_payload(
         "provisioning": result.provisioning,
         "runtime": result.runtime,
         "runtime_image": result.runtime_image,
+        "runtime_image_digest": result.runtime_image_digest,
         "workspace_hash": result.workspace_hash,
         "setup_hash": result.setup_hash,
         "agent_version": result.agent_version,

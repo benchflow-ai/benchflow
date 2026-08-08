@@ -156,6 +156,7 @@ class RolloutResult:
         provisioning: str = "build",
         runtime: str | None = None,
         runtime_image: str | None = None,
+        runtime_image_digest: str | None = None,
         workspace_hash: str | None = None,
         setup_hash: str | None = None,
         agent_version: str | None = None,
@@ -194,6 +195,7 @@ class RolloutResult:
         self.provisioning = provisioning
         self.runtime = runtime
         self.runtime_image = runtime_image
+        self.runtime_image_digest = runtime_image_digest
         self.workspace_hash = workspace_hash
         self.setup_hash = setup_hash
         self.agent_version = agent_version

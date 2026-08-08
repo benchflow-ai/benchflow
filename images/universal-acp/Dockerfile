@@ -38,10 +38,16 @@ WORKDIR /opt/benchflow-fast/source
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 
-# Keep the first mounted document task reproducible without per-run pip state.
+# Keep mounted tasks and the in-sandbox model proxy reproducible without
+# per-rollout pip state. The LiteLLM pin must match LITELLM_VERSION_SPEC in
+# src/benchflow/providers/litellm_runtime.py.
 RUN pip install --no-cache-dir \
         --index-url https://mirrors.aliyun.com/pypi/simple \
-        . uv==0.9.7 python-docx==1.1.2
+        . \
+        'litellm[proxy]==1.91.0' \
+        'boto3>=1.40' \
+        uv==0.9.7 \
+        python-docx==1.1.2
 
 # Route npm through npmmirror so _js_agent_install preinstalls the ACP agents
 # fast (the upstream install_cmd has no --registry flag). Placed after the pip
