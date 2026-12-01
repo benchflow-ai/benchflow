@@ -49,7 +49,8 @@ same rules land in the same namespace, and nothing is installed in main.
   and proofs) runs in the running helper with one ``docker exec`` while it
   still serves main: its last script reported ``status=0``, no removal is
   under way, main has not started again since the helper joined it, and it
-  is fit as above. Otherwise a new helper runs it.
+  is fit as above, its margin left even after the script's whole bound.
+  Otherwise a new helper runs it.
 - The helper serves the block only when its script added every rule
   (``status=0``). Otherwise (no image and no way to build one, a daemon that
   refuses it, rules it could not add, a main that changed since) the block
@@ -931,8 +932,11 @@ class MetadataHelper:
         """Run ``command`` as the install in the running helper when it still
         serves ``main``: its last install added every rule, no removal is
         under way, main has not started again since the helper joined it,
-        and :meth:`_unfit` finds it fit. The outcome is read as a new
+        :meth:`_unfit` finds it fit, and it still has its margin once the
+        script has had its whole bound. The outcome is read as a new
         helper's. False, with nothing run, otherwise."""
+        from benchflow.sandbox.lockdown import _CLOUD_METADATA_EXEC_SEC
+
         install = self._install
 
         def serves() -> bool:
@@ -954,6 +958,13 @@ class MetadataHelper:
         # one. serves() once more: a removal may have begun meanwhile.
         (unfit, _), start = await asyncio.gather(self._unfit(), self._start_of(main))
         if unfit or start is None or start != self._main_start or not serves():
+            return False
+        # A helper that reached its margin during the script would have
+        # _served run the script again in a new one: a second capture
+        # (rule_ledger.capture_cmd) then finds nothing added.
+        started = self._started_at
+        room = _HELPER_LIFETIME_SEC - _BLOCK_MARGIN_SEC - _CLOUD_METADATA_EXEC_SEC
+        if started is None or _clock() - started > room:
             return False
         self._command = command
         self._install = asyncio.get_running_loop().create_task(self._script(command))
@@ -989,8 +1000,9 @@ class MetadataHelper:
         # exists, and _remove below waits behind it for an install it stops.
         closing, self._closing = self._closing, None
         if closing is not None and not closing.done():
-            await asyncio.sleep(0)
+            # Kept first: a cancel at the sleep leaves aclose still waiting.
             self._removals.append(closing)
+            await asyncio.sleep(0)
         await self._remove()
         self.install_early(main, command)
 

@@ -256,6 +256,65 @@ async def test_a_running_helper_that_is_unfit_never_runs_the_next_script(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("room", [True, False], ids=["room", "no room"])
+async def test_a_running_helper_runs_a_script_only_with_its_margin_left_after_it(
+    monkeypatch, room
+):
+    """_served checks the margin again once the script is done, and a helper
+    that reached it meanwhile has the script run again in a new one (a
+    second capture finds nothing added). So the running helper takes the
+    script only when its margin is left after the script's whole bound."""
+    from benchflow.sandbox.lockdown import _CLOUD_METADATA_EXEC_SEC
+
+    docker = LiveMain()
+    helper = _helper(docker)
+    now = [1000.0]
+    monkeypatch.setattr(helper_mod, "_clock", lambda: now[0])
+    assert await _installed(helper) is not None
+    (old,) = docker.containers
+    left = helper_mod._BLOCK_MARGIN_SEC + (_CLOUD_METADATA_EXEC_SEC if room else 1)
+    now[0] += helper_mod._HELPER_LIFETIME_SEC - left
+
+    async def slow(args, *, timeout, stdin=None):
+        if args[:1] == ["exec"]:
+            now[0] += 2
+        return await LiveMain.__call__(docker, args, timeout=timeout, stdin=stdin)
+
+    helper._docker = slow
+
+    assert await _installed(helper, "echo verifier rules") is not None
+
+    ran = [c for c, script in docker.scripts() if script == "echo verifier rules"]
+    assert ran == ([old] if room else [docker.containers[1]])
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_beside_a_closed_helpers_removal_leaves_teardown_waiting():
+    """The caller is cancelled in the one step _restart gives the removal:
+    the removal is kept by then, so the teardown still waits for it."""
+    docker = LiveMain()
+    helper = _helper(docker)
+    assert await _installed(helper) is not None
+    (old,) = docker.containers
+    docker.gates[f"rm {old}"] = asyncio.Event()
+    helper.close()
+    asking = asyncio.ensure_future(_installed(helper, "echo verifier rules"))
+    await asyncio.sleep(0)
+    assert docker.held == [["rm", "--force", old]]
+    asking.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await asking
+
+    teardown = asyncio.ensure_future(helper.aclose())
+    await asyncio.sleep(0.01)
+    assert not teardown.done()
+    docker.gates[f"rm {old}"].set()
+    await asyncio.wait_for(teardown, 5)
+    assert docker.of("rm") == [["rm", "--force", old]]
+    assert len(docker.runs()) == 1
+
+
+@pytest.mark.asyncio
 async def test_a_closed_helpers_removal_goes_on_beside_the_new_one_and_teardown_waits():
     """The block closes its helper once proven (in the background), and the
     next script needs one again: the new helper starts without waiting for
