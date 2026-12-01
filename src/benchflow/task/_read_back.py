@@ -9,8 +9,8 @@ link and is owned the same way. A path that does not exist passes (the read
 finds nothing). It looks with bfx, component by component, following no link.
 
 The output folder's names are read too, so for it (``names``) each name
-directly in it must be owned the same way and not be a link or a file with
-another hard link, and a reward file must not be writable by group or others:
+directly in it must be owned the same way and not be a file with another hard
+link, and a reward file must be a file its group and others can't write:
 whoever may write it, or rename a file of their own over it, sets the reward.
 """
 
@@ -129,10 +129,12 @@ def _admit_names(
     owners: tuple[int, ...],
 ) -> None:
     """Refuse the folder *path* unless bfx listed every name directly in it
-    (*inside*; *entries* are the path's own) and none is a link, another
-    user's, a file with another hard link or a reward file its group or
-    others may write. Root's download follows a link, and the take on a
-    mounted folder copies what the host can read, whoever made it."""
+    (*inside*; *entries* are the path's own) and none is another user's (a
+    link included), a file with another hard link, or a reward file that is
+    a link or that its group or others may write. Root's download follows a
+    link, and the take on a mounted folder copies what the host can read,
+    whoever made it. Root's own link that is no reward (test.sh's
+    ``latest -> out.txt``) stays test.sh's output."""
     under = raw if raw.endswith(b"/") else raw + b"/"
     for error in answer.get("errors") or ():
         at = _raw_path(error) if isinstance(error, dict) else None
@@ -159,7 +161,9 @@ def _admit_names(
         nlink = e.get("nlink")
         if not isinstance(uid, int) or not isinstance(mode, int):
             raise ReadBackRefused(f"{path}: {name} gave no owner or mode")
-        if kind == "link":
+        base = (_raw_path(e) or b"").rsplit(b"/", 1)[-1]
+        reward = base.decode("utf-8", "surrogateescape") in REWARD_NAMES
+        if kind == "link" and (reward or uid not in owners):
             raise ReadBackRefused(f"{path}: {name} is a link")
         if uid not in owners:
             raise ReadBackRefused(f"{path}: {name} is owned by uid {uid}")
@@ -170,10 +174,7 @@ def _admit_names(
                 f"has {nlink} links" if isinstance(nlink, int) else "gave no link count"
             )
             raise ReadBackRefused(f"{path}: {name} {said}")
-        base = (_raw_path(e) or b"").rsplit(b"/", 1)[-1]
-        if base.decode("utf-8", "surrogateescape") in REWARD_NAMES and mode & (
-            stat.S_IWGRP | stat.S_IWOTH
-        ):
+        if reward and mode & (stat.S_IWGRP | stat.S_IWOTH):
             raise ReadBackRefused(
                 f"{path}: {name} is writable by group or others ({mode & 0o7777:o})"
             )

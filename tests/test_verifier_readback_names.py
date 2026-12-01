@@ -138,8 +138,13 @@ SHAPES = {
         _with("reward.txt", type="link", uid=1000, mode=0o777, link="/etc/secret"),
         "reward.txt is a link",
     ),
-    # Root's link is no better: what it names was not test.sh's to leave.
-    "root's link": (
+    # Another user's link that is no reward: root's download follows it too.
+    "other link": (
+        _with("latest", type="link", uid=1000, mode=0o777, link="/etc/secret"),
+        "latest is a link",
+    ),
+    # A reward that is a link, root's own too: a reward is a file.
+    "root's reward link": (
         _with("reward.json", type="link", mode=0o777, link="out.json"),
         "reward.json is a link",
     ),
@@ -190,11 +195,20 @@ async def test_a_name_that_is_not_utf8_is_looked_at_too(tmp_path):
         (_with("output.txt", mode=0o666), None),
         # A subfolder another user may write is no name of the folder's own.
         (_with("sub", type="dir", mode=0o777, nlink=2), None),
+        # test.sh's own link that is no reward (test_oracle_leftovers_docker's).
+        (_with("latest", type="link", mode=0o777, link="out.txt"), None),
         # The verifier's own user's names.
         (_with("reward.txt", uid=1234), "1234"),
         ({}, None),
     ],
-    ids=["root's", "0666 log", "open subfolder", "verifier user's", "empty"],
+    ids=[
+        "root's",
+        "0666 log",
+        "open subfolder",
+        "root's link",
+        "verifier user's",
+        "empty",
+    ],
 )
 async def test_what_root_left_is_read_back(tmp_path, names, uid):
     verifier = _verifier(tmp_path, FakeBfx(names))
@@ -343,12 +357,13 @@ BYTES = "\"$(printf 'x\\377y')\""
 REAL = {
     "root's": (
         "echo 0 > reward.txt; echo log > out.txt; chmod 666 out.txt; "
-        "mkdir sub; chmod 777 sub",
+        "ln -s out.txt latest; mkdir sub; chmod 777 sub",
         None,
     ),
     "own file": ("echo 1 > reward.txt; chown 1000 reward.txt", "owned by uid 1000"),
     "hard link": ("echo 1 > out.txt; ln out.txt reward.txt", "has 2 links"),
     "link": ("echo 1 > /tmp/f; ln -s /tmp/f reward.txt", "is a link"),
+    "other link": ("ln -s /tmp/f latest; chown -h 1000 latest", "latest is a link"),
     "writable reward": ("echo 1 > reward.txt; chmod 666 reward.txt", "(666)"),
     "bytes, root's": (f"echo 0 > reward.txt; : > {BYTES}", None),
     "bytes, own file": (f": > {BYTES}; chown 1000 {BYTES}", "owned by uid 1000"),
@@ -410,6 +425,7 @@ TEST_SH = """\
 cd /logs/verifier
 echo 0 > reward.txt
 echo log > output.txt && chmod 666 output.txt
+ln -s output.txt latest
 setpriv --reuid 1000 --regid 1000 --clear-groups sh -c 'cd /logs/verifier
 for i in $(seq 100); do { RACER ; } 2>/dev/null && exit 0; sleep 0.05; done' &
 chmod 777 /logs/verifier
@@ -501,7 +517,8 @@ async def test_a_name_left_in_test_shs_window_never_sets_the_reward(tmp_path, ra
 @pytest.mark.skipif(not docker_available(), reason="needs a Docker daemon")
 async def test_test_shs_own_outputs_after_its_window_are_scored(tmp_path):
     """The control: the same test.sh with nobody else writing scores its 0,
-    root's 0666 output.txt and all, and nothing is held."""
+    root's 0666 output.txt and its own link ``latest`` and all, and nothing
+    is held."""
     task = _trial_task(tmp_path, "names-control", None)
     result = await _oracle(task)
     assert result.verifier_error is None, result.verifier_error
