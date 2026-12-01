@@ -1869,10 +1869,11 @@ class Verifier:
         return {}
 
     async def _read_back(self, path: str, service: str) -> None:
-        """Root reads *path* back only when nothing on it is the agent's to
-        change (:func:`benchflow.task._read_back.read_back`), where the
-        agent's processes are alive through grading; else the outputs are
-        held (counted, never retried)."""
+        """Root reads the outputs folder *path* back only when nothing on it
+        or directly in it is the agent's to change
+        (:func:`benchflow.task._read_back.read_back`), where the agent's
+        processes are alive through grading; else the outputs are held
+        (counted, never retried)."""
         if not getattr(self, "agent_processes_alive", False):
             return
         from benchflow.task._read_back import ReadBackRefused, read_back
@@ -1884,7 +1885,9 @@ class Verifier:
         ):
             owners = (0, int(self._verifier_uid_read))
         try:
-            await read_back(self._sandbox, path, owners=owners, service=service)
+            await read_back(
+                self._sandbox, path, owners=owners, service=service, names=True
+            )
         except ReadBackRefused as exc:
             raise VerifierOutputsHeldError(
                 f"{_OUTPUTS_HELD} (not read back: {exc})"
@@ -2946,8 +2949,11 @@ class Verifier:
         if verifier_outputs_are_mounted:
             # Mounted outputs are on the host already: copied before the
             # folder goes to the host user (_open_output_dir_to_host), and
-            # the sandbox goes on once they are (verifier_freeze).
+            # the sandbox goes on once they are (verifier_freeze). The copy
+            # takes what the host can read, so the names are looked at first,
+            # as before a download.
             try:
+                await self._read_back(str(sandbox_paths.verifier_dir), service)
                 await self._let_host_read_outputs(sandbox_paths, service)
                 self._take_outputs_at_exit()
             finally:
@@ -3851,6 +3857,7 @@ class Verifier:
             # Its outputs as they were at its exit, before the folder goes to
             # the host user: the rewards are read from that copy (
             # read-back #1, as for test.sh).
+            await self._read_back(str(sandbox_paths.verifier_dir), service)
             await self._let_host_read_outputs(sandbox_paths, service)
             self._take_outputs_at_exit()
             await self._hand_mounted_outputs_to_host(sandbox_paths, service)

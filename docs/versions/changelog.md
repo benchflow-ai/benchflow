@@ -4,6 +4,12 @@ What changed in each BenchFlow release: 0.10.4 is the current release. Under `[0
 
 <!-- This page is generated from the repository's CHANGELOG.md by tools/docs_reference.py; to change it, change that file, then run `uv run python tools/docs_reference.py --write`. -->
 
+## [Unreleased]
+
+### Fixed
+
+- **Under `--integrity audit` (the default) and `off`, a name another user left in `/logs/verifier` no longer sets the reward.** Before test.sh, BenchFlow makes the folder root's and sweeps out other users' names and hard-linked files, but it never looked at the names in it again. A test.sh that opens the folder while it runs (for a tool that runs as another user) and closes it before it exits let any process of another user alive in that window, the agent's own included, leave a name there that BenchFlow read as test.sh's output: a file of its own, a hard link to a file it can write, a root reward file left writable by others and rewritten or renamed over, or a link. On Daytona and Modal root's download followed a link, so a root-only file of the sandbox's became the reward and landed in the trial's records. Now, before the download and, on Docker, before the copy of the mounted folder at test.sh's exit, root lists the names directly in the folder with bfx, following no link, and reads nothing, as for a folder that is not root's, when one is a link, is owned by anyone but root or the verifier's own user, is a file with another hard link, or is a `reward.txt` or `reward.json` its group or others can write, or when bfx can't list them all: the trial scores 0, and its warning names the name (`VerifierOutputsHeldError: ... (not read back: ...)`). Docker now also checks the path to the folder as Daytona and Modal do, so a test.sh that leaves `/logs/verifier` writable by its group or others is held there too. A test.sh that leaves its reward file writable by others (a `chmod -R a+rwX` after writing it) is held in these modes as well. `--integrity strict` is unchanged.
+
 ## [0.10.4]
 
 0.10.4 is 0.10.3 with `denylist` tasks on Modal and two fixes to the denylist for Claude Code. With `BENCHFLOW_EGRESS_GATEWAY` naming an egress gateway you run, Modal runs `denylist` tasks, which it refused before any sandbox. Claude Code on a subscription login works under `network_mode: denylist` again, and the denylist judges each model request by the API its path names: Claude Code's token counts go out, and an image or document the provider would fetch by URL does not.
