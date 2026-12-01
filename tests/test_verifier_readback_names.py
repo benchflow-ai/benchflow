@@ -14,8 +14,8 @@ the folder (bfx, depth 1, no link followed) and holds the outputs
 (``VerifierOutputsHeldError``, as for a folder not root's) on any of these,
 or when the listing is not complete.
 
-Guards the fix for #1264 against the read-back that looked at the folder's
-path alone.
+Guards the fix from PR #1266 for #1264 against the read-back that looked at
+the folder's path alone.
 """
 
 from __future__ import annotations
