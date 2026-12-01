@@ -75,6 +75,12 @@ VERIFIER_NETWORK_UNHELD = "verifier network not held: "
 #: out in the names asked. Refused above the loopback
 #: ACCEPT, and counted with the rules' own refusals (its comment).
 DOCKER_DNS_REFUSAL = "-d 127.0.0.11 -m comment --comment bf-docker-dns -j REJECT"
+#: The every-process rules' last two, at the end of OUTPUT: they refuse what
+#: the rules above let pass, and count it. A TCP packet gets a reset, so its
+#: connect fails at once: a plain REJECT's ICMP answer reaches a TCP socket
+#: while connect() still holds it, and the connect fails only when the SYN
+#: sent again after 1 s is refused. Every other packet gets the ICMP answer.
+FINAL_REJECTS = ("-p tcp -j REJECT --reject-with tcp-reset", "-j REJECT")
 #: Where the proof connects: TEST-NET-1 (RFC 5737), never routed anywhere.
 _PROOF_ADDRESS = "192.0.2.1"
 _SETPRIV = ("/usr/bin/setpriv", "/bin/setpriv", "/usr/sbin/setpriv", "/sbin/setpriv")
@@ -349,9 +355,9 @@ def everyone_rules(
     OUTPUT first (IPv4 filter, IPv6 filter, IPv4 nat). Out go only: the egress
     proxy's own marked sockets, loopback, replies to connections made to the
     sandbox, the networks the sandbox is on (its task services) but never
-    their gateway (the host), and an allowlist's IP entries; the last rule
-    refuses the rest and counts it for the ending. An allowlist's DNS goes to
-    the proxy's filter, whatever the process asked."""
+    their gateway (the host), and an allowlist's IP entries; the last two
+    (:data:`FINAL_REJECTS`) refuse the rest and count it for the ending. An
+    allowlist's DNS goes to the proxy's filter, whatever the process asked."""
     from benchflow.sandbox.cloud_metadata import CLOUD_METADATA_V4, CLOUD_METADATA_V6
     from benchflow.sandbox.egress_denylist import DNS_PORT, EGRESS_MARK
 
@@ -387,8 +393,8 @@ def everyone_rules(
         # A denylist lists what is blocked: names resolve as before.
         for table in (v4, v6):
             table += [f"-p {p} --dport 53 -j ACCEPT" for p in ("udp", "tcp")]
-    v4.append("-j REJECT")
-    v6.append("-j REJECT")
+    v4 += FINAL_REJECTS
+    v6 += FINAL_REJECTS
     nat: list[str] = []
     if mode == "allowlist":
         nat = [
@@ -401,19 +407,21 @@ def everyone_rules(
 def rules_cmd(
     v4: list[str], v6: list[str], nat: list[str] | None = None, *, status: str = "0"
 ) -> str:
-    """Root's script: add each rule once, in order (the last one at the end,
-    where it counts what the others let pass), then print the counter.
-    *status* is the shell value the report starts from."""
+    """Root's script: add each rule once, in order (the final REJECT, or
+    :data:`FINAL_REJECTS`, at the end, where they count what the others let
+    pass), then print the counter. *status* is the shell value the report
+    starts from."""
 
     def adds(tool: str, table: str, rules: list[str]) -> str:
+        # Appended at the end, below every rule another phase holds there;
+        # each other rule goes in at its position from the top.
+        end = 0
+        if table == "filter" and rules and rules[-1].endswith("-j REJECT"):
+            end = len(FINAL_REJECTS) if tuple(rules[-2:]) == FINAL_REJECTS else 1
         out = ""
         for position, rule in enumerate(rules, start=1):
             q = shlex.quote(rule)
-            last = (
-                position == len(rules)
-                and rule.endswith("-j REJECT")
-                and table == "filter"
-            )
+            last = position > len(rules) - end
             add = "-A OUTPUT $r" if last else f"-I OUTPUT {position} $r"
             out += (
                 f"r={q}; $T4 -w -t {table} -C OUTPUT $r 2>/dev/null || "
@@ -439,15 +447,18 @@ def rules_cmd(
 
 
 def count_cmd() -> str:
-    """Root: the packets the last rule refused (every process), and those
-    Docker's resolver refusal refused (:data:`DOCKER_DNS_REFUSAL`). Its line
-    carries a ``status=`` (1: no iptables answered), which a fresh run from
-    BenchFlow's helper reads as its report (``_metadata_helper._status``)."""
+    """Root: the packets the last rules refused (every process,
+    :data:`FINAL_REJECTS`), and those Docker's resolver refusal refused
+    (:data:`DOCKER_DNS_REFUSAL`). Its line carries a ``status=`` (1: no
+    iptables answered), which a run from BenchFlow's helper reads as its
+    report (``_metadata_helper._status``)."""
     return (
         "s=1; c=0; for t in iptables iptables-nft iptables-legacy; do command -v $t >/dev/null 2>&1 || continue; "
         "o=$($t -w -S OUTPUT -v 2>/dev/null) || continue; s=0; "
         "c=$(printf '%s\\n' \"$o\" | awk '/^-A OUTPUT -c [0-9]+ [0-9]+ -j REJECT/ "
         '{ n += $4 } /^-A OUTPUT .*--comment "?bf-docker-dns"? -c [0-9]+ [0-9]+ -j REJECT/ '
+        '{ for (i = 1; i < NF; i++) if ($i == "-c") { n += $(i + 1); break } } '
+        "/^-A OUTPUT -p tcp -c [0-9]+ [0-9]+ -j REJECT --reject-with tcp-reset$/ "
         '{ for (i = 1; i < NF; i++) if ($i == "-c") { n += $(i + 1); break } } '
         "END { print n + 0 }'); break; done; "
         'echo "BF verifier-network refused ${c:-0} status=$s"'
@@ -503,13 +514,15 @@ def _no_route_rules_cmd() -> str:
 #: The no-route counting rules (IPv4, IPv6), as :func:`_no_route_rules_cmd`
 #: adds them.
 NO_ROUTE_RULES = (
-    [DOCKER_DNS_REFUSAL, "-o lo -j ACCEPT", "-d 127.0.0.0/8 -j ACCEPT", "-j REJECT"],
-    ["-o lo -j ACCEPT", "-d ::1/128 -j ACCEPT", "-j REJECT"],
+    [DOCKER_DNS_REFUSAL, "-o lo -j ACCEPT", "-d 127.0.0.0/8 -j ACCEPT", *FINAL_REJECTS],
+    ["-o lo -j ACCEPT", "-d ::1/128 -j ACCEPT", *FINAL_REJECTS],
 )
 
 
 async def _via_helper(env: Any, command: str) -> str:
-    """*command* from BenchFlow's helper in main's namespace (a fresh run)."""
+    """*command* from BenchFlow's helper in main's namespace. The random
+    no-op makes each call a script of its own, so it runs again rather than
+    give back an earlier run's outcome."""
     import secrets
 
     outcome = await env.metadata_rules_install(f": {secrets.token_hex(4)}; {command}")
@@ -532,8 +545,8 @@ def _ledger(env: Any, phase: str, v4: list[str], v6: list[str], nat: list[str]) 
 
 
 async def install_from_helper(env: Any, script: str, *, phase: str) -> Any:
-    """Root's rule *script* for main's namespace from BenchFlow's helper (a
-    fresh run; main holds no NET_ADMIN), the rules it added recorded in the
+    """Root's rule *script* for main's namespace from BenchFlow's helper
+    (main holds no NET_ADMIN), the rules it added recorded in the
     rule ledger under *phase*. Raises RuntimeError naming the script's exit
     status when it failed or the helper could not run it."""
     from benchflow.sandbox import rule_ledger

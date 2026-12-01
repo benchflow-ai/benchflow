@@ -45,6 +45,11 @@ same rules land in the same namespace, and nothing is installed in main.
   the rule's packet counter read through the helper) and removes the helper.
   What the helper's scripts print comes back as a checked receipt, as the
   block's reads in main do.
+- Each later script for the same main (the verifier network's rules, counts
+  and proofs) runs in the running helper with one ``docker exec`` while it
+  still serves main: its last script reported ``status=0``, no removal is
+  under way, main has not started again since the helper joined it, and it
+  is fit as above. Otherwise a new helper runs it.
 - The helper serves the block only when its script added every rule
   (``status=0``). Otherwise (no image and no way to build one, a daemon that
   refuses it, rules it could not add, a main that changed since) the block
@@ -856,7 +861,12 @@ class MetadataHelper:
         # The name of a start whose docker run got no answer: the daemon may
         # still create it after the remove by name (_remove_late).
         self._unanswered: str | None = None
+        # Main's start (_start_of) read right before the running helper's
+        # docker run: a main started again since has a new namespace.
+        self._main_start: str | None = None
         self._closing: asyncio.Task[None] | None = None
+        # Earlier helpers' removals that go on beside a new start (_restart).
+        self._removals: list[asyncio.Task[None]] = []
         #: Why the helper did not serve the block, for its record.
         self.unavailable = ""
 
@@ -879,9 +889,11 @@ class MetadataHelper:
     ) -> tuple[Any, str] | None:
         """The install's ``(result, "")`` for ``main``, from a helper that
         added every rule, still runs the image this process built and has
-        :data:`_BLOCK_MARGIN_SEC` of its lifetime left: the early one, or a
-        new one that runs the install again (a changed main or script, a
-        helper gone or near its end). None when no helper can serve the block
+        :data:`_BLOCK_MARGIN_SEC` of its lifetime left: the early one, the
+        running one for another script while it still serves main
+        (:meth:`_reused`), or a new one that runs the install again (a
+        changed or restarted main, a failed install, a helper gone or near
+        its end). None when no helper can serve the block
         (``unavailable`` says why). ``retry``, for a main without NET_ADMIN
         of its own, gives a new helper one more try first."""
         if not main:
@@ -894,8 +906,11 @@ class MetadataHelper:
         return outcome
 
     async def _served(self, main: str, command: str) -> tuple[Any, str] | None:
-        # Another script (the root agent's refuses root too) runs anew.
-        if self._install is None or self._main != main or self._command != command:
+        # Another script (the root agent's refuses root too) runs anew: in
+        # the running helper while it still serves main, else in a new one.
+        if (
+            self._install is None or self._main != main or self._command != command
+        ) and not await self._reused(main, command):
             await self._restart(main, command)
         outcome = await self._outcome()
         if outcome is None:
@@ -912,13 +927,70 @@ class MetadataHelper:
             return None
         return outcome
 
+    async def _reused(self, main: str, command: str) -> bool:
+        """Run ``command`` as the install in the running helper when it still
+        serves ``main``: its last install added every rule, no removal is
+        under way, main has not started again since the helper joined it,
+        and :meth:`_unfit` finds it fit. The outcome is read as a new
+        helper's. False, with nothing run, otherwise."""
+        install = self._install
+
+        def serves() -> bool:
+            return (
+                install is not None
+                and install is self._install
+                and install.done()
+                and not install.cancelled()
+                and install.exception() is None
+                and self._closing is None
+                and self.container is not None
+                and self._main == main
+            )
+
+        if not serves():
+            return False
+        # Docker gives a main started again in place (a restart policy,
+        # docker restart) a new namespace and leaves the helper in the old
+        # one. serves() once more: a removal may have begun meanwhile.
+        (unfit, _), start = await asyncio.gather(self._unfit(), self._start_of(main))
+        if unfit or start is None or start != self._main_start or not serves():
+            return False
+        self._command = command
+        self._install = asyncio.get_running_loop().create_task(self._script(command))
+        return True
+
+    async def _start_of(self, main: str) -> str | None:
+        """Main's PID 1 and start time as the daemon holds them, or None
+        when it is not running or they cannot be read. A container started
+        again in place gets a new network namespace, PID 1 and start time;
+        one restarting reads running with PID 0."""
+        try:
+            state = await self._docker(
+                [
+                    "inspect",
+                    "--format",
+                    "{{.State.Running}} {{.State.Pid}} {{.State.StartedAt}}",
+                    main,
+                ],
+                timeout=_run_sec(),
+            )
+        except Exception:
+            return None
+        fields = (state.stdout or "").split()
+        if state.return_code != 0 or len(fields) != 3 or fields[0] != "true":
+            return None
+        pid, started = fields[1:]
+        return f"{pid} {started}" if pid.isdigit() and pid != "0" else None
+
     async def _restart(self, main: str, command: str) -> None:
-        # An earlier helper (an earlier block's, one gone or near its end)
-        # goes first.
+        # An earlier helper's removal (close()) goes on beside the new start;
+        # aclose waits for it. It reads the install and container to remove
+        # in its first step, so it gets that step before the new install
+        # exists, and _remove below waits behind it for an install it stops.
         closing, self._closing = self._closing, None
-        if closing is not None:
-            with contextlib.suppress(Exception):
-                await closing
+        if closing is not None and not closing.done():
+            await asyncio.sleep(0)
+            self._removals.append(closing)
         await self._remove()
         self.install_early(main, command)
 
@@ -984,6 +1056,9 @@ class MetadataHelper:
                 "host's, so BenchFlow puts no rule there"
             )
         image = await ensure_image(self._docker, self._daemon)
+        # Before the run joins main's namespace: a start of main after this
+        # read is one the record never matches (_reused).
+        main_start = await self._start_of(main)
         labels = [f"--label={k}={v}" for k, v in sorted(self._labels.items())]
         name = f"{self.name}-{secrets.token_hex(6)}"
         self._starting = name
@@ -1052,7 +1127,13 @@ class MetadataHelper:
                 "the metadata firewall helper's run reported main's id"
             )
         self.container, self._image, self._started_at = container, image, started_at
+        self._main_start = main_start
         self._starting = None
+        return await self._script(command)
+
+    async def _script(self, command: str) -> tuple[Any, str]:
+        """The install ``command`` in the running helper: ``(result, "")``
+        when it reported ``status=0``, else HelperUnavailable."""
         from benchflow.sandbox.lockdown import _CLOUD_METADATA_EXEC_SEC
 
         result, failed = await self.run(command, timeout_sec=_CLOUD_METADATA_EXEC_SEC)
@@ -1114,11 +1195,14 @@ class MetadataHelper:
             self._closing = asyncio.get_running_loop().create_task(self._remove())
 
     async def aclose(self) -> None:
-        """Remove the helper and wait for it (teardown)."""
+        """Remove the helper and wait for it, and for every earlier helper's
+        removal still under way (teardown)."""
         self.close()
-        if self._closing is not None:
-            with contextlib.suppress(Exception):
-                await self._closing
+        for removal in (self._closing, *self._removals):
+            if removal is not None:
+                with contextlib.suppress(Exception):
+                    await removal
+        self._removals.clear()
 
     async def _remove(self) -> None:
         install = self._install
@@ -1129,7 +1213,7 @@ class MetadataHelper:
         target = self.container or self._starting
         late = target is not None and target == self._unanswered
         self.container = self._image = self._started_at = self._starting = None
-        self._unanswered = None
+        self._unanswered = self._main_start = None
         if target is None:
             return
         with contextlib.suppress(Exception):

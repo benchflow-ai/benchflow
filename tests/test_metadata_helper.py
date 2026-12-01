@@ -563,11 +563,9 @@ async def test_a_run_with_no_container_id_back_runs_nothing_by_name():
 
     assert await helper.installed(MAIN, "echo rules") is None
     assert "did not start" in helper.unavailable
-    # Nothing by name: no exec, no inspect but main's own network mode (by id).
+    # Nothing by name: no exec, no inspect but main's own (by id).
     assert docker.of("exec") == []
-    assert [
-        c for c in docker.of("inspect") if "{{.HostConfig.NetworkMode}}" not in c
-    ] == []
+    assert [c for c in docker.of("inspect") if c[-1] != MAIN] == []
     await helper.aclose()
     (rm,) = docker.of("rm")
     (run,) = docker.runs()

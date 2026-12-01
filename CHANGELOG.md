@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **A Docker trial with a restricted network no longer starts a new helper container for each network step, and a refused TCP connect fails at once.** On `--sandbox docker`, each rule change, rule count and proof in main's network namespace ran in a new metadata helper container: the running one was removed (`docker rm --force`, about 0.75 s), and a new one was started for that one script. An oracle trial of a `denylist` task started 20 helpers, and its hardening before test.sh took 17.5 s; it now starts 6, and the hardening takes 5.3 s. A script for the same main now runs in the running helper with one `docker exec` while that helper still serves main: its last script added every rule, no removal is under way, main has not started again since the helper joined it (a main started again in place has a new network namespace), and the helper runs the image this process built with its lifetime margin left. Otherwise a new helper runs it, as before. When a closed helper's removal is still under way, the new helper starts beside it, and the sandbox's teardown waits for both. The every-process rules (the start hold, the oracle's policy, the verifier's, and the rules for a main with no route out) ended with a plain `REJECT`, whose ICMP answer left each refused TCP connect waiting for the SYN sent again 1 s later. A TCP `REJECT` with a reset now sits right above it, appended as the final rule is, so the same packets are refused and counted. Each of these rule lists holds one more rule per family, and a refused TCP connect counts 1 packet instead of 2.
+
 ## [0.10.4]
 
 0.10.4 is 0.10.3 with `denylist` tasks on Modal and two fixes to the denylist for Claude Code. With `BENCHFLOW_EGRESS_GATEWAY` naming an egress gateway you run, Modal runs `denylist` tasks, which it refused before any sandbox. Claude Code on a subscription login works under `network_mode: denylist` again, and the denylist judges each model request by the API its path names: Claude Code's token counts go out, and an image or document the provider would fetch by URL does not.
