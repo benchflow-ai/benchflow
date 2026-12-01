@@ -2953,7 +2953,7 @@ class Verifier:
             # takes what the host can read, so the names are looked at first,
             # as before a download.
             try:
-                await self._read_back(str(sandbox_paths.verifier_dir), service)
+                await self._read_back(str(SandboxPaths().verifier_dir), service)
                 await self._let_host_read_outputs(sandbox_paths, service)
                 self._take_outputs_at_exit()
             finally:
