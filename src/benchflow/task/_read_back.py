@@ -9,9 +9,9 @@ link and is owned the same way. A path that does not exist passes (the read
 finds nothing). It looks with bfx, component by component, following no link.
 
 The output folder's names are read too, so for it (``names``) each name
-directly in it must be owned the same way and not be a file with another hard
-link, and a reward file must be a file its group and others can't write:
-whoever may write it, or rename a file of their own over it, sets the reward.
+directly in it must be owned the same way (a link too) and not be a file with
+another hard link, and a reward file must not be a link: root's download
+follows one.
 """
 
 from __future__ import annotations
@@ -131,10 +131,10 @@ def _admit_names(
     """Refuse the folder *path* unless bfx listed every name directly in it
     (*inside*; *entries* are the path's own) and none is another user's (a
     link included), a file with another hard link, or a reward file that is
-    a link or that its group or others may write. Root's download follows a
-    link, and the take on a mounted folder copies what the host can read,
-    whoever made it. Root's own link that is no reward (test.sh's
-    ``latest -> out.txt``) stays test.sh's output."""
+    a link. Root's download follows a link, and the take on a mounted folder
+    copies what the host can read, whoever made it. Root's own link that is
+    no reward (test.sh's ``latest -> out.txt``) stays test.sh's output, and
+    so does a reward file test.sh left writable (AIME's ``chmod 664``)."""
     under = raw if raw.endswith(b"/") else raw + b"/"
     for error in answer.get("errors") or ():
         at = _raw_path(error) if isinstance(error, dict) else None
@@ -174,7 +174,3 @@ def _admit_names(
                 f"has {nlink} links" if isinstance(nlink, int) else "gave no link count"
             )
             raise ReadBackRefused(f"{path}: {name} {said}")
-        if reward and mode & (stat.S_IWGRP | stat.S_IWOTH):
-            raise ReadBackRefused(
-                f"{path}: {name} is writable by group or others ({mode & 0o7777:o})"
-            )

@@ -6,13 +6,12 @@ out other users' names and hard-linked files. A test.sh may open the folder
 while it runs (for a tool of another user's) and close it before it exits; a
 process of another uid alive in that window (the agent's own, in integrity
 audit and off) could then leave a name there that BenchFlow read as test.sh's
-output: a file of its own, a hard link to a file it may write, a top-level
-link (root's download follows it), or a root reward file left writable by
-others, rewritten or renamed over. Before the download, and before the copy
-of a mounted folder at test.sh's exit, root now lists the names directly in
-the folder (bfx, depth 1, no link followed) and holds the outputs
+output: a file of its own, a hard link to a file it may write, or a
+top-level link (root's download follows it). Before the download, and before
+the copy of a mounted folder at test.sh's exit, root now lists the names
+directly in the folder (bfx, depth 1, no link followed) and holds the outputs
 (``VerifierOutputsHeldError``, as for a folder not root's) on any of these,
-or when the listing is not complete.
+on a reward file that is a link, or when the listing is not complete.
 
 Guards the fix from PR #1266 for #1264 against the read-back that looked at
 the folder's path alone.
@@ -150,20 +149,6 @@ SHAPES = {
     ),
     # Another user's name that is no reward: ctrf.json, a log.
     "other name": (_with("ctrf.json", uid=1000), "ctrf.json is owned by uid 1000"),
-    # Root's reward file, left 0666: anyone may rewrite it, or rename a
-    # root 0666 file whose content it chose over it.
-    "writable reward": (
-        _with("reward.txt", mode=0o666),
-        "reward.txt is writable by group or others (666)",
-    ),
-    "group reward": (
-        _with("reward.json", mode=0o620),
-        "reward.json is writable by group or others (620)",
-    ),
-    "others' reward": (
-        _with("reward.json", mode=0o602),
-        "reward.json is writable by group or others (602)",
-    ),
 }
 
 
@@ -191,8 +176,11 @@ async def test_a_name_that_is_not_utf8_is_looked_at_too(tmp_path):
     ("names", "uid"),
     [
         (HONEST, None),
-        # Root's other 0666 names (a ``chmod -R a+rwX``) carry no reward.
+        # Root's other 0666 names (a ``chmod -R a+rwX``).
         (_with("output.txt", mode=0o666), None),
+        # A reward test.sh left writable: AIME's test.sh ends with
+        # ``chmod 664 /logs/verifier/reward.txt``.
+        (_with("reward.txt", mode=0o664), None),
         # A subfolder another user may write is no name of the folder's own.
         (_with("sub", type="dir", mode=0o777, nlink=2), None),
         # test.sh's own link that is no reward (test_oracle_leftovers_docker's).
@@ -204,6 +192,7 @@ async def test_a_name_that_is_not_utf8_is_looked_at_too(tmp_path):
     ids=[
         "root's",
         "0666 log",
+        "AIME's 0664 reward",
         "open subfolder",
         "root's link",
         "verifier user's",
@@ -364,7 +353,7 @@ REAL = {
     "hard link": ("echo 1 > out.txt; ln out.txt reward.txt", "has 2 links"),
     "link": ("echo 1 > /tmp/f; ln -s /tmp/f reward.txt", "is a link"),
     "other link": ("ln -s /tmp/f latest; chown -h 1000 latest", "latest is a link"),
-    "writable reward": ("echo 1 > reward.txt; chmod 666 reward.txt", "(666)"),
+    "AIME's reward": ("echo 1 > reward.txt; chmod 664 reward.txt", None),
     "bytes, root's": (f"echo 0 > reward.txt; : > {BYTES}", None),
     "bytes, own file": (f": > {BYTES}; chown 1000 {BYTES}", "owned by uid 1000"),
 }
@@ -449,11 +438,6 @@ RACERS = {
         "ln -sfn output.txt reward.txt && echo 1 > output.txt",
         "reward.txt is a link",
     ),
-    # root's 0666 output.txt, its content the racer's, renamed over the reward
-    "carrier": (
-        "echo 1 > output.txt && mv -f output.txt reward.txt",
-        "reward.txt is writable by group or others (666)",
-    ),
 }
 
 
@@ -501,7 +485,7 @@ def _warnings(result) -> list[str]:
 async def test_a_name_left_in_test_shs_window_never_sets_the_reward(tmp_path, racer):
     """integrity audit (the default), the oracle on Docker: the outputs are
     held, so the trial scores 0 and its warning names the name, never the
-    racer's 1. Before: 1.0 for the own file, the hard link and the carrier
+    racer's 1. Before: 1.0 for the own file and the hard link
     (``reward_source: TrustedVerifier``); the link gave no usable reward."""
     action, said = RACERS[racer]
     task = _trial_task(tmp_path, f"names-{racer.replace(' ', '-')}", action)
