@@ -16,7 +16,7 @@ def test_cli_batch_outputs(batch_job: Path, jobs_root: Path, ledger: h.Ledger):
     summary = h.read_json(batch_job / "summary.json")
     assert summary["total"] == 3
     assert summary["passed"] == 1
-    assert summary["failed"] == 1
+    assert summary["failed"] == 2
     assert summary["verifier_errored"] == 1
     rewards = {
         t.name.split("__")[0]: h.read_json(t / "result.json").get("rewards")
@@ -24,7 +24,7 @@ def test_cli_batch_outputs(batch_job: Path, jobs_root: Path, ledger: h.Ledger):
     }
     assert rewards["e2e-pass"] == {"reward": 1.0}
     assert rewards["e2e-fail"] == {"reward": 0.0}
-    # A verifier that crashed is unscored, never 0.
+    # test.sh exited without a grade. This is a counted failure with a null reward.
     assert not rewards["e2e-verifier-error"]
     rows = {
         r["info"]["task_name"]: r for r in h.read_jsonl(batch_job / "results.jsonl")

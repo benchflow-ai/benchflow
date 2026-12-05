@@ -205,6 +205,38 @@ def test_a_model_variable_on_the_command_line_reaches_a_config_file_run(
     assert f"{OPUS} (from ANTHROPIC_MODEL)" in line
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["run", "eval-run"])
+def test_skip_agent_install_reaches_the_run_card(tmp_path, legacy):
+    """--skip-agent-install reaches the config on both CLI spellings."""
+    tasks = _tasks(tmp_path)
+    args = ["eval", "run", "--tasks-dir", str(tasks)] if legacy else ["run", str(tasks)]
+    result = CliRunner().invoke(
+        app,
+        [
+            *args,
+            "--agent", "claude-agent-acp",
+            "--sandbox", "docker",
+            "--jobs-dir", str(tmp_path / "jobs"),
+            "--skip-agent-install",
+            "--dry-run",
+        ],
+        env={"ANTHROPIC_API_KEY": "fake-not-a-key"},
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    agent = json.loads(result.stdout)["run_card"]["agent"]
+    assert agent["skip_install"] is True
+    assert agent["installs"] is None
+    assert "skips installation" in result.stderr
+
+
+@pytest.mark.parametrize("flag", [(), ("--skip-agent-install",)])
+def test_skip_agent_install_on_a_config_file_run(tmp_path, flag):
+    """--skip-agent-install survives the CLI overlay of a run config."""
+    config = _config(tmp_path, agent="claude-agent-acp", skip_install=not flag)
+    plan, _, _ = _dry_run(tmp_path, "--config", str(config), *flag)
+    assert plan["run_card"]["agent"]["skip_install"] is True
+
+
 def test_a_config_files_own_model_wins_over_a_command_line_variable(
     tmp_path, no_host_model
 ):

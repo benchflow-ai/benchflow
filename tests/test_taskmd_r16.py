@@ -15,7 +15,12 @@ import threading
 import pytest
 
 from benchflow._utils import reachable_write as rw
-from tests.test_taskmd_r14 import _archive, _old_output, _staging_left
+from tests.test_taskmd_r14 import (
+    _archive,
+    _old_output,
+    _publication_root,
+    _staging_left,
+)
 
 PREVIOUS = getattr(rw, "_PREVIOUS", "previous")
 
@@ -33,6 +38,21 @@ def _staged(held, *, directory=True, files=("a",)):
     stage.__enter__()
     stage.extract(io.BytesIO(_archive(directory=directory, files=files)))
     return stage
+
+
+def test_closed_stage_does_not_pin_a_reused_test_directory(tmp_path):
+    """Guard the passed-directory reuse exercised by PR #468."""
+    case_dir = tmp_path / "case"
+    case_dir.mkdir()
+    # Failure tracebacks can keep a closed stage alive into the next case.
+    with rw.StagedTar(_publication_root(case_dir) / "out", directory=True) as first:
+        first.extract(io.BytesIO(_archive()))
+    case_dir.rmdir()
+    case_dir.mkdir()
+    with rw.StagedTar(_publication_root(case_dir) / "out", directory=True) as second:
+        second.extract(io.BytesIO(_archive()))
+        second.commit()
+    assert (case_dir / "out" / "first").read_bytes() == b"NEW"
 
 
 def _assert_old_kept(root, stage, error, old):
@@ -61,7 +81,7 @@ def test_concurrent_rollback_keeps_successful_publication(
     else:
         _old_output(tmp_path)
         old = ["old"]
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     moved, release = threading.Event(), threading.Event()
     rename = rw.os.rename
     errors = []
@@ -135,7 +155,7 @@ def test_two_publications_one_destination(tmp_path, monkeypatch, case):
     else:
         _old_output(tmp_path)
         old = ["old"]
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     a = _staged(held, files=("from_a",))
     if case == "A-fails-B-empty":
         b = _staged(held, files=())
@@ -187,7 +207,7 @@ def test_two_publications_one_destination(tmp_path, monkeypatch, case):
 def test_single_failed_commit_still_restores_old_folder(tmp_path, monkeypatch):
     """Control: with nobody else publishing, the old folder is put back."""
     out = _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     rename = rw.os.rename
 
     def fail(src, dst, *args, **kwargs):
@@ -280,7 +300,7 @@ def test_without_noreplace_a_file_rolls_back_by_link(tmp_path, monkeypatch, take
     """Old file, folder payload, no syscall: link-and-unlink never replaces B."""
     out = tmp_path / "out"
     out.write_text("OLD")
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     a = _staged(held, files=("from_a",))
     b = _staged(held, directory=False, files=("x",))
     rename = rw.os.rename
@@ -312,7 +332,7 @@ def test_without_noreplace_a_file_rolls_back_by_link(tmp_path, monkeypatch, take
 def test_without_noreplace_a_folder_stays_in_staging(tmp_path, monkeypatch, taken):
     """No call can move a folder without maybe replacing: keep it, never delete."""
     out = _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     a = _staged(held, files=("from_a",))
     b = _staged(held, files=())
     rename = rw.os.rename

@@ -110,7 +110,7 @@ def test_score_v1_keeps_the_infra_trial_out_of_the_error_excluding_score():
     from benchflow.scoring import outcome, score
 
     outcomes = [outcome(row) for row in ROWS]
-    assert outcomes == ["passed", "passed", "passed", "refused", "verifier_errored"]
+    assert outcomes == ["passed", "passed", "passed", "failed", "verifier_errored"]
     rule = score(
         [(row["task_name"], kind) for row, kind in zip(ROWS, outcomes, strict=True)]
     )
@@ -475,7 +475,12 @@ def test_the_cli_and_report_cause_take_the_verdict(kind):
     row = _kind_row(verifier_error)
     cause = cause_of(row)
     assert (cause.key, cause.fault) == (key, fault)
-    assert outcome(row) == ("refused" if verdict == "refused" else "verifier_errored")
+    if is_unusable_reward(verifier_error):
+        assert outcome(row) == "failed"
+    else:
+        assert outcome(row) == (
+            "refused" if verdict == "refused" else "verifier_errored"
+        )
     if key in ("verifier_output_unwritable", "verifier_infra"):
         assert fault == "infrastructure"
 

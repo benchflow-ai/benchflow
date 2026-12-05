@@ -174,6 +174,32 @@ To show the headline BenchFlow shows, the Hub must:
 5. **Name a secondary figure as such.** If the Hub also shows the error-excluding figure, label it ("leaving out the trials with an error or no score"), and keep `refused` trials in it as failures.
 6. **Check the arithmetic.** Reproduce every case of the conformance fixture below before showing any figure, and recompute each row's figures from `trials` to check the upload.
 
+## Trial lineage on upload
+
+Each Evaluation job writes `lineage.json`. The retry policy is registered when the job is created. Each attempt names the rule that started it and its predecessor when the retry loop recorded one. A set-aside receipt supplies the reason a moved trial was voided. Unknown values are JSON `null`, including registration times for older jobs that never recorded one. Push rebuilds the archive ledger from the current receipts, including on read-only and legacy jobs. An earlier job-end snapshot may predate a move, a regrade, or another attempt. A publisher can supply a scoring-only `lineage.json` with `rules`, `scored_at`, and `rows` containing `id`, `valid` and `void_reason`. Push joins those declarations to the current trial folders. Supply campaign coordinates through the map on each push.
+
+By default the attempt numbers cover one job. For a campaign, pass the same map to each upload with `bench hub push JOB --slot-map campaign.json`. Give each task/model/harness slot a stable key and list its trials in campaign order. `job` identifies the finished run by name or by path relative to the map. Use relative paths when two waves have the same run name. `folder` is the trial path relative to that directory. For example, these two uploads cover attempts 1 and 2 of the same slot.
+
+```json
+{
+  "submission_id": "hello-campaign",
+  "rules": [
+    {"id": "repeat", "text": "Repeat the task once", "scope": "all",
+     "registered_at": "2026-01-01T00:00:00Z", "registered_by": "campaign owner"}
+  ],
+  "slots": {
+    "hello-modelA-agentA": [
+      {"job": "wave-1", "folder": "hello__1111"},
+      {"job": "wave-2", "folder": "hello__2222", "start_reason": "repeat"}
+    ]
+  }
+}
+```
+
+Use the same `submission_id` across the campaign. A parent in the current upload is named by folder. A parent in another upload is named by its campaign slot and attempt number, so uploads can arrive in either order. Each push uses its own map. Edit or remove a campaign-only rule in that map to replace or withdraw it on the next upload. Job-creation registrations and recorded retry links must agree with the map. The map must cover every trial in the current upload. Rule registration times come from the publisher's records. Keep the campaign map beside the jobs so each archive carries only its own projection.
+
+For large jobs, omitted optional fields have the same unknown value as explicit nulls. The Hub accepts up to 10,000 rows and reads up to 1 MiB per lineage file. If the ledger still exceeds the reader limit or cannot be produced, BenchFlow gives the reason and uploads the job with unknown lineage. A contradictory slot map is a user input error and must be corrected before uploading.
+
 ## Applying the rule elsewhere
 
 ```python

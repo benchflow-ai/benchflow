@@ -735,6 +735,16 @@ def register_run(name: str, value: object) -> None:
     _RUN.register(name, value)
 
 
+def run_values() -> list[str]:
+    """Run-wide values for diagnostics rendered outside a trial context."""
+    return list(_RUN._entries())
+
+
+def mask_run(text: str) -> str:
+    """Mask run-wide values even after the CLI's option context closes."""
+    return _RUN.mask(text)
+
+
 def mask(text: str) -> str:
     """*text* masked in this trial; as it is outside a trial."""
     registry = _trial.get()

@@ -1,6 +1,6 @@
 # Embodied tasks (Robo Use)
 
-An embodied task gives the agent a simulated robot. The simulator runs in a second container beside the agent's, with no network. The agent controls the robot only through the `robo` command (`robo observe`, `robo act`, `robo done`), and the verifier runs in the simulator's container and scores the robot's final physical state. A seed picks the starting state: in Meta-World's reach task it moves the goal, and the arm starts in the same place each time. The tasks and their simulators come from [Robo Use](https://github.com/benchflow-ai/robouse). Here the reference solution, the `oracle` agent, runs the reach task from three seeds on BenchFlow 0.9.1 with Docker; 0.9.2 runs it the same way.
+An embodied task gives the agent a simulated robot. The simulator runs in a second container beside the agent's, with no network. The agent controls the robot only through the `robo` command (`robo observe`, `robo act`, `robo done`), and the verifier runs in the simulator's container and scores the robot's final physical state. A seed picks the starting state: in Meta-World's reach task it moves the goal, and the arm starts in the same place each time. The tasks and their simulators come from Robo Use. Here the reference solution, the `oracle` agent, runs the reach task from three seeds on BenchFlow 0.9.1 with Docker; 0.9.2 runs it the same way.
 
 ## Set it up
 
@@ -18,17 +18,7 @@ uv tool install --python 3.12 'benchflow==0.9.3' --with 'robouse==0.6.1' \
   next: fix the task folder
 ```
 
-The folder is fine; install the package. Then clone the tasks and check out a fixed commit, so a rerun gets the same tasks:
-
-```bash
-git clone https://github.com/benchflow-ai/robouse.git
-git -C robouse checkout 5b2f77cddd7259a80287a216ee898e93021e8811
-git -C robouse rev-parse HEAD
-```
-
-```text
-5b2f77cddd7259a80287a216ee898e93021e8811
-```
+The folder is fine; install the package. The RoboUse environments are not public.
 
 You also need Docker, with Compose 2.24.4 or newer as Robo Use asks. In 0.9.3 the simulator's image is built from a folder on the machine that runs `bench`, under `~/.cache/benchflow/task-formats/robouse/`; 0.10.0rc2 builds it from the task package itself, so embodied tasks also run on Daytona there.
 
@@ -115,4 +105,4 @@ The token warning above is harmless when the agent isn't the oracle, and on task
 
 ## Not covered here
 
-`bench --help` doesn't list `bench embodied` in 0.9.3, and [Commands](../reference/commands.md#commands-hidden-from-bench---help) lists it with the commands that may change, so check `bench embodied report --help` and `export --help` after an upgrade. `bench embodied check-spec` and `bench embodied robo-path` are there too, and each prints its own `--help`. Running a model as the agent, Robo Use's own `robouse` command and real robots are in [Robo Use's documentation](https://github.com/benchflow-ai/robouse/tree/5b2f77cddd7259a80287a216ee898e93021e8811/docs).
+`bench --help` doesn't list `bench embodied` in 0.9.3, and [Commands](../reference/commands.md#commands-hidden-from-bench---help) lists it with the commands that may change, so check `bench embodied report --help` and `export --help` after an upgrade. `bench embodied check-spec` and `bench embodied robo-path` are there too, and each prints its own `--help`. Running a model as the agent, Robo Use's own `robouse` command and real robots are in Robo Use's documentation.

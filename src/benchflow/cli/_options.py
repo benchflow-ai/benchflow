@@ -7,11 +7,36 @@ Only flag/type/help combinations that recur identically across commands are
 factored here; one-off variants stay inline in ``main.py``.
 """
 
+from pathlib import Path
 from typing import Annotated
 
+import click
 import typer
 
 from benchflow._utils.sandbox_providers import providers_phrase
+
+
+def activate_secrets_file(value: Path | None) -> None:
+    if value is None:
+        return
+    from benchflow._secrets_file import secrets_file
+    from benchflow.errors import UserError
+
+    try:
+        click.get_current_context().with_resource(secrets_file(value))
+    except UserError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--secrets-file") from None
+
+
+SecretsFileOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--secrets-file",
+        envvar="BENCHFLOW_SECRETS_FILE",
+        help="Read provider credentials from a private KEY=value file.",
+    ),
+]
+
 
 AgentOption = Annotated[str, typer.Option("--agent", help="Agent name")]
 ModelOption = Annotated[

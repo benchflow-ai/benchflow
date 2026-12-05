@@ -177,6 +177,7 @@ def commit_scoring_result(
     This operation is shared by initial scoring and resume.
     """
     from benchflow._utils.result_metadata import final_metrics_from_agent_result
+    from benchflow._utils.scoring import verifier_status
     from benchflow.diagnostics import RolloutDiagnostics
     from benchflow.rollout._results import _write_rewards_jsonl, _write_trainer_artifact
     from benchflow.rollout._verifier_recovery import verification_source
@@ -191,6 +192,9 @@ def commit_scoring_result(
             result["verifier_error"] = scoring.error or source.get("verifier_error")
             if scoring.error:
                 result["verifier_error_category"] = "infra_failure"
+    result["verifier_status"] = verifier_status(
+        result.get("rewards"), result.get("verifier_error")
+    )
     finished = datetime.now(UTC)
     result["solver_started_at"] = source.get("started_at")
     result["solver_finished_at"] = source.get("finished_at")

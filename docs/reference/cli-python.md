@@ -1,6 +1,6 @@
 # CLI and Python
 
-Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench eval compare`, `bench eval regrade`, `bench train convert`, `bench train stream`, and the Python that does the same. `sdk` is a name in the public `benchflow` package, `module` a function or field in one of its modules, and `cli` a flag with no Python equivalent, for the reason given. `bench run` takes the flags of `bench eval run`, some under shorter names: [Commands](./commands.md) has both, and [Python API](./python.md) every public name. A command or flag new since 0.9.3 has `(0.10)` after it.
+Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench eval compare`, `bench eval regrade`, `bench train convert`, `bench train stream`, and the Python that does the same. `sdk` is a name in the public `benchflow` package, `module` a function or field in one of its modules, and `cli` a flag with no Python equivalent, for the reason given. `bench run` takes the flags of `bench eval run`, some under shorter names: [Commands](./commands.md) has both, and [Python API](./python.md) every public name. A command or flag new since 0.10.4 has `(unreleased)` after it.
 
 <!-- This page is generated from src/benchflow/cli_parity.py by tools/docs_reference.py; tests/test_cli_python_parity.py fails when a flag has no row or a Python target stops existing. To change it, change the table there, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -44,27 +44,29 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--checkpoints` | sdk | `benchflow.EvaluationConfig.checkpoints` |  |
 | `--checkpoint-keep` | sdk | `benchflow.EvaluationConfig.checkpoint_keep` |  |
 | `--freeze-workspace` | sdk | `benchflow.EvaluationConfig.freeze_workspace` |  |
-| `--keep-sandbox` (0.10) | sdk | `benchflow.EvaluationConfig.keep_sandbox` |  |
-| `--accept-deviations` (0.10) | sdk | `benchflow.EvaluationConfig.accept_deviations` |  |
+| `--keep-sandbox` | sdk | `benchflow.EvaluationConfig.keep_sandbox` |  |
+| `--accept-deviations` | sdk | `benchflow.EvaluationConfig.accept_deviations` |  |
 | `--fresh-install` | sdk | `benchflow.EvaluationConfig.fresh_install` |  |
+| `--skip-agent-install` (unreleased) | sdk | `benchflow.EvaluationConfig.skip_agent_install` |  |
 | `--allow-cloud-metadata` | sdk | `benchflow.EvaluationConfig.allow_cloud_metadata` |  |
-| `--allow-cloud-credential-file` (0.10) | sdk | `benchflow.EvaluationConfig.allow_cloud_credential_file` |  |
-| `--scoped-credential` (0.10) | sdk | `benchflow.EvaluationConfig.scoped_credentials` | a list of names |
-| `--allow-task-processes-with-credentials` (0.10) | sdk | `benchflow.EvaluationConfig.allow_task_processes_with_credentials` |  |
+| `--allow-cloud-credential-file` | sdk | `benchflow.EvaluationConfig.allow_cloud_credential_file` |  |
+| `--scoped-credential` | sdk | `benchflow.EvaluationConfig.scoped_credentials` | a list of names |
+| `--secrets-file` (unreleased) | cli |  | Private credential source for the command and its workers. |
+| `--allow-task-processes-with-credentials` | sdk | `benchflow.EvaluationConfig.allow_task_processes_with_credentials` |  |
 | `--integrity` | sdk | `benchflow.EvaluationConfig.integrity` |  |
 | `--verifier-sandbox` | sdk | `benchflow.EvaluationConfig.verifier_sandbox` |  |
 | `--quiet` | cli |  | console output only; Python reports through the logging module |
 | `--jobs-dir` | sdk | `benchflow.Evaluation.__init__(jobs_dir)` |  |
 | `--fresh` | sdk | `benchflow.Evaluation.__init__(job_name)` | pass a new job_name |
 | `--job-name` | sdk | `benchflow.Evaluation.__init__(job_name)` |  |
-| `--restart-changed` (0.10) | sdk | `benchflow.Evaluation.__init__(restart_changed)` | also `Evaluation.resume(restart_changed=)` |
+| `--restart-changed` | sdk | `benchflow.Evaluation.__init__(restart_changed)` | also `Evaluation.resume(restart_changed=)` |
 | `--fail-under` | sdk | `benchflow.EvaluationResult.score_of_plan` | compare it to your threshold |
 | `--fail-on` | sdk | `benchflow.EvaluationResult.results` | count results by error_category / errored / verifier_errored |
 | `--summary-out` | module | `benchflow.job_export.run_summary_export(result)` | the benchflow.run-summary document of an EvaluationResult |
 | `--codex-apps-policy` | sdk | `benchflow.EvaluationConfig.codex_apps_policy` |  |
 | `--sandbox-user` | sdk | `benchflow.EvaluationConfig.sandbox_user` |  |
 | `--sandbox-setup-timeout` | sdk | `benchflow.EvaluationConfig.sandbox_setup_timeout` |  |
-| `--verifier-setup-timeout` (0.10) | sdk | `benchflow.EvaluationConfig.verifier_setup_timeout` |  |
+| `--verifier-setup-timeout` | sdk | `benchflow.EvaluationConfig.verifier_setup_timeout` |  |
 | `--context-root` | sdk | `benchflow.EvaluationConfig.context_root` |  |
 | `--base-image-override` | sdk | `benchflow.EvaluationConfig.base_image_override` |  |
 | `--separate-verifier` | sdk | `benchflow.EvaluationConfig.separate_verifier` |  |
@@ -80,17 +82,17 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--reviewer-sandbox` | sdk | `benchflow.ReviewerConfig.environment` |  |
 | `--reviewer-timeout-sec` | sdk | `benchflow.ReviewerConfig.timeout_sec` |  |
 | `--reviewer-idle-timeout` | sdk | `benchflow.ReviewerConfig.idle_timeout_sec` |  |
-| `--reviewer-storage-mb` (0.10) | sdk | `benchflow.ReviewerConfig.storage_mb` |  |
-| `--reviewer-memory-mb` (0.10) | sdk | `benchflow.ReviewerConfig.memory_mb` |  |
-| `--reviewer-setup-timeout` (0.10) | sdk | `benchflow.ReviewerConfig.setup_timeout_sec` |  |
-| `--reviewer-evidence-timeout` (0.10) | sdk | `benchflow.ReviewerConfig.evidence_timeout_sec` |  |
+| `--reviewer-storage-mb` | sdk | `benchflow.ReviewerConfig.storage_mb` |  |
+| `--reviewer-memory-mb` | sdk | `benchflow.ReviewerConfig.memory_mb` |  |
+| `--reviewer-setup-timeout` | sdk | `benchflow.ReviewerConfig.setup_timeout_sec` |  |
+| `--reviewer-evidence-timeout` | sdk | `benchflow.ReviewerConfig.evidence_timeout_sec` |  |
 | `--reviewer-concurrency` | sdk | `benchflow.ReviewerConfig.concurrency` |  |
 | `--reviewer-image` | sdk | `benchflow.ReviewerConfig.image` |  |
 | `--reviewer-agent-env` | sdk | `benchflow.ReviewerConfig.agent_env` |  |
 | `--reviewer-open-network` | sdk | `benchflow.ReviewerConfig.open_network` |  |
-| `--reviewer-pdf-tools` (0.10) | sdk | `benchflow.ReviewerConfig.pdf_tools` |  |
-| `--reviewer-submitted-file-rule` (0.10) | sdk | `benchflow.ReviewerConfig.submitted_file_rule` |  |
-| `--reviewer-criterion-evidence` (0.10) | sdk | `benchflow.ReviewerConfig.criterion_evidence` |  |
+| `--reviewer-pdf-tools` | sdk | `benchflow.ReviewerConfig.pdf_tools` |  |
+| `--reviewer-submitted-file-rule` | sdk | `benchflow.ReviewerConfig.submitted_file_rule` |  |
+| `--reviewer-criterion-evidence` | sdk | `benchflow.ReviewerConfig.criterion_evidence` |  |
 | `--agent-env` | sdk | `benchflow.EvaluationConfig.agent_env` |  |
 | `--allow-task-env` | module | `benchflow.task.env.allow_task_env(names)` | or BENCHFLOW_ALLOW_TASK_ENV=NAME,NAME in the environment |
 | `--include` | sdk | `benchflow.EvaluationConfig.include_tasks` |  |
@@ -112,8 +114,8 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--max-sandbox-seconds` | sdk | `benchflow.Budget.max_sandbox_seconds` |  |
 | `--max-tokens` | sdk | `benchflow.Budget.max_tokens` |  |
 | `--max-rollouts` | sdk | `benchflow.Budget.max_rollouts` |  |
-| `--token-budget` (0.10) | sdk | `benchflow.TrialBudget.tokens` | `EvaluationConfig(trial_budget=TrialBudget(...))`; a task's agent.token_budget |
-| `--turn-budget` (0.10) | sdk | `benchflow.TrialBudget.turns` | as --token-budget; a task's agent.turn_budget |
+| `--token-budget` | sdk | `benchflow.TrialBudget.tokens` | `EvaluationConfig(trial_budget=TrialBudget(...))`; a task's agent.token_budget |
+| `--turn-budget` | sdk | `benchflow.TrialBudget.turns` | as --token-budget; a task's agent.turn_budget |
 | `--retry-policy` | cli |  | reserved: only recorded in the --run-config-out file |
 | `--retry-attempts` | sdk | `benchflow.RetryConfig.max_retries` | EvaluationConfig.retry |
 | `--retry-concurrency` | cli |  | reserved: only recorded in the --run-config-out file |
@@ -121,7 +123,7 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--hf-prefix` | module | `benchflow.publish.huggingface.publish_folder_to_hf(path_in_repo)` |  |
 | `--hf-public-read-check` | module | `benchflow.publish.huggingface.publish_folder_to_hf(public_read_check)` |  |
 | `--publish-bucket` | module | `benchflow.publish.huggingface.publish_folder_to_bucket(bucket_id)` |  |
-| `--public` (0.10) | module | `benchflow.publish.huggingface.publish_folder_to_hf(private)` | private=False; the same argument on publish_folder_to_bucket |
+| `--public` | module | `benchflow.publish.huggingface.publish_folder_to_hf(private)` | private=False; the same argument on publish_folder_to_bucket |
 | `--eval-results-model` | module | `benchflow.publish.huggingface.open_eval_results_pr(model_repo)` |  |
 | `--eval-results-dataset` | module | `benchflow.publish.huggingface.open_eval_results_pr(dataset_id)` |  |
 | `--eval-results-task` | module | `benchflow.publish.huggingface.open_eval_results_pr(task_id)` |  |
@@ -163,9 +165,10 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--include` | sdk | `benchflow.branch(task_path)` | call bf.branch once per selected task |
 | `--jobs-dir` | sdk | `benchflow.branch(jobs_dir)` |  |
 | `--job-name` | sdk | `benchflow.branch(job_name)` |  |
-| `--allow-cloud-credential-file` (0.10) | sdk | `benchflow.branch(allow_cloud_credential_file)` |  |
-| `--allow-task-processes-with-credentials` (0.10) | sdk | `benchflow.branch(allow_task_processes_with_credentials)` |  |
-| `--scoped-credential` (0.10) | sdk | `benchflow.branch(scoped_credentials)` | a list of names |
+| `--allow-cloud-credential-file` | sdk | `benchflow.branch(allow_cloud_credential_file)` |  |
+| `--secrets-file` (unreleased) | cli |  | Private credential source for the command and its workers. |
+| `--allow-task-processes-with-credentials` | sdk | `benchflow.branch(allow_task_processes_with_credentials)` |  |
+| `--scoped-credential` | sdk | `benchflow.branch(scoped_credentials)` | a list of names |
 
 ## `bench eval metrics`
 
@@ -203,24 +206,24 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--concurrency` | sdk | `benchflow.regrade(concurrency)` |  |
 | `--reason` | sdk | `benchflow.regrade(reason)` |  |
 | `--json` | sdk | `benchflow.RegradeSummary.to_dict` | also written to regrade-summary.json |
-| `--review` (0.10) | sdk | `benchflow.regrade(review)` |  |
-| `--reviewer-agent` (0.10) | sdk | `benchflow.ReviewerConfig.agent` | `benchflow.regrade(reviewer)`; set fields replace the trial's recorded ones |
-| `--reviewer-model` (0.10) | sdk | `benchflow.ReviewerConfig.model` |  |
-| `--reviewer-reasoning-effort` (0.10) | sdk | `benchflow.ReviewerConfig.reasoning_effort` |  |
-| `--reviewer-sandbox` (0.10) | sdk | `benchflow.ReviewerConfig.environment` |  |
-| `--reviewer-timeout-sec` (0.10) | sdk | `benchflow.ReviewerConfig.timeout_sec` |  |
-| `--reviewer-idle-timeout` (0.10) | sdk | `benchflow.ReviewerConfig.idle_timeout_sec` |  |
-| `--reviewer-storage-mb` (0.10) | sdk | `benchflow.ReviewerConfig.storage_mb` |  |
-| `--reviewer-memory-mb` (0.10) | sdk | `benchflow.ReviewerConfig.memory_mb` |  |
-| `--reviewer-setup-timeout` (0.10) | sdk | `benchflow.ReviewerConfig.setup_timeout_sec` |  |
-| `--reviewer-evidence-timeout` (0.10) | sdk | `benchflow.ReviewerConfig.evidence_timeout_sec` |  |
-| `--reviewer-concurrency` (0.10) | sdk | `benchflow.ReviewerConfig.concurrency` |  |
-| `--reviewer-image` (0.10) | sdk | `benchflow.ReviewerConfig.image` |  |
-| `--reviewer-agent-env` (0.10) | sdk | `benchflow.ReviewerConfig.agent_env` |  |
-| `--reviewer-open-network` (0.10) | sdk | `benchflow.ReviewerConfig.open_network` |  |
-| `--reviewer-pdf-tools` (0.10) | sdk | `benchflow.ReviewerConfig.pdf_tools` |  |
-| `--reviewer-submitted-file-rule` (0.10) | sdk | `benchflow.ReviewerConfig.submitted_file_rule` |  |
-| `--reviewer-criterion-evidence` (0.10) | sdk | `benchflow.ReviewerConfig.criterion_evidence` |  |
+| `--review` | sdk | `benchflow.regrade(review)` |  |
+| `--reviewer-agent` | sdk | `benchflow.ReviewerConfig.agent` | `benchflow.regrade(reviewer)`; set fields replace the trial's recorded ones |
+| `--reviewer-model` | sdk | `benchflow.ReviewerConfig.model` |  |
+| `--reviewer-reasoning-effort` | sdk | `benchflow.ReviewerConfig.reasoning_effort` |  |
+| `--reviewer-sandbox` | sdk | `benchflow.ReviewerConfig.environment` |  |
+| `--reviewer-timeout-sec` | sdk | `benchflow.ReviewerConfig.timeout_sec` |  |
+| `--reviewer-idle-timeout` | sdk | `benchflow.ReviewerConfig.idle_timeout_sec` |  |
+| `--reviewer-storage-mb` | sdk | `benchflow.ReviewerConfig.storage_mb` |  |
+| `--reviewer-memory-mb` | sdk | `benchflow.ReviewerConfig.memory_mb` |  |
+| `--reviewer-setup-timeout` | sdk | `benchflow.ReviewerConfig.setup_timeout_sec` |  |
+| `--reviewer-evidence-timeout` | sdk | `benchflow.ReviewerConfig.evidence_timeout_sec` |  |
+| `--reviewer-concurrency` | sdk | `benchflow.ReviewerConfig.concurrency` |  |
+| `--reviewer-image` | sdk | `benchflow.ReviewerConfig.image` |  |
+| `--reviewer-agent-env` | sdk | `benchflow.ReviewerConfig.agent_env` |  |
+| `--reviewer-open-network` | sdk | `benchflow.ReviewerConfig.open_network` |  |
+| `--reviewer-pdf-tools` | sdk | `benchflow.ReviewerConfig.pdf_tools` |  |
+| `--reviewer-submitted-file-rule` | sdk | `benchflow.ReviewerConfig.submitted_file_rule` |  |
+| `--reviewer-criterion-evidence` | sdk | `benchflow.ReviewerConfig.criterion_evidence` |  |
 
 ## `bench train convert`
 
@@ -256,4 +259,4 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--timeout` | sdk | `benchflow.stream_rollouts(timeout)` | raises StreamTimeout (CLI exit 3) |
 | `--group-size` | sdk | `benchflow.stream_rollouts(group_size)` |  |
 | `--group-by` | sdk | `benchflow.stream_rollouts(group_by)` | comma-separated on the CLI, a tuple in Python |
-| `--withheld` (0.10) | sdk | `benchflow.stream_rollouts(on_withheld)` | the CLI writes each withheld group's records to a file; Python gets the list |
+| `--withheld` | sdk | `benchflow.stream_rollouts(on_withheld)` | the CLI writes each withheld group's records to a file; Python gets the list |

@@ -189,14 +189,30 @@ def test_a_usr_local_workspace_is_granted_without_the_loaders_folders():
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_sidecar_is_sealed_through_the_real_route(monkeypatch):
+@pytest.mark.parametrize("large_build", [False, True], ids=["default", "large-build"])
+async def test_a_fresh_sidecar_is_sealed_through_the_real_route(
+    monkeypatch, large_build
+):
     """PT-C8-R10-1 (both): with the real prepare_runtime_tree and exec_route
     (only the container is a fake), a sidecar with no kit yet reaches its
     sealing command: it is sealed after the grant and before main's kit is
-    published, when a service without one would be refused."""
+    published, when a service without one would be refused. The large build
+    guards the staged command seen in a3b4ad880a."""
+    from benchflow import _runtime_tree
     from benchflow.sandbox import lockdown
+    from benchflow.sandbox._transport import COMMAND_BOUND, END_MARK
     from benchflow.sandbox.docker import DockerSandbox
     from tests._receipt_fakes import inner_command, receipt_answer
+
+    if large_build:
+
+        def padded_build(phase, **kwargs):
+            command = kit_prepare_command(phase, **kwargs)
+            if phase == "build":
+                return "#" + "x" * COMMAND_BOUND + "\n" + command
+            return command
+
+        monkeypatch.setattr(_runtime_tree, "kit_prepare_command", padded_build)
 
     record = (
         "BF kit-record\nkit=1\npython=0\nbash=0\ntrusted=/usr/bin:/bin\nBF kit-end\n"
@@ -209,14 +225,20 @@ async def test_a_fresh_sidecar_is_sealed_through_the_real_route(monkeypatch):
     sandbox.logger = logging.getLogger("test")
     sandbox._runtime_kit_fresh()
 
-    async def run(argv, check=False, timeout_sec=None, **kwargs):
+    async def run(argv, check=False, timeout_sec=None, *, stdin_data=None, **kwargs):
         argv = list(argv)
         i = 1
         while argv[i].startswith("-"):
             i += 2 if argv[i] in ("-u", "-w", "-e", "--env") else 1
         service, payload = argv[i], argv[-1]
+        if stdin_data is not None:
+            command, marker, nonce = stdin_data.decode().rpartition(END_MARK)
+            assert marker and nonce and f"*{marker}{nonce})" in payload
+            payload = command
         inner = inner_command(payload)
         if 'echo "BF kit-built"' in inner:
+            if large_build:
+                assert stdin_data is not None and len(payload.encode()) > COMMAND_BOUND
             seen.append((service, "build"))
             answer = ExecResult(return_code=0, stdout="BF kit-built\n")
         elif "--- seal" in inner or 'echo "BF kit-record"' in inner:

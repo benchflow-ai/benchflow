@@ -499,6 +499,7 @@ def test_publish_then_push_a_job(tmp_path, hub) -> None:
     assert upload["fields"]["dataset"] == "robouse/sample@2"
     with tarfile.open(fileobj=io.BytesIO(upload["files"][0][2])) as tar:
         names = tar.getnames()
+    assert f"{job.name}/lineage.json" in names
     assert f"{job.name}/reach__abc/verifier/reward.txt" in names
     assert not any(n.endswith("/.env") for n in names)
 
@@ -665,3 +666,29 @@ def test_bench_run_takes_the_hub_as_hub_commands_do(monkeypatch) -> None:
         alone.output.split()
     )
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "bad_lineage", [False, True], ids=["with-lineage", "unknown-lineage"]
+)
+def test_push_read_only_job_still_reaches_hub(tmp_path, hub, bad_lineage):
+    job = tmp_path / "job"
+    trial = job / "task__one"
+    trial.mkdir(parents=True)
+    (job / "summary.json").write_text("{}")
+    (trial / "result.json").write_text(json.dumps({"task_name": "task"}))
+    if bad_lineage:
+        (job / "evaluation.json").write_text(
+            json.dumps({"lineage_rules": [{"text": "missing id"}]})
+        )
+    job.chmod(0o555)
+    try:
+        pushed = CliRunner().invoke(app, ["hub", "push", str(job), "--hub", hub.url])
+        assert pushed.exit_code == 0, pushed.output
+        assert ("Pushing without lineage.json" in pushed.output) == bad_lineage
+        assert not (job / "lineage.json").exists()
+        with tarfile.open(fileobj=io.BytesIO(hub.uploads[-1]["files"][0][2])) as tar:
+            assert "job/task__one/result.json" in tar.getnames()
+            assert ("job/lineage.json" in tar.getnames()) != bad_lineage
+    finally:
+        job.chmod(0o755)

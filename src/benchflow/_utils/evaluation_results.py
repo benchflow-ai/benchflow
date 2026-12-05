@@ -109,6 +109,7 @@ def rollout_result_payload(
         "error_category": result.error_category,
         "verifier_error": _masked(result.verifier_error),
         "verifier_error_category": result.verifier_error_category,
+        "verifier_status": result.verifier_status,
         "export_error": _masked(result.export_error),
         # How the trial ended when its model refused or its budget stopped it
         # (benchflow.scoring counts both beside the score).
@@ -685,7 +686,11 @@ def solve_rate_summary(results: dict[str, dict]) -> dict[str, Any]:
     unscored and counts as not solved, and the ``*_scored_only`` figures
     leave it out of ``n``; the pass verdict is the shared score classifier's.
     """
-    from benchflow._utils.scoring import classify_score_outcome, extract_reward
+    from benchflow._utils.scoring import (
+        classify_score_outcome,
+        counted_verifier_failure,
+        extract_reward,
+    )
     from benchflow.pass_at_k import Sample, solve_rates
 
     samples = []
@@ -700,6 +705,7 @@ def solve_rate_summary(results: dict[str, dict]) -> dict[str, Any]:
                 str(r.get("task_name") or name),
                 reward,
                 outcome == "passed" if scored else None,
+                counted_failure=counted_verifier_failure(r),
             )
         )
     return {"solve_rates": solve_rates(samples).to_dict()}

@@ -151,7 +151,7 @@ async def test_sidecar_files_cross_only_unchanged_and_never_into_verifier_folder
                                 "path": "/shared/a.json",
                                 "local": "api/shared/a.json",
                                 "sha256": good,
-                                "mode": 0o644,
+                                "mode": 0o600,
                             },
                             {
                                 "path": "/tests/x",
@@ -186,6 +186,9 @@ async def test_sidecar_files_cross_only_unchanged_and_never_into_verifier_folder
     assert admitted == [trust.IngressKind.SEPARATE_VERIFIER_TRANSFER]
     assert env.upload_file.call_args.kwargs["admission"] == "ok"
     assert [c.args[1] for c in env.upload_file.call_args_list] == ["/shared/a.json"]
+    assert "chmod 644 /shared/a.json" in [
+        call.args[0] for call in env.exec.await_args_list
+    ]
     assert record["sidecar_artifacts"]["refused"] == [
         {"path": "/tests/x", "reason": "verifier-owned"},
         {"path": "/shared/b.json", "reason": "changed since collection"},

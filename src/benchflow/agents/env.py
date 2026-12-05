@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from benchflow._dotenv import load_dotenv_env
+from benchflow._secrets_file import file_values
 from benchflow._utils import staged_secrets
 from benchflow.agents.codex_config import (
     apply_codex_model_catalog,
@@ -1207,7 +1208,7 @@ def _inherit_the_muse_login(agent_env: dict[str, str]) -> None:
     (an OpenCode or Claude run on the same machine). Explicit agent env wins,
     as in auto_inherit_env, and a blank value counts as unset.
     """
-    for source in (load_dotenv_env(), os.environ):
+    for source in ({**load_dotenv_env(), **file_values()}, os.environ):
         for key in (_MUSE_AUTH_JSON_ENV, *_MUSE_SETTINGS_ENV):
             value = source.get(key)
             if value and value.strip():
@@ -1276,7 +1277,7 @@ def inherit_agent_auth_env(
     """
     model = routed_model(agent, model)
     inherited = dict(agent_env or {})
-    auto_inherit_env(inherited, source_env=load_dotenv_env())
+    auto_inherit_env(inherited, source_env={**load_dotenv_env(), **file_values()})
     auto_inherit_env(inherited)
     _normalize_codex_auth_env(agent, model, inherited)
     if agent == _MUSE_AGENT:

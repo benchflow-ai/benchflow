@@ -26,6 +26,7 @@ from benchflow.sandbox.providers import (
 )
 from benchflow.skill_policy import validate_container_mount_path
 from benchflow.task import RolloutPaths, SandboxPaths, Task
+from benchflow.task.build_modes import apply_build_modes
 
 logger = logging.getLogger(__name__)
 
@@ -460,6 +461,12 @@ def _stage_copy_source(src_path: str, env_dir: Path, context_root: Path) -> str:
     dep_name = _dep_local_name(src_path)
     local_dest = env_dir / "_deps" / dep_name
 
+    if local_dest.parent.is_symlink() or local_dest.is_symlink():
+        logger.warning(
+            "stage_dockerfile_deps: refusing linked destination for %r", src_path
+        )
+        return src_path
+
     if abs_src.is_dir():
         if local_dest.exists():
             shutil.rmtree(local_dest)
@@ -478,7 +485,7 @@ def _stage_copy_source(src_path: str, env_dir: Path, context_root: Path) -> str:
     else:
         logger.warning("stage_dockerfile_deps: refusing non-regular source %s", abs_src)
         return src_path
-
+    apply_build_modes(abs_src, local_dest)
     return f"_deps/{dep_name}"
 
 
@@ -1018,6 +1025,9 @@ def _make_sandbox(
             persistent_env=manifest_env or None,
             staged_environment=staged,
             verifier_service=verifier_service,
+            verifier_inputs_dir=getattr(
+                getattr(task, "paths", None), "tests_dir", None
+            ),
         )
         # Refused here, before the sandbox exists, with what it would run.
         _freeze(sandbox)
@@ -1034,6 +1044,9 @@ def _make_sandbox(
             persistent_env=manifest_env or None,
             staged_environment=staged,
             verifier_service=verifier_service,
+            verifier_inputs_dir=getattr(
+                getattr(task, "paths", None), "tests_dir", None
+            ),
         )
         _freeze(sandbox)
         return sandbox

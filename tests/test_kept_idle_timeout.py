@@ -30,9 +30,10 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
@@ -957,16 +958,23 @@ def test_the_rewrite_ends_with_the_records_a_judged_write_has(
 ):
     """An attempt kept early is rewritten to the records the rollout writes
     when it judges the same attempt as it ends: result.json, its row and
-    every trainer file, timestamps aside. Rebuilding them from result.json
+    every trainer file. Rebuilding them from result.json
     drifts each time the writer passes something new (review R187 M1, the
     rc's verifiers.jsonl completion and truncation)."""
-    kept, result = _owned_attempt(
-        tmp_path / "kept", NOTHING, partial=partial, scored=scored
-    )
-    assert judge_kept_idle_timeout(result) is True
-    written, _ = _owned_attempt(
-        tmp_path / "written", NOTHING, owned=False, partial=partial, scored=scored
-    )
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+    with (
+        patch(f"{__name__}.datetime") as rollout_clock,
+        patch("benchflow.rollout._results.datetime") as result_clock,
+    ):
+        rollout_clock.now.return_value = started_at
+        result_clock.now.return_value = started_at + timedelta(seconds=600)
+        kept, result = _owned_attempt(
+            tmp_path / "kept", NOTHING, partial=partial, scored=scored
+        )
+        assert judge_kept_idle_timeout(result) is True
+        written, _ = _owned_attempt(
+            tmp_path / "written", NOTHING, owned=False, partial=partial, scored=scored
+        )
     if scored:
         recorded = _result(kept)
         assert recorded["scoring"]["status"] == "complete"
@@ -988,8 +996,6 @@ def test_the_rewrite_ends_with_the_records_a_judged_write_has(
                 if name.endswith(".jsonl")
                 else json.loads(text)
             )
-        for key in ("started_at", "finished_at"):
-            out["result.json"].pop(key)
         return out
 
     assert records(kept) == records(written)

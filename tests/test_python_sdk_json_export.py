@@ -39,6 +39,23 @@ def test_the_committed_schema_files_are_current(kind: str) -> None:
     assert json.loads(path.read_text()) == job_export.json_schema(kind)  # type: ignore[arg-type]
 
 
+def test_layer_record_schema_accepts_current_and_legacy_artifacts() -> None:
+    path = SCHEMAS / job_export.LAYER_RECORD_SCHEMA_FILENAME
+    schema = json.loads(path.read_text())
+    assert schema == job_export.layer_record_schema()
+    jsonschema.Draft202012Validator.check_schema(schema)
+    validator = jsonschema.Draft202012Validator(schema)
+    for record in (
+        {"status": "fresh", "reason": "fresh install asked for"},
+        {"status": "hit", "digest": "sha256:" + "a" * 64},
+        {"status": "hit", "key": "a" * 64},
+        {"source": "image", "digest": "sha256-128:" + "b" * 32},
+        {"source": "image", "key": "b" * 32},
+    ):
+        validator.validate(record)
+    assert not validator.is_valid({"digest": "a" * 64})
+
+
 def test_a_full_trial_exports_and_validates(tmp_path: Path) -> None:
     d = _trial(tmp_path / "jobs" / "j", "hello")
     _tree(d)

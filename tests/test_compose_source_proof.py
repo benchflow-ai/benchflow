@@ -199,6 +199,28 @@ async def test_vm_bind_alias_of_writable_subtree_is_refused(tmp_path, writer, co
     assert any("writable over the launch source" in r.describe() for r in refused)
 
 
+def test_vm_realpath_refuses_a_target_ending_in_a_line_break(tmp_path):
+    """A command substitution drops trailing line breaks: a link to a name
+    ending in one would land on a shorter path (perhaps the task's own). The
+    batch fails instead; a plain link still resolves."""
+    outside = tmp_path / "task\n"
+    outside.mkdir()
+    (tmp_path / "task").mkdir()
+    (tmp_path / "task" / "evil").symlink_to(outside)
+    (tmp_path / "task" / "fine").symlink_to(tmp_path / "task")
+    script = ["sh", "-c", compose_env._VM_REALPATH, "realpath"]
+    bad = subprocess.run(
+        [*script, str(tmp_path / "task" / "evil")], capture_output=True
+    )
+    assert bad.returncode == 1
+    assert b"complete" not in bad.stdout
+    good = subprocess.run(
+        [*script, str(tmp_path / "task" / "fine")], capture_output=True, text=True
+    )
+    assert good.returncode == 0
+    assert good.stdout == f"{(tmp_path / 'task').resolve()}\ncomplete 1\n"
+
+
 def test_vm_realpath_keeps_the_root_identity():
     """Guards CONF-4's fail-closed ancestry proof: / must not become empty."""
     result = subprocess.run(
@@ -207,7 +229,7 @@ def test_vm_realpath_keeps_the_root_identity():
         text=True,
         check=True,
     )
-    assert result.stdout == "/\n"
+    assert result.stdout == "/\ncomplete 1\n"
 
 
 @pytest.mark.parametrize(

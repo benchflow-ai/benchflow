@@ -9,13 +9,13 @@ name: manifest-parity
 
 on:
   push:
-    branches: [main, 'rel-*']
+    branches: [main, 'en-[1-1]306-int', 'rel-*', 'release/**', 'rc/**']
   pull_request:
   merge_group:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 # Least-privilege: only needs to read its own checkout; the agents repo is public.
 permissions:
@@ -23,7 +23,12 @@ permissions:
 
 jobs:
   parity:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     env:
       BENCHFLOW_AGENTS_DIR: ${{ github.workspace }}/agents-repo
     steps:

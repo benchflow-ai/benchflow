@@ -157,6 +157,25 @@ When GitHub's runners can't run one of `test.yml`'s jobs on a candidate (too sma
 
 `public-release.yml` waits for every job of `test.yml` on the tag and for the gate receipts the acceptance record names (`tools/check_gate_receipts.py`), then publishes.
 
+### CI runners
+
+In the private repository, set the Actions repository variable `CI_RUNS_ON`
+under **Settings → Secrets and variables → Actions → Variables** to
+`["self-hosted","en278"]`. Use a private, ephemeral Linux x86-64 pool that starts a
+fresh container for each job. Eligible jobs from the repository's own branches
+use the pool. Fork pull requests, the public repository, and runs with the
+variable unset use the job's existing GitHub-hosted Ubuntu image. The manual
+release gate can still use its separate `BF_GATE_RUNNER` pool.
+
+The container pool handles shell jobs. Leave `CI_RUNS_ON_DOCKER` unset until a
+dedicated private pool passes the Docker jobs. The variable takes the same JSON
+label-list format for eligible private runs. With it unset, those jobs use their
+existing hosted images. Jobs that require the newest hosted runner image keep
+that assignment.
+
+GitHub queues jobs when their configured pool is offline. Delete the affected
+variable and start a new workflow run to use the hosted fallback.
+
 ## Cadence
 
 - **Branches.** Until 0.10.0, one trunk, `next`, in the private repository: every change merges there through a pull request with the CI above. From 0.10.0 on, day-to-day work moves to public `main`, and the private repository keeps only fixes under embargo.

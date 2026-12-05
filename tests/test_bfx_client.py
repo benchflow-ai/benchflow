@@ -120,6 +120,41 @@ def test_parse_answer():
             client.parse_answer(bad)
 
 
+@pytest.mark.parametrize(
+    "breaker", ["\u2028", "\u2029", "\x85", "\x1c", "\x1d", "\x1e", "\x0b", "\x0c"]
+)
+def test_an_answer_naming_a_file_with_a_line_separator_is_one_answer(breaker):
+    """A name the agent chose can hold a character str.splitlines() splits on
+    but JSON keeps raw: the answer is still one line, read whole."""
+    name = f"a{breaker}b"
+    line = json.dumps({"ok": True, "result": {"name": name}}, ensure_ascii=False)
+    assert client.parse_answer(line + "\n") == {"name": name}
+    assert client.parse_answer((line + "\n").encode()) == {"name": name}
+
+
+async def test_docker_reports_framing_for_a_partial_helper_answer():
+    """Guard #482: record enough to distinguish truncation without logging file names."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from benchflow.sandbox.docker import DockerSandbox
+    from benchflow.sandbox.protocol import ExecResult
+
+    partial = '{"ok":true,"result":{"private-name":'
+    sandbox = SimpleNamespace(
+        bfx_delivery=True,
+        _main_container="main",
+        _run_docker_container_command=AsyncMock(
+            return_value=ExecResult(137, partial, "")
+        ),
+    )
+    with pytest.raises(client.BfxProtocolError) as error:
+        await DockerSandbox.bfx_call(sandbox, "walk", {}, timeout_sec=5)
+    assert "docker exec exit 137" in str(error.value)
+    assert f"{len(partial)} characters, final newline=False" in str(error.value)
+    assert "private-name" not in str(error.value)
+
+
 def test_docker_delivery_choice(monkeypatch):
     assert delivery.docker_mode(local_daemon=True, environ={}) == "bind"
     assert delivery.docker_mode(local_daemon=False, environ={}) == "volume"

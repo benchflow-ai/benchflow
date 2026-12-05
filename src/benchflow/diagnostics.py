@@ -484,6 +484,7 @@ class TransportClosedDiagnostic(Diagnostic):
             "pty_startup_timeout",
             "pty_error",
             "pty_closed",
+            "acp_launcher_not_found",
             "acp_initialize_timeout",
             "acp_session_new_timeout",
         }

@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from benchflow.task.build_modes import apply_build_modes
 from benchflow.task.env import TaskEnvRequest
 
 STAGE_PREFIX = "benchflow-stage-"
@@ -159,6 +160,7 @@ def copy_tree(
     *,
     label: str = "",
     allow_outside: bool = False,
+    preserve_link_text: bool = False,
     _copy_data: Callable[[str, int, int, os.stat_result], None] | None = None,
 ) -> None:
     """Copy *source* to *destination* without following any link.
@@ -173,6 +175,8 @@ def copy_tree(
     but for group and other write: git records only 644 and 755, and the
     task digest no modes, so the copy of a checkout made under umask 002 is
     the same as under 022 (a loader seal refused a group-writable file).
+    For a directory passed directly to docker cp, preserve_link_text keeps
+    the links as the container will resolve them. No link is dereferenced.
     """
     real = os.path.realpath(source)
     refused: list[TaskEnvRequest] = []
@@ -213,6 +217,9 @@ def copy_tree(
                     )
             elif stat.S_ISLNK(info.st_mode):
                 link = os.readlink(entry.name, dir_fd=directory)
+                if preserve_link_text:
+                    os.symlink(link, target)
+                    continue
                 parent = os.path.dirname(os.path.join(real, rel))
                 lands = os.path.realpath(os.path.join(parent, link))
                 if _within(lands, real):
@@ -483,6 +490,7 @@ def stage_environment(
                 allow_outside=allow_outside,
                 _copy_data=_copy_data,
             )
+            apply_build_modes(original, staged.environment_dir)
         else:
             staged.environment_dir.mkdir(mode=0o700)
     except BaseException:

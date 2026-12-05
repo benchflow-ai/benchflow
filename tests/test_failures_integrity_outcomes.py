@@ -171,14 +171,10 @@ def test_the_run_summary_names_the_cause_and_its_page(tmp_path, monkeypatch):
 
 
 def test_a_scored_provenance_zero_has_no_cause():
-    """Guard: the rule's 0 is a score; cause_of never changes a bucket."""
-    rewards, error, _ = _ending(
-        _provenance(outputs_closed=False, outputs_open_why=UID_UNREAD)
-    )
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    """A legacy recorded zero keeps its original bucket when read back."""
     row = {
         "task_name": "t",
-        "rewards": rewards,
+        "rewards": {"reward": 0.0},
         "warnings": [scoring.PROVENANCE_INCOMPLETE_ZERO + "x"],
         "verifier_error_category": scoring.PROVENANCE_INCOMPLETE,
     }
@@ -206,12 +202,13 @@ def test_an_unread_verifier_uid_is_an_incomplete_close(sandbox_user):
     )
     assert provenance["verdict"] == _reward_provenance.UNVERIFIABLE
     rewards, error, _ = _ending(provenance, sandbox_user=sandbox_user)
-    assert error is None
     if sandbox_user is None:
+        assert error is None
         assert rewards == {"reward": 1.0}
         assert "outcome" not in provenance
     else:
-        assert rewards == {"reward": 0.0}
+        assert rewards is None
+        assert scoring.verifier_status(rewards, error) == "infra_refused"
         assert provenance["outcome"] == scoring.PROVENANCE_INCOMPLETE
         assert UID_UNREAD in provenance["outcome_reason"]
 

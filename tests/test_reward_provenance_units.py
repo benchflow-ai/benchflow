@@ -296,14 +296,12 @@ def test_s_keeps_the_reward_test_sh_wrote():
 
 
 @pytest.mark.parametrize(
-    "how", ["walk-incomplete", "link-after-grading", "link-not-removed"]
+    "how",
+    ["walk-incomplete", "link-after-grading", "link-not-removed", "persistent-link"],
 )
 def test_s_never_overrides_a_link_check_s_own_outcome(how):
-    """Precedence: a link check that could not run, or that found a link, keeps its own outcome (the Q6 0), even
-    with the agent's process alive at test.sh; rule S applies only where the trial would otherwise read
-    `verified`.
-
-    Mutant: the precedence flipped (rule S's kept reward over the Q6 0)."""
+    """Guard #482: incomplete checks withhold the grade. Only a confirmed
+    persistent link from the turn attributes the refusal to the solution."""
     from benchflow._utils.scoring import PROVENANCE_INCOMPLETE
     from benchflow.rollout import _grading_outcome
 
@@ -319,13 +317,26 @@ def test_s_never_overrides_a_link_check_s_own_outcome(how):
         "link-after-grading": {
             "links_after": {"ran": True, "why": None, "links": [link]}
         },
+        "persistent-link": {
+            "links_before": {"ran": True, "links": [{**link, "still_present": True}]}
+        },
         "link-not-removed": {
             "links_before": {"ran": True, "why": None, "links": [link]}
         },
     }[how]
     provenance = _verdict(sandbox_user="agent", alive_at_test=STILL_ALIVE, **given)
     rewards, error, _ = _final(provenance)
-    assert rewards == {"reward": 0.0} and error is None, provenance
+    assert rewards is None and error is not None, provenance
+    from benchflow._utils.scoring import verifier_status
+
+    assert verifier_status(rewards, error) == (
+        "no_usable_reward" if how == "persistent-link" else "infra_refused"
+    )
+    from benchflow.evaluation import RetryConfig
+
+    assert RetryConfig().should_retry_verifier_error(error) == (
+        how != "persistent-link"
+    )
     assert provenance["outcome"] == PROVENANCE_INCOMPLETE, provenance
     assert provenance["outcome_reason"] in (
         _grading_outcome.NOT_COMPLETE + " (1 name vanished during the walk)",

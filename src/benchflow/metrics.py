@@ -15,14 +15,16 @@ from benchflow._utils.scoring import (
     classify_error,
     classify_score_outcome,
     classify_verifier_error,
+    counted_score_outcome,
     extract_reward,
-    finite_reward,
     mean_reward_caveat,
     mean_reward_every_trial,
     mean_scored_reward,
     pass_rate,
     pass_rate_excl_errors,
     reward_less_verdict,
+    scored_trial_count,
+    task_verifier_failure,
 )
 from benchflow.models import rollout_time
 from benchflow.trajectories.metrics import result_skill_invocations
@@ -70,7 +72,7 @@ class TaskMetrics:
         Guarantees passed/failed/errored/verifier_errored are disjoint and
         exhaustive — the same classification used by ``EvaluationResult``.
         """
-        return classify_score_outcome(self._result_shape)
+        return counted_score_outcome(self._result_shape)
 
     @property
     def _result_shape(self) -> dict[str, Any]:
@@ -109,9 +111,14 @@ class TaskMetrics:
         return self.score_outcome == "verifier_errored"
 
     @property
+    def ungraded_verifier_error(self) -> bool:
+        """The verifier diagnostic count includes a task-side missing grade."""
+        return self.score_verifier_errored or task_verifier_failure(self._result_shape)
+
+    @property
     def completed(self) -> bool:
         """True when task reached a terminal non-error reward state."""
-        return self.score_outcome in ("passed", "failed")
+        return classify_score_outcome(self._result_shape) in ("passed", "failed")
 
 
 @dataclass
@@ -145,8 +152,8 @@ class BenchmarkMetrics:
 
     @property
     def verifier_errored(self) -> int:
-        """Backward-compatible alias for score-verifier-error count."""
-        return self.score_verifier_errored
+        """Ungraded verifier errors, including task-attributed unusable grades."""
+        return sum(t.ungraded_verifier_error for t in self.tasks)
 
     @property
     def score_verifier_errored(self) -> int:
@@ -186,8 +193,8 @@ class BenchmarkMetrics:
 
     @property
     def mean_reward_scored_only_n(self) -> int:
-        """The n of :attr:`mean_reward_scored_only`: trials with a reward."""
-        return sum(1 for t in self.tasks if finite_reward(t.reward) is not None)
+        """Trials in the scored-only mean, including counted refusals."""
+        return scored_trial_count(t._result_shape for t in self.tasks)
 
     @property
     def avg_tool_calls(self) -> float:
@@ -400,7 +407,7 @@ class BenchmarkMetrics:
             "failed_tasks": sorted({t.task_name for t in self.tasks if t.failed}),
             "errored_tasks": sorted({t.task_name for t in self.tasks if t.errored}),
             "verifier_errored_tasks": sorted(
-                {t.task_name for t in self.tasks if t.score_verifier_errored}
+                {t.task_name for t in self.tasks if t.ungraded_verifier_error}
             ),
         }
 

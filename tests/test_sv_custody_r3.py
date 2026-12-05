@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from benchflow._utils.scoring import is_unusable_reward
 from benchflow.rollout import _separate_verifier as sv
 from benchflow.rollout._separate_verifier import run_separate_verifier
 from tests.test_separate_verifier import LocalTransport
@@ -74,6 +75,7 @@ async def test_a_verifier_image_ancestor_link_into_usr_is_unscored(
         "separate verifier transfer failed: /out in the verifier image is a "
         "link to /usr, so /out/bin/sv-grade would land at /usr/bin/sv-grade, "
         "in /usr/bin"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -106,6 +108,7 @@ async def test_a_verifier_image_link_moving_a_declared_file_into_a_system_folder
         "separate verifier transfer failed: /opt/kit in the verifier image is "
         "a link to /usr/local/bin, so /opt/kit/tool would land at "
         "/usr/local/bin/tool, in /usr/local/bin"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
 
 
@@ -134,6 +137,7 @@ async def test_a_verifier_image_link_inside_a_folder_artifact_is_judged_too(
     assert error == (
         "separate verifier transfer failed: /out/bin/sub in the verifier image "
         "is a link to /etc, so /out/bin/sub would land at /etc, in /etc"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
 
 
@@ -287,13 +291,13 @@ def _absent(dir_before: bool | None) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_a_folder_the_agent_made_at_a_declared_system_file_scores_zero(
+async def test_a_folder_the_agent_made_at_a_declared_system_file_is_a_counted_refusal(
     tmp_path: Path,
 ) -> None:
     """The task declares the executable /usr/local/bin/tool, absent in the
     clean image. The agent made a folder there instead: unscored (and
     retried) as if the task were misconfigured, where the missing tool should
-    score 0. The clean control says no folder was there."""
+    count as a failure. The clean control says no folder was there."""
     trial, rollout, box = await _linked_trial(
         tmp_path,
         "/usr/local/bin/tool",
@@ -308,7 +312,7 @@ async def test_a_folder_the_agent_made_at_a_declared_system_file_scores_zero(
     )
 
     assert not (box.root / "usr" / "local" / "bin" / "tool").exists()
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None and is_unusable_reward(error)
     record = _record(trial)
     assert record["status"] == "refused"
     assert record["refusal"] == (
@@ -344,6 +348,7 @@ async def test_a_system_folder_already_there_or_unmeasured_stays_unscored(
         "separate verifier transfer failed: declared artifact "
         "/usr/local/bin/tool lands /usr/local/bin/tool in system folder "
         "/usr/local/bin"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
 
 

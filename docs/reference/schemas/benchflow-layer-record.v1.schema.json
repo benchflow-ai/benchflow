@@ -1,0 +1,20 @@
+{
+  "$id": "https://benchflow.ai/schemas/benchflow-layer-record.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One entry in config.json's layers or sandbox.json's install_layers.layers, or verifier_layer in verifier-sandbox.json. Records for trials that installed without a layer can omit the identity.",
+  "properties": {
+    "digest": {
+      "description": "Layer identity. Docker uses SHA-256 and Daytona uses the first 128 bits of SHA-256. Prefer this field when reading a record.",
+      "pattern": "^(sha256:[0-9a-f]{64}|sha256-128:[0-9a-f]{32})$",
+      "type": "string"
+    },
+    "key": {
+      "deprecated": true,
+      "description": "Unprefixed layer identity in older trial artifacts.",
+      "pattern": "^([0-9a-f]{64}|[0-9a-f]{32})$",
+      "type": "string"
+    }
+  },
+  "title": "Trial install-layer record",
+  "type": "object"
+}

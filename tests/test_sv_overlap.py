@@ -31,7 +31,11 @@ import pytest
 import benchflow.rollout as rollout_mod
 from benchflow._utils import timing_spans
 from benchflow._utils.reachable_write import ReachablePath
-from benchflow._utils.scoring import VERIFIER_INFRA, classify_verifier_error
+from benchflow._utils.scoring import (
+    VERIFIER_INFRA,
+    classify_verifier_error,
+    is_unusable_reward,
+)
 from benchflow.budget import Budget, BudgetGuard
 from benchflow.review.evidence import capture_task_evidence
 from benchflow.rollout import Rollout, RolloutConfig
@@ -351,7 +355,9 @@ async def _scenario(
     sc.rollout = rollout
     rollout._task = Task(task)
     rollout._rollout_dir = trial
-    rollout._rollout_paths = RolloutPaths(rollout_dir=trial)
+    # The fakes retain the rollout in a cycle. Release its pinned directories
+    # at teardown, before pytest can delete and reuse the trial path.
+    monkeypatch.setattr(rollout, "_rollout_paths", RolloutPaths(rollout_dir=trial))
     rollout._rollout_paths.mkdir()
     rollout._rollout_name = "trial-1"
     rollout._agent_cwd = str(workspace)
@@ -442,6 +448,19 @@ async def _scenario(
 
     monkeypatch.setattr("benchflow.rollout._setup._verify_rollout", verify_rollout)
     return sc
+
+
+async def test_a_later_scenario_can_reuse_the_trial_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise the passed-test directory reuse introduced by PR #468."""
+    root = tmp_path / "reused"
+    with monkeypatch.context() as patch:
+        first = await _scenario(root, patch)
+    shutil.rmtree(root)
+    _, trial = await _captured(root)
+    assert trial == first.rollout._rollout_dir
+    assert (trial / "evidence" / "manifest.json").is_file()
 
 
 async def _verify(sc: Scenario) -> dict | None:
@@ -649,6 +668,40 @@ CANCEL_POINTS = (
 )
 
 
+@pytest.mark.parametrize("worker", ["_stage_context", "build_transfer_payload"])
+async def test_cancelled_verify_joins_its_filesystem_worker(
+    tmp_path, monkeypatch, worker
+):
+    """Guard the worker lifetime on the overlap path exercised by PR #446."""
+    sc = await _scenario(tmp_path, monkeypatch)
+    if worker == "_stage_context":
+        sc.block = "capture"
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    release = threading.Event()
+    original = getattr(sv, worker)
+
+    def blocked(*args, **kwargs):
+        loop.call_soon_threadsafe(started.set)
+        if not release.wait(10):
+            raise TimeoutError("test did not release the verifier worker")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(sv, worker, blocked)
+    verify = asyncio.create_task(_verify(sc))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        verify.cancel()
+        done, _ = await asyncio.wait({verify}, timeout=0.25)
+        assert not done, "verify returned with the worker still blocked"
+    finally:
+        release.set()
+        verify.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await verify
+        await sc.rollout.cleanup()
+
+
 @pytest.mark.parametrize("point", CANCEL_POINTS)
 async def test_a_cancellation_at_each_await_deletes_both_sandboxes(
     tmp_path, monkeypatch, point
@@ -772,7 +825,10 @@ async def test_a_transfer_failure_keeps_todays_error_and_deletes_the_verifier_on
     assert _outcome(overlap) == _outcome(serial)
     rewards, error, _ = _outcome(overlap)
     assert rewards is None
-    assert error == "separate verifier transfer failed: manifest mismatch"
+    assert (
+        error
+        == "separate verifier transfer failed: manifest mismatch (see verifier-sandbox/verifier-sandbox.json)"
+    )
     assert overlap.record()["status"] == serial.record()["status"] == "transfer_failed"
     assert overlap.verifier is not None and overlap.verifier.stops == [True]
 
@@ -935,6 +991,7 @@ async def test_a_daytona_delete_that_fails_inside_the_provider_is_recorded_and_r
     rewards = await _trial(sc)
 
     assert rewards is None
+    assert "verifier-sandbox/verifier-sandbox.json" in sc.rollout._verifier_error
     assert "agent sandbox release" in sc.rollout._verifier_error
     assert sc.rollout._error is None
     record = sc.record()
@@ -964,6 +1021,7 @@ async def test_a_wedged_daytona_stop_leaves_the_sandbox_for_cleanup(
     rewards = await asyncio.wait_for(_trial(sc), timeout=10)
 
     assert rewards is None
+    assert "verifier-sandbox/verifier-sandbox.json" in sc.rollout._verifier_error
     assert "agent sandbox release" in sc.rollout._verifier_error
     assert "verifier.create" not in sc.log
     record = sc.record()
@@ -1134,7 +1192,7 @@ async def test_a_docker_teardown_that_fails_inside_the_provider_is_recorded(
     )
 
 
-async def test_a_refused_transfer_still_scores_zero_and_deletes_the_verifier_once(
+async def test_a_refused_transfer_is_scoreless_and_deletes_the_verifier_once(
     tmp_path, monkeypatch
 ):
     sc = await _scenario(tmp_path, monkeypatch, trajectory=[])
@@ -1142,8 +1200,8 @@ async def test_a_refused_transfer_still_scores_zero_and_deletes_the_verifier_onc
 
     rewards = await _trial(sc)
 
-    assert rewards == {"reward": 0.0}
-    assert sc.rollout._verifier_error is None
+    assert rewards is None
+    assert is_unusable_reward(sc.rollout._verifier_error)
     record = sc.record()
     assert record["status"] == "refused"
     assert "workspace over the capture limits" in record["refusal"]
@@ -1203,7 +1261,7 @@ async def test_a_verifier_start_failure_after_the_agent_stop_is_unscored(
     rewards, error, _ = _outcome(overlap)
     assert rewards is None
     assert error == (
-        "separate verifier sandbox failed to start: RuntimeError: image build failed"
+        "separate verifier sandbox failed to start: RuntimeError: image build failed (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert classify_verifier_error(error) == VERIFIER_INFRA
     assert overlap.record()["status"] == "sandbox_failed"
@@ -1343,7 +1401,10 @@ async def test_agent_stop_to_reward_is_timed_to_the_millisecond_in_both_modes(
     monkeypatch.setattr(rollout_mod, "_publish_trajectory_for_verifier", noop)
     monkeypatch.setattr(rollout_mod, "_verify_rollout", graded)
 
-    assert await shared.verify() == {"reward": 1.0}
+    try:
+        assert await shared.verify() == {"reward": 1.0}
+    finally:
+        await shared.cleanup()
     timing = timing_spans.rounded(shared.timing)
     assert timing["agent_stop_to_reward"] == 2.346
     # The separate verifier's spans are absent in shared mode, not 0.

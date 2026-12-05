@@ -611,8 +611,9 @@ class _DaytonaDirect(_DaytonaStrategy):
                 in ("created", "reused", "waited")
                 else "image"
             )
+            # The install stamp uses the first 128 bits of SHA-256.
             env._install_layers_record["layers"] = {
-                name: {"key": key, "source": source}
+                name: {"digest": f"sha256-128:{key}", "source": source}
                 for name, key in layered.keys.items()
             }
             if layered.keys:

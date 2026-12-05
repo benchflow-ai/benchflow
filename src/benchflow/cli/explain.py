@@ -228,13 +228,20 @@ _BODIES: dict[str, str] = {
         "Until BenchFlow leaves the file to the test command, run "
         'the verifier as root ([verifier] user = "root" in task.toml).'
     ),
+    "solution_outputs_refused": (
+        "The clean control attributed the refusal to the solution's output, or "
+        "the pre-test walk found a turn-created unresolved or persistent link or "
+        "exceeded the entry limit after a complete baseline. The trial counts "
+        "as a failure without a reward and is never retried."
+    ),
     "verifier_no_usable_reward": (
         "The final verify left no reward BenchFlow could use: no reward file, "
         "an empty one, one it could not read, or one without a number. That "
         "is the verifier's error, not a wrong answer, and it is never retried. "
         "The trial still counts as a failure in every score, as a plugin guard "
         "refusal does, because the reward files are evidence the agent can "
-        "reach. The trial's verifier/ folder has test.sh's output."
+        "reach. Task-attributed missing grades count in both failed and verifier_errored. "
+        "The trial's verifier/ folder has test.sh's output."
     ),
     "no_verdict": (
         "The trial has neither a reward nor an error: a reviewer's "
@@ -422,6 +429,11 @@ _BODIES: dict[str, str] = {
         "exit is called a memory kill only with that count, never from its "
         "code alone). Its log has its last words."
     ),
+    "acp_launcher_not_found": (
+        "Agent installation was skipped. BenchFlow checked the sandbox image "
+        "for the ACP launcher before starting the agent. The check's exit "
+        "code and stderr are in transport_error_info in result.json."
+    ),
     "provider_unavailable": (
         "The agent stopped with an error after the model provider answered a "
         "call with a server error (HTTP 500, 502, 503, 504 or 529): the "
@@ -535,17 +547,13 @@ _BODIES: dict[str, str] = {
         "is not checked this way: it stops the agent's processes before grading."
     ),
     "provenance_incomplete": (
-        "In audit and off, test.sh runs as written while the agent's processes "
-        "are still alive, so BenchFlow checks that the reward is test.sh's "
-        "own: it removes the links the agent made into /logs/verifier before "
-        "test.sh, looks for new ones after grading, and keeps the folder "
-        "closed to the agent while test.sh runs. For an agent that runs as "
-        "its own user, a check that did not complete, or whose action did not "
-        "take effect, scores the attempt 0: a failure, counted, never retried, "
-        "with the reason in a `Verifier scored 0: provenance incomplete:` "
-        "warning. An agent that runs as root keeps the reward instead, marked "
-        "unverifiable, and the oracle is not checked. Where BenchFlow can't "
-        "check at all, the trial is unscored instead (integrity_unavailable)."
+        "For a non-root agent, an incomplete provenance check withholds the "
+        "reward. Read integrity/verifier-inputs.json for the checks. An "
+        "walker or transport fault is infra_refused and can be rerun. When the "
+        "pre-test walk finds a turn-created unresolved or persistent link, or "
+        "exceeds the entry limit after a complete baseline, "
+        "the solution receives no_usable_reward, counted as a failure and "
+        "never retried. Older results recorded a synthetic zero."
     ),
 }
 

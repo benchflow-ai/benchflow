@@ -147,8 +147,11 @@ def test_the_second_trial_reuses_the_proxy_layer(proxy_layer_trials):
     assert first["install"] == "from layer"
     assert second["status"] == "hit"
     assert second["install"] == "from layer"
-    assert second["key"] == first["key"]
-    assert second["image"] == f"benchflow-layer:proxy-{first['key']}"
+    assert second["digest"] == first["digest"]
+    assert first["digest"].startswith("sha256:")
+    assert second["image"] == (
+        f"benchflow-layer:proxy-{first['digest'].removeprefix('sha256:')}"
+    )
     for name in ("layer-1", "layer-2"):
         trial = proxy_layer_trials[name]
         assert h.read_json(trial / "result.json")["rewards"]["reward"] == 1.0

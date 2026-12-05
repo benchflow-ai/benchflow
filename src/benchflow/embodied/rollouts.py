@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from benchflow._utils.reachable_write import ReachablePath
-from benchflow._utils.scoring import below_zero_caveat
+from benchflow._utils.scoring import below_zero_caveat, verifier_status
 
 from .sidecar import split_seed_name
 
@@ -156,6 +156,9 @@ def _trial_rows(job_dir: Path) -> list[dict]:
                 "seed": seed,
                 "reward": None if reward is None else float(reward),
                 "error": r.get("error") or r.get("verifier_error"),
+                "verifier_status": verifier_status(
+                    r.get("rewards"), r.get("verifier_error")
+                ),
                 "outcome": epr.get("outcome"),
                 "steps_used": epr.get("steps_used"),
                 "return": epr.get("return"),
@@ -164,6 +167,12 @@ def _trial_rows(job_dir: Path) -> list[dict]:
             }
         )
     return rows
+
+
+def _seed_score(row: dict) -> float | None:
+    if row.get("verifier_status") == "no_usable_reward":
+        return 0.0
+    return row["reward"] if not row["error"] else None
 
 
 def seed_report(job_dir: str | Path, rows: list[dict] | None = None) -> dict:
@@ -177,7 +186,7 @@ def seed_report(job_dir: str | Path, rows: list[dict] | None = None) -> dict:
         # Every trial counts (an errored one as a fail, reward 0); the
         # *_scored_only figures are over the scored trials only.
         scored = [r for r in t["trials"] if r["reward"] is not None and not r["error"]]
-        rewards = [r["reward"] for r in scored]
+        rewards = [value for r in t["trials"] if (value := _seed_score(r)) is not None]
         n_scored = len(rewards)
         n = len(t["trials"])
         c = sum(1 for x in rewards if x >= 1.0)
@@ -254,7 +263,7 @@ def seed_report(job_dir: str | Path, rows: list[dict] | None = None) -> dict:
     def solved(r: dict) -> bool:
         return r["reward"] is not None and not r["error"] and r["reward"] >= 1.0
 
-    all_scored = [r for r in rows if r["reward"] is not None and not r["error"]]
+    all_scored = [value for r in rows if (value := _seed_score(r)) is not None]
     passes = sum(1 for r in rows if solved(r))
     summary["scored"] = len(all_scored)
     summary["pass_rate"] = round(passes / len(rows), 6) if rows else None
@@ -264,7 +273,7 @@ def seed_report(job_dir: str | Path, rows: list[dict] | None = None) -> dict:
     )
     summary["pass_rate_scored_only_ci95"] = wilson(passes, len(all_scored))
     summary["mean_reward_caveat"] = below_zero_caveat(
-        [r["reward"] for r in all_scored], unscored=len(rows) - len(all_scored)
+        all_scored, unscored=len(rows) - len(all_scored)
     )
     task_means = [e["mean"] for e in out_tasks.values() if e["mean"] is not None]
     summary["mean_reward_ci95"] = bootstrap_ci(task_means)
@@ -274,7 +283,7 @@ def seed_report(job_dir: str | Path, rows: list[dict] | None = None) -> dict:
     summary["by_mode"] = {
         m: {
             "trials": len(v),
-            "scored": sum(1 for r in v if r["reward"] is not None and not r["error"]),
+            "scored": sum(1 for r in v if _seed_score(r) is not None),
             "pass_rate": round(sum(1 for r in v if solved(r)) / len(v), 6),
             "pass_rate_ci95": wilson(sum(1 for r in v if solved(r)), len(v)),
         }

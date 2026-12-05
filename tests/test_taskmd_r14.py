@@ -52,6 +52,13 @@ def shm():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _publication_root(case_dir: Path) -> rw.ReachablePath:
+    # A traceback can retain the capability after pytest deletes and reuses
+    # case_dir. Pin its surviving parent and open the case directory for
+    # each publication, keeping the usual no-follow and rollback checks.
+    return rw.destination(case_dir, root=case_dir.parent)
+
+
 def _archive(*, directory: bool = True, readonly: bool = False, files=("first",)):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:

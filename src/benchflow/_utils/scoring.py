@@ -272,11 +272,36 @@ VERIFIER_SCORED_ZERO = "Verifier scored 0: "
 # a silent 0. It is still a failure in every score, as a guard refusal is:
 # the reward file is evidence the agent can reach.
 NO_USABLE_REWARD = "verifier wrote no usable reward: "
+SOLUTION_TRANSFER_REFUSAL = "the solution's outputs cannot reach the verifier: "
+SOLUTION_PROVENANCE_REFUSAL = "the solution prevented reward verification: "
+PROVENANCE_CHECK_FAILED = "reward provenance check failed: "
 # A rubric-reviewed trial's review refuses such a trial with this error, and
 # its scoring block keeps it as ``ValueError: <error>`` (review/automatic.py).
 _NO_USABLE_REWARD_RE = re.compile(
     r"^(?:\[solver-preserved\] )?(?:ValueError: )?" + re.escape(NO_USABLE_REWARD)
 )
+
+
+VerifierStatus = Literal["infra_refused", "no_usable_reward"]
+
+
+def verifier_status(rewards: Any, error: str | None) -> VerifierStatus | None:
+    """The reason a verifier left no grade, when it refused or failed on infrastructure."""
+    if rewards is not None or not isinstance(error, str) or not error:
+        return None
+    if is_unusable_reward(error):
+        return "no_usable_reward"
+    if classify_verifier_error(error) == VERIFIER_INFRA:
+        return "infra_refused"
+    return None
+
+
+def solution_refused(error: str | None) -> bool:
+    """Whether a clean control attributed an output refusal to the solution."""
+    match = _NO_USABLE_REWARD_RE.match(error) if isinstance(error, str) else None
+    return match is not None and match.string.startswith(
+        (SOLUTION_TRANSFER_REFUSAL, SOLUTION_PROVENANCE_REFUSAL), match.end()
+    )
 
 
 def is_unusable_reward(verifier_error: str | None) -> bool:
@@ -315,11 +340,8 @@ def grading_timed_out(row: Mapping[str, Any]) -> bool:
     return isinstance(info, Mapping) and info.get("scored") is True
 
 
-#: A non-root agent's attempt whose reward test.sh wrote, where a check of the
-#: reward's provenance did not complete or its action did not take effect
-#: while BenchFlow's walker could run: reward 0, counted, with the reason in
-#: the trial's warning (``provenance_incomplete``). Never retried: the attempt
-#: is scored. The category of the row, never a verifier error.
+#: The provenance record's outcome. Older trials stored a synthetic zero and
+#: warning instead of a verifier error. Keep that warning readable on resume.
 PROVENANCE_INCOMPLETE = "provenance_incomplete"
 PROVENANCE_INCOMPLETE_ZERO = VERIFIER_SCORED_ZERO + "provenance incomplete: "
 
@@ -359,7 +381,10 @@ def verifier_ending_is_final(
     whatever its agent-side error (R-812): the output folder held by the
     agent's processes, or a reward's provenance check the run defeated.
     Another attempt would give the agent a second turn."""
-    if verifier_error_category == PROVENANCE_INCOMPLETE:
+    if (
+        solution_refused(verifier_error)
+        or verifier_error_category == PROVENANCE_INCOMPLETE
+    ):
         return True
     return isinstance(verifier_error, str) and verifier_error.removeprefix(
         "[solver-preserved] "
@@ -1055,12 +1080,7 @@ def refusal_kind(verifier_error: str | None) -> str | None:
 def count_unusable_rewards(results: Iterable[Mapping[str, Any]]) -> int:
     """Verifier-errored trials whose final verify left no usable reward
     (:data:`NO_USABLE_REWARD`), counted like :func:`count_guard_refusals`."""
-    return sum(
-        1
-        for r in results
-        if refusal_kind(r.get("verifier_error")) == "unusable"
-        and classify_score_outcome(r) == "verifier_errored"
-    )
+    return sum(counted_verifier_failure(r) for r in results)
 
 
 def count_guard_refusals(results: Iterable[Mapping[str, Any]]) -> int:
@@ -1086,6 +1106,8 @@ def classify_verifier_error(verifier_error: str | None) -> str | None:
     # tagged (rollout._verifier_recovery.PRESERVED_SOLVER): the category is
     # the ending's either way.
     ending = verifier_error.removeprefix("[solver-preserved] ")
+    if ending.startswith(PROVENANCE_CHECK_FAILED):
+        return VERIFIER_INFRA
     if ending.startswith(INTEGRITY_UNAVAILABLE_VERIFIER):
         # BenchFlow could not check the reward's provenance. Never retried.
         return INTEGRITY_UNAVAILABLE
@@ -1121,6 +1143,8 @@ def classify_verifier_error(verifier_error: str | None) -> str | None:
         # The guard's verdicts, its record's or the pristine image's: never
         # infrastructure, never retried ((g2)).
         return VERIFIER_FAILED
+    if ending.startswith("verifier crashed: AddTestsDirError:"):
+        return VERIFIER_INFRA
     if is_output_unwritable(verifier_error):
         # BenchFlow's file, not the task's verifier.
         return VERIFIER_INFRA
@@ -1204,7 +1228,8 @@ def classify_result(
     1. A result with a reward is ``"passed"`` (reward == 1.0) or
        ``"failed"`` (any other reward) — an explicit reward always wins,
        even when an ``error`` string is also present (e.g. a warning).
-    2. With no reward, an agent ``error`` makes it ``"errored"``.
+    2. An unusable verifier grade counts as a verifier failure.
+       Otherwise, with no reward, an agent ``error`` makes it ``"errored"``.
     3. With no reward and no agent error, a ``verifier_error`` makes it
        ``"verifier_errored"``. ``errored`` therefore takes precedence over
        ``verifier_errored`` when both errors are present.
@@ -1215,6 +1240,11 @@ def classify_result(
     """
     if reward is not None:
         return "passed" if reward == 1.0 else "failed"
+    if is_unusable_reward(verifier_error):
+        # On the final attempt an unusable grade counts even alongside an agent error.
+        return "verifier_errored"
+    if verifier_status(None, verifier_error) == "infra_refused":
+        return "verifier_errored"
     if error:
         return "errored"
     if verifier_error:
@@ -1240,6 +1270,8 @@ def classify_score_outcome(result: Mapping[str, Any]) -> ScoreOutcome:
             scoring = None
         if scoring is not None and scoring.status == "complete":
             return "passed" if scoring.passed else "failed"
+        if is_unusable_reward(result.get("verifier_error")):
+            return "verifier_errored"
         return "errored" if result.get("error") else "verifier_errored"
     return classify_result(
         reward=extract_reward(result),
@@ -1292,11 +1324,33 @@ def _empty_counts(*, include_unscored: bool) -> dict[str, int]:
     return counts
 
 
+def counted_verifier_failure(result: Mapping[str, Any]) -> bool:
+    """Whether the final verifier ending contributes a failure without a numeric grade."""
+    return (
+        is_unusable_reward(result.get("verifier_error"))
+        and classify_score_outcome(result) == "verifier_errored"
+    )
+
+
+def task_verifier_failure(result: Mapping[str, Any]) -> bool:
+    """A missing grade which fails the score and signals a task error to the CLI."""
+    return counted_verifier_failure(result) and not solution_refused(
+        result.get("verifier_error")
+    )
+
+
+def counted_score_outcome(result: Mapping[str, Any]) -> ScoreOutcome:
+    """The score bucket for totals, including a missing verifier grade as a failure."""
+    if counted_verifier_failure(result):
+        return "failed"
+    return classify_score_outcome(result)
+
+
 def count_score_outcomes(results: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     """Count score buckets with reward/agent-error precedence."""
     counts = _empty_counts(include_unscored=False)
     for result in results:
-        counts[classify_score_outcome(result)] += 1
+        counts[counted_score_outcome(result)] += 1
     return counts
 
 
@@ -1354,14 +1408,12 @@ def mean_scored_reward(results: Iterable[Mapping[str, Any]]) -> float | None:
     raise the mean. So does one whose final verify left no
     usable reward (:func:`is_unusable_reward`).
     """
-    rows = list(results)
-    scored = _scored_rewards(rows)
-    count = len(scored) + count_guard_refusals(rows) + count_unusable_rewards(rows)
-    return sum(scored) / count if count else None
+    scored = _scored_rewards(results)
+    return sum(scored) / len(scored) if scored else None
 
 
 def scored_trial_count(results: Iterable[Mapping[str, Any]]) -> int:
-    """The n of :func:`mean_scored_reward`: trials with a scored reward."""
+    """The number of trials in :func:`mean_scored_reward`, including counted refusals."""
     return len(_scored_rewards(results))
 
 
@@ -1407,7 +1459,17 @@ def below_zero_caveat(rewards: Iterable[float], *, unscored: int) -> str | None:
 
 
 def _scored_rewards(results: Iterable[Mapping[str, Any]]) -> list[float]:
-    return [rw for r in results if (rw := finite_reward(extract_reward(r))) is not None]
+    rewards = []
+    for row in results:
+        reward = finite_reward(extract_reward(row))
+        if reward is not None:
+            rewards.append(reward)
+        elif (
+            reward_less_verdict(row.get("verifier_error")) == "refused"
+            and classify_score_outcome(row) == "verifier_errored"
+        ):
+            rewards.append(0.0)
+    return rewards
 
 
 def pass_rate(*, passed: int, total: int) -> float:
@@ -1436,8 +1498,8 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
     (:mod:`benchflow.scoring`, named in ``scoring_rule``); ``scoring`` holds
     the rule's whole account: its counts by outcome and by who ended the
     trials with no score, its interval over tasks, the error, timeout and
-    rate-limit rates and their warnings. ``passed`` … ``unscored`` stay the
-    audit view (a verifier error counted first, :func:`count_audit_outcomes`).
+    rate-limit rates and their warnings. Missing grades attributed to the task count in
+    both ``failed`` and the diagnostic ``verifier_errored``.
     With no trial, or none left once errors are left out, a ratio stays 0.0
     as before.
     """
@@ -1453,9 +1515,13 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
         }
         for i, record in enumerate(trial_record(row) for row in rows)
     )
-    counts = count_audit_outcomes(rows)
+    counts = count_score_outcomes(rows)
+    unusable = count_unusable_rewards(rows)
+    task_unusable = sum(task_verifier_failure(row) for row in rows)
     error_categories: Counter[str] = Counter()
     verifier_categories: Counter[str] = Counter()
+    refusal_counts: Counter[str] = Counter()
+    refusals = []
     integration_causes: Counter[str] = Counter()
     for row in rows:
         category = row.get("error_category") or classify_error(row.get("error"))
@@ -1470,8 +1536,19 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
         ) or classify_verifier_error(row.get("verifier_error"))
         if verifier_category:
             verifier_categories[verifier_category] += 1
+        reason = row.get("verifier_error")
+        status = verifier_status(row.get("rewards"), reason)
+        if status:
+            refusal_counts[status] += 1
+            refusals.append(
+                {
+                    "task_name": row.get("task_name"),
+                    "rollout_name": row.get("rollout_name"),
+                    "status": status,
+                    "reason": reason,
+                }
+            )
     refused = count_guard_refusals(rows)
-    unusable = count_unusable_rewards(rows)
     ratio = rule.score if rule.score is not None else 0.0
     scored_ratio = rule.score_excl_errors if rule.score_excl_errors is not None else 0.0
     return {
@@ -1480,8 +1557,10 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
         "passed": counts["passed"],
         "failed": counts["failed"],
         "errored": counts["errored"],
-        "verifier_errored": counts["verifier_errored"],
-        "unscored": counts["unscored"],
+        # Diagnostic count: a task-side missing grade also belongs in failed.
+        "verifier_errored": counts["verifier_errored"] + task_unusable,
+        "task_unusable_rewards": task_unusable,
+        "unscored": rule.n - rule.n_excl_errors,
         # Unscored trials the plugin guard refused: failures in the
         # error-excluding score and the mean reward.
         "guard_refusals": refused,
@@ -1537,6 +1616,8 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
         "idle_timeout": error_categories.get(IDLE_TIMEOUT, 0),
         "error_categories": dict(error_categories) or None,
         "verifier_error_categories": dict(verifier_categories) or None,
+        "verifier_status_counts": dict(refusal_counts),
+        "verifier_refusals": refusals,
         # Trials whose agent integration broke (unscored, never 0), by cause.
         "integration_failures": {
             "total": sum(integration_causes.values()),
@@ -1565,7 +1646,7 @@ def score_summary_fields(results: Iterable[Mapping[str, Any]]) -> dict[str, Any]
         "mean_reward_rule": MEAN_REWARD_RULE,
         "mean_reward_n": len(rows),
         "mean_reward_scored_only": mean_scored_reward(rows),
-        "mean_reward_scored_only_n": len(_scored_rewards(rows)),
+        "mean_reward_scored_only_n": scored_trial_count(rows),
         # Set when a scored reward is below 0 and some trial is unscored: the
         # every-trial mean then counts an error above those rewards.
         "mean_reward_caveat": mean_reward_caveat(rows),
@@ -1587,27 +1668,31 @@ def unscored_note(unscored: int, scored_only: float | None) -> str:
     return f"counts {unscored} unscored {trials} as 0; scored only: {only}"
 
 
-def result_unscored_note(result: Any) -> str:
-    """:func:`unscored_note` for an evaluation's result (an
-    ``EvaluationResult``, or any object with its counts). A trial with an
-    error or a verifier error is unscored; a refusal (the plugin guard's, a
-    verifier that left no usable reward) stays in the scored-only figure as
-    a failure, as in summary.json's ``score_excl_errors``."""
+def result_unscored_count(result: Any) -> int:
+    """How many trials the scored-only denominator excludes."""
 
     def count(name: str) -> int:
         value = getattr(result, name, 0)
         return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
     total = count("total")
-    unscored = (
-        count("errored")
-        + count("verifier_errored")
-        - count("guard_refused")
-        - count("unusable_rewards")
-    )
-    unscored = max(0, min(unscored, total))
-    counted = total - unscored
-    return unscored_note(unscored, count("passed") / counted if counted else None)
+    rule = getattr(result, "scoring", None)
+    if isinstance(rule, Mapping) and isinstance(rule.get("n_excl_errors"), int):
+        unscored = total - rule["n_excl_errors"]
+    else:
+        unscored = (
+            count("errored")
+            + count("verifier_errored")
+            - count("guard_refused")
+            - count("task_unusable_rewards")
+        )
+    return max(0, min(unscored, total))
+
+
+def result_unscored_note(result: Any) -> str:
+    unscored = result_unscored_count(result)
+    counted = result.total - unscored if unscored else 0
+    return unscored_note(unscored, result.passed / counted if counted else None)
 
 
 def summary_unscored_note(summary: Mapping[str, Any]) -> str:
@@ -1634,9 +1719,11 @@ def summary_unscored_note(summary: Mapping[str, Any]) -> str:
             return ""
         total = count(summary, "total")
         counted = sum(
-            count(summary, name)
-            for name in ("passed", "failed", "guard_refusals", "unusable_rewards")
+            count(summary, name) for name in ("passed", "failed", "guard_refusals")
         )
+        if "task_unusable_rewards" not in summary:
+            # Older summaries kept unusable rewards out of failed.
+            counted += count(summary, "unusable_rewards")
     return unscored_note(
         total - counted, count(summary, "passed") / counted if counted else None
     )

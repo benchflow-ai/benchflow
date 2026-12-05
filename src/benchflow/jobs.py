@@ -28,7 +28,7 @@ import json
 import logging
 import math
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -432,11 +432,27 @@ class Trial:
         """Whether it got a score: scored, error (the verifier failed) or unscored."""
         from benchflow._utils.scoring import assessment_withholds_score
 
+        if self._counted_failure:
+            return "scored"
+        if self.result.verifier_status == "infra_refused":
+            return "unscored"
         if self.reward is not None and not assessment_withholds_score(self.raw):
             return "scored"
         if self.result.verifier_error:
             return "error"
         return "unscored"
+
+    @property
+    def _counted_failure(self) -> bool:
+        return (
+            self.result.verifier_status == "no_usable_reward"
+            and self.reward is None
+            and self.integration_failure is None
+        )
+
+    @property
+    def _score_reward(self) -> float | None:
+        return 0.0 if self._counted_failure else self.reward
 
     def solve_sample(self) -> Sample:
         """This trial as one pass@k sample: the reward when scored (else
@@ -453,6 +469,7 @@ class Trial:
             self.task_name,
             self.reward if self.assessment == "scored" else None,
             passed,
+            counted_failure=self._counted_failure,
         )
 
     @cached_property
@@ -598,21 +615,36 @@ def _write_json(document: dict[str, Any], path: str | Path | None, indent: int) 
 
 def load_trial(path: str | Path) -> Trial:
     """Read one trial directory (or its ``result.json``) into a :class:`Trial`."""
+    path = Path(path)
+    trial_dir = path.parent if path.name == "result.json" else path
+    return _load_trial(trial_dir)
+
+
+def _load_trial(
+    trial_dir: Path, *, keep: Callable[[Path], bool] | None = None
+) -> Trial:
     from benchflow._utils.result_paths import with_placeholder_settings
     from benchflow.checkpoints import load_checkpoints
 
-    path = Path(path)
-    trial_dir = path.parent if path.name == "result.json" else path
-    data = _read_json(trial_dir / "result.json")
+    def read(name: str) -> Any:
+        path = trial_dir / name
+        return _read_json(path) if keep is None or keep(path) else None
+
+    data = read("result.json")
     if not isinstance(data, dict):
         raise FileNotFoundError(
             f"No readable result.json in {trial_dir}; pass a trial directory "
             "(jobs/<job>/<task>__<id>) or use bf.load_job for a job directory"
         )
     data = _normalize_legacy(data)
-    config = _read_json(trial_dir / "config.json") or {}
-    fields = with_placeholder_settings(trial_dir, data)
-    timing = _read_json(trial_dir / "timing.json")
+    config_path = trial_dir / "config.json"
+    config = read("config.json") or {}
+    fields = (
+        with_placeholder_settings(trial_dir, data)
+        if keep is None or keep(config_path)
+        else data
+    )
+    timing = read("timing.json")
     try:
         checkpoints = load_checkpoints(trial_dir)
     except Exception:  # an unreadable checkpoints.json must not hide the trial
@@ -624,7 +656,7 @@ def load_trial(path: str | Path) -> Trial:
         config=config,
         timing=timing if isinstance(timing, dict) else (data.get("timing") or {}),
         verifier=VerifierOutput.read(ReachablePath.rollout(trial_dir, "verifier")),
-        forks=_forks(_read_json(trial_dir / "tree.json")),
+        forks=_forks(read("tree.json")),
         checkpoints=list(checkpoints or []),
     )
 
@@ -780,7 +812,7 @@ class Denominators:
     control runs were left out. ``integration_failures`` counts runs whose
     agent integration broke (also in ``unscored`` and ``execution_errors``).
     ``mean_reward`` is over ``attempted`` (an unscored run counts 0);
-    ``mean_reward_scored_only`` over ``scored``. ``mean_reward_caveat`` is
+    ``mean_reward_scored_only`` over ``scored``, which includes a final unusable grade as zero. ``mean_reward_caveat`` is
     set when a scored reward is below 0 and some run is unscored (an unscored
     run then counts above it; see ``scoring.below_zero_caveat``).
     """
@@ -831,8 +863,8 @@ class Denominators:
 
         items = list(trials)
         kinds = [record_of(t)["outcome"] for t in items]
-        scored = [t for t in items if t.assessment == "scored"]
-        rewards = [t.reward for t in scored if t.reward is not None]
+        scored = [t for t in items if t._score_reward is not None]
+        rewards = [v for t in scored if (v := t._score_reward) is not None]
         clean = [t for t in scored if t.execution == "completed"]
         return cls(
             attempted=len(items),
@@ -1344,7 +1376,10 @@ def _row_job(trial: Trial) -> Path | None:
 
 
 def _final_attempts(
-    trials: list[Trial], unkept: list[Trial] | None = None
+    trials: list[Trial],
+    unkept: list[Trial] | None = None,
+    *,
+    keep: Callable[[Path], bool] | None = None,
 ) -> list[Trial]:
     """One trial per retried task of an Evaluation job; every other rollout.
 
@@ -1368,7 +1403,20 @@ def _final_attempts(
     keeps each job's trials apart; a row that names no rollout folder
     (another runner's) is a trial of its own, whose decision still holds.
     """
-    from benchflow._utils.attempt_decision import final_attempt, groups_attempts
+    from benchflow._utils.attempt_decision import (
+        DECISION_FILE,
+        final_attempt,
+        groups_attempts,
+    )
+
+    def decision(trial: Trial) -> dict[str, Any] | None:
+        if (
+            keep is not None
+            and trial.source == "result.json"
+            and not keep(trial.path / DECISION_FILE)
+        ):
+            return None
+        return _decision(trial)
 
     folders: dict[Path, bool] = {}
     kept: list[Trial] = []
@@ -1392,7 +1440,7 @@ def _final_attempts(
         for t in chain:
             t._attempts = chain
         best = final_attempt(
-            chain, folder=lambda t: t.path, record=_decision, earlier_rule=_best_ranked
+            chain, folder=lambda t: t.path, record=decision, earlier_rule=_best_ranked
         )
         if best is not None:
             kept.append(best)
@@ -1482,6 +1530,15 @@ def load_job(
     samples and are always all kept, so repeated rollouts of one task count
     as repeated trials in :meth:`Job.solve_rates`.
     """
+    return _load_job(path, attempts=attempts)
+
+
+def _load_job(
+    path: str | Path | Iterable[str | Path],
+    *,
+    attempts: Literal["best", "all"] = "best",
+    keep: Callable[[Path], bool] | None = None,
+) -> Job:
     import os
 
     from benchflow._utils.result_paths import is_job_summary, iter_task_result_paths
@@ -1498,12 +1555,15 @@ def load_job(
             )
         if root.is_file():  # a results.jsonl file, read below
             continue
-        if (root / "result.json").is_file() and not is_job_summary(
-            root / "result.json"
+        result = root / "result.json"
+        if (
+            (keep is None or keep(result))
+            and result.is_file()
+            and not is_job_summary(result)
         ):
-            paths.append(root / "result.json")
+            paths.append(result)
         else:
-            paths.extend(iter_task_result_paths(root))
+            paths.extend(iter_task_result_paths(root, keep=keep))
     path = roots[0] if len(roots) == 1 else Path(os.path.commonpath(roots))
     if path.is_file():
         path = path.parent
@@ -1511,7 +1571,11 @@ def load_job(
     unreadable: list[Path] = []
     for result_path in paths:
         try:
-            trials.append(load_trial(result_path.parent))
+            trial = _load_trial(result_path.parent, keep=keep)
+            if keep is not None and not trial.task_name:
+                unreadable.append(result_path.parent)
+            else:
+                trials.append(trial)
         except (FileNotFoundError, ValueError, TypeError) as exc:
             logger.warning("Skipping unreadable trial %s: %s", result_path.parent, exc)
             unreadable.append(result_path.parent)
@@ -1521,12 +1585,19 @@ def load_job(
         for root in roots:
             files = [root] if root.is_file() else _results_jsonl_files(root)
             for results_file in files:
-                trials.extend(load_results_jsonl(results_file))
+                if keep is None or all(
+                    keep(p)
+                    for p in (results_file, *results_file.parents)
+                    if p.is_relative_to(root)
+                ):
+                    trials.extend(load_results_jsonl(results_file))
     if not trials and not unreadable:
         for root in roots:
             started = (
                 _interrupted(root)
-                if root.is_dir() and (root / "evaluation.json").is_file()
+                if keep is None
+                and root.is_dir()
+                and (root / "evaluation.json").is_file()
                 else []
             )
             if started:
@@ -1540,7 +1611,7 @@ def load_job(
     if attempts not in ("best", "all"):
         raise ValueError(f"attempts is 'best' or 'all', got {attempts!r}")
     unkept: list[Trial] = []
-    kept = _final_attempts(trials, unkept)
+    kept = _final_attempts(trials, unkept, keep=keep)
     if attempts == "best":
         trials = kept
     trials.sort(key=lambda t: (t.task_name, str(t.path)))
@@ -1549,7 +1620,12 @@ def load_job(
         trials=trials,
         summary=_read_json(path / "summary.json"),
         evaluation=_read_json(path / "evaluation.json"),
-        interrupted=[p for root in roots if root.is_dir() for p in _interrupted(root)],
+        interrupted=[
+            p
+            for root in roots
+            if keep is None and root.is_dir()
+            for p in _interrupted(root)
+        ],
         unreadable=unreadable,
         retried=sorted(unkept, key=lambda t: (t.task_name, str(t.path))),
     )
@@ -2074,8 +2150,8 @@ def compare(
             paired_b.extend(tb)
             if all(t.control is not None for t in (*ta, *tb)):
                 control_pairs.add(task)
-        sa = [t.reward for t in ta if t.assessment == "scored" and t.reward is not None]
-        sb = [t.reward for t in tb if t.assessment == "scored" and t.reward is not None]
+        sa = [v for t in ta if (v := t._score_reward) is not None]
+        sb = [v for t in tb if (v := t._score_reward) is not None]
         rows.append(
             ComparisonRow(
                 task=task,

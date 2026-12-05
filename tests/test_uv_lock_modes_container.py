@@ -14,6 +14,7 @@ daemon.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import uuid
 
@@ -161,3 +162,31 @@ async def test_the_seal_takes_write_off_uv_git_locks_and_nothing_else(box):
     _dx(box, f"chmod go-w {stray}")
     passed = await sandbox.exec(check, user="root")
     assert passed.return_code == 0, passed.stderr
+
+
+@pytest.mark.asyncio
+async def test_openhands_seals_temp_lock_before_snapshot_reinstall(box):
+    """A reinstall on a restored snapshot passes the root-only check (failed at e5d6aa3f1)."""
+    from benchflow._root_only import root_only_tree_check
+    from benchflow._uv_pin import private_tmpdir_exports
+    from benchflow.agents.registry import _AGENT_UV_ROOT, _AGENT_UV_TMP, AGENTS
+
+    lock = f"{_AGENT_UV_TMP}/uv-setuptools-test.lock"
+    made = _dx(
+        box,
+        f"{private_tmpdir_exports(_AGENT_UV_TMP)} && (umask 0; : > {lock})",
+    )
+    assert made.returncode == 0, made.stderr
+    sandbox = _sandbox(box)
+    check = root_only_tree_check(_AGENT_UV_ROOT, "BenchFlow's agent uv tools")
+    refused = await sandbox.exec(check, user="root")
+    assert refused.return_code != 0 and lock in refused.stderr
+
+    recipe = AGENTS["openhands"].install_cmd
+    closing_step = re.search(r"\{ for bf_d in .*?; done; \}", recipe)
+    assert closing_step is not None
+    sealed = await sandbox.exec(closing_step[0], user="root")
+    assert sealed.return_code == 0, sealed.stderr
+
+    accepted = await sandbox.exec(check, user="root")
+    assert accepted.return_code == 0, accepted.stderr

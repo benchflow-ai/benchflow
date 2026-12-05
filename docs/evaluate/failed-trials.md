@@ -29,7 +29,7 @@ A trial ends **scored** (the test reached a verdict: its reward, or 0 when the t
 | `verifier_infra` | unscored | the verifier's sandbox failed | `bench eval resume <job>` runs the whole trial again, agent included |
 | `disk_full` | errored or unscored | the disk holding the job folder filled; the reward was lost | free space, or pass another `--jobs-dir`; then `bench eval resume <job>` |
 | `integrity_unavailable` | errored or unscored | BenchFlow couldn't check where the reward came from. Before the agent's turn, it refuses the trial when its bfx binary can't run in this sandbox, or when the task's verifier runs as the agent's own user; after grading, the sandbox had no record of its links from before the turn. The cause is BenchFlow's, not the agent's: never a 0, never retried | where bfx can't run, run the trial where it can, from a release install or a checkout with the pinned bfx (`make bfx`; `bench doctor` shows whether this install has it), then `bench eval resume <job>`; for a verifier that runs as the agent's user, change `[verifier] user` in the task; where grading had no record from before the turn, run the task again |
-| `provenance_incomplete` | scored | for an agent that runs as its own user, BenchFlow's check that the reward is test.sh's own did not complete, so the attempt counts 0: a failure, counted, never retried | the reason follows `Verifier scored 0: provenance incomplete:` in the trial's `result.json` warnings, and `integrity/verifier-inputs.json` has each check; if an honest run gets it too, report it at https://github.com/benchflow-ai/benchflow/issues with the trial folder |
+| `provenance_incomplete` | scored | in results written before 0.10.5rc1, for an agent that runs as its own user, BenchFlow's check that the reward is test.sh's own did not complete, so the attempt counts 0: a failure, counted, never retried | the reason follows `Verifier scored 0: provenance incomplete:` in the trial's `result.json` warnings, and `integrity/verifier-inputs.json` has each check; if an honest run gets it too, report it at https://github.com/benchflow-ai/benchflow/issues with the trial folder |
 
 `<job>` is the job folder the run printed. Some codes also have a number, such as `R203`; `bench explain <code>` takes the name or the number and says more. An errored or unscored trial counts as 0 in the pass rate over all trials and drops out of the scored-only rate ([Compare runs](../audit/compare-runs.md#what-counts-in-the-denominator)).
 
@@ -42,7 +42,17 @@ Two more endings leave a scored trial, each counted apart beside the score ([Mod
 
 ## When the test itself fails
 
-A broken test scores the trial 0 and counts it as a failure, with a `Verifier scored 0:` warning. We ran each case with the oracle (the task's reference solution) on 0.9.1:
+In 0.10.5rc1, `failed` counts every `no_usable_reward` trial, whatever caused it, and `infra_refused` trials are unscored. `verifier_errored` counts the trials whose verifier ended without a grade: every `infra_refused` trial and each `no_usable_reward` trial that comes from the task's verifier. A refusal traced to the solution counts in `failed` only. `summary.json`, the run card, the CLI line and `--summary-out` give the same numbers. Read `verifier_status_counts` for totals by status and `verifier_refusals` for each trial's reason.
+
+| Trial ending | Effect on scores | Default `bench run` exit for this trial |
+|---|---|---|
+| `no_usable_reward` because the task's verifier left no usable grade | Counts as a failure, including in scored-only metrics | 1 |
+| `no_usable_reward` because the clean control attributes the refused output to the solution | Counts as a failure, including in scored-only metrics | Same as a wrong answer (0 unless a gate fails) |
+| `infra_refused` | Unscored and eligible for retry | 1 |
+
+If a provenance check cannot verify a grade, the verifier may have written a reward file. Its contents remain evidence. The trial's recorded reward is absent. Both refusal statuses withhold the reward. Trials ending with `no_usable_reward` are never retried for that verifier error.
+
+On 0.9.1, a broken test could produce a numeric zero. We ran each historical case below with the oracle (the task's reference solution):
 
 | What the test did | What BenchFlow recorded | The warning |
 |---|---|---|

@@ -304,7 +304,11 @@ def test_the_sweep_finds_every_grepped_error_path():
                 continue
             grepped += len(pattern.findall(line))
     assert len(_sites()) == grepped
-    assert sum(s.kind == "bad_parameter" for s in _sites()) == 2
+    assert {(s.module, s.function) for s in _sites() if s.kind == "bad_parameter"} == {
+        ("_options.py", "activate_secrets_file"),
+        ("reviewer_options.py", "reviewer_from_cli"),
+        ("reviewer_options.py", "reviewer_idle_timeout"),
+    }
 
 
 def test_every_print_error_ends_with_a_next_step_an_explain_id_or_nothing():

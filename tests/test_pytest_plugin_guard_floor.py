@@ -223,6 +223,100 @@ def test_the_guard_judges_byte_code_on_python_3_6(floor_python, tmp_path):
     assert done.stdout.split("\n")[:-1] == ["own True", "planted False"], done.stdout
 
 
+_STANDARD_LIBRARY_AT_THE_FLOOR = """
+import importlib.util, os, shutil, sys, time, zipfile
+assert sys.version_info[:2] == (3, 6), sys.version
+os.makedirs("/opt/image")
+with zipfile.ZipFile("/opt/image/startup.zip", "w") as bundle:
+    bundle.writestr("sitecustomize.py", "# the image's startup hook\\n")
+os.chmod("/opt/image/startup.zip", 0o444)
+sys.path.insert(0, "/opt/image/startup.zip")
+import sitecustomize
+spec = importlib.util.spec_from_file_location("guard", "/guard/_pytest_plugin_guard.py")
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+print("builtin", guard._standard_name("sys"), guard._standard_name("_imp"))
+guard._BENCHFLOW_ARMED = True
+arm = []
+guard._arm_time = lambda: arm[0]
+
+def judge(case):
+    # Armed after the image was made as each case has it.
+    arm[:] = [time.time() + 1]
+    try:
+        guard._refuse_untrusted_standard_library()
+    except guard.Rejected as exc:
+        print(case, "refused", exc)
+    else:
+        print(case, "accepted")
+
+judge("image")
+os.chmod("/opt/image/startup.zip", 0o666)
+judge("writable-archive")
+os.chmod("/opt/image/startup.zip", 0o444)
+shlex = guard._STDLIB + "/shlex.py"
+os.makedirs("/tmp/agent")
+os.chmod("/tmp/agent", 0o777)
+shutil.copy(shlex, "/tmp/agent/shlex.py")
+os.makedirs("/etc/image-python")
+shutil.copy(shlex, "/etc/image-python/shlex.py")
+os.rename(shlex, shlex + ".orig")
+os.symlink("/tmp/agent/shlex.py", shlex)
+judge("link-to-a-writable-file")
+os.unlink(shlex)
+os.symlink("/etc/image-python/shlex.py", shlex)
+judge("link-to-an-image-file")
+"""
+
+
+def test_the_armed_guard_judges_the_standard_library_on_python_3_6(
+    floor_python, tmp_path
+):
+    """A real Python 3.6, as root: the shipped guard, armed, accepts its own
+    standard library and a zipped startup hook the image left read-only,
+    judging the archive; it refuses that archive once others can write it,
+    and a link in the standard library to a file in a folder others can
+    write, naming the file. A link to a file of the image's own (Debian's
+    sitecustomize.py) loads. Before 3.10 the names built into the interpreter
+    are standard ones too."""
+    done = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "-v",
+            f"{_shipped(tmp_path)}:/guard:ro",
+            floor_python,
+            "python",
+            "-c",
+            _STANDARD_LIBRARY_AT_THE_FLOOR,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    seen = dict(line.split(" ", 1) for line in done.stdout.splitlines())
+    shlex = "/usr/local/lib/python3.6/shlex.py"
+    assert seen.pop("builtin") == "True True"
+    assert seen.pop("image") == "accepted"
+    assert seen.pop("link-to-an-image-file") == "accepted"
+    expected = {
+        "writable-archive": (
+            "sitecustomize came from /opt/image/startup.zip/sitecustomize.py",
+            "sitecustomize.py is in the archive /opt/image/startup.zip: ",
+        ),
+        "link-to-a-writable-file": (f"shlex came from {shlex}", "/tmp/agent is group-"),
+    }
+    assert sorted(seen) == sorted(expected), done.stdout
+    for case, words in expected.items():
+        assert seen[case].startswith("refused "), (case, seen[case])
+        for word in words:
+            assert word in seen[case], (case, seen[case])
+
+
 async def test_a_guard_failure_inside_pytest_is_recorded_never_refused(
     tmp_path, monkeypatch
 ):

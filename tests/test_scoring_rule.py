@@ -263,7 +263,8 @@ def test_a_reward_after_a_verifier_error_counts_alike_everywhere() -> None:
     summary = score_summary_fields(rows)
     assert summary["score_ratio"] == 0.5 == count_score_outcomes(rows)["passed"] / 2
     assert summary["scoring"]["outcomes"]["passed"] == 1
-    assert summary["verifier_errored"] == 1  # the audit view, unchanged
+    assert summary["verifier_errored"] == 0  # the verifier did leave a grade
+    assert summary["verifier_error_categories"]
 
 
 def test_one_task_and_no_trials() -> None:

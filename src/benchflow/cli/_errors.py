@@ -134,6 +134,7 @@ def _login_file_secrets() -> dict[str, str]:
 
 def _secrets(argv: Sequence[str] | None = None) -> list[str]:
     from benchflow._dotenv import load_dotenv_env
+    from benchflow._utils.staged_secrets import run_values
     from benchflow.doctor import _SECRET_NAME_RE, secret_values
 
     environ: dict[str, str] = {}
@@ -185,7 +186,9 @@ def _secrets(argv: Sequence[str] | None = None) -> list[str]:
             and not _reference(following)
         ):
             environ[f"ARGV_{index + 1}_TOKEN"] = following
-    return secret_values(environ)
+    values = set(secret_values(environ))
+    values.update(run_values())
+    return sorted(values, key=lambda value: len(value), reverse=True)
 
 
 def expected_error_parts(exc: BaseException) -> tuple[str, str | None]:

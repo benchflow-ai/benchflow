@@ -102,6 +102,13 @@ def _should_record_env_entry(name: str, value: object) -> bool:
     not ``TESTS_PASS=hunter2``:
     :func:`benchflow._utils.credential_names.entry_kind`), and not a value
     shaped like a secret under any name."""
+    from benchflow._secrets_file import file_values
+
+    private = file_values()
+    if name in private or (
+        private and value and env_value_text(value) in private.values()
+    ):
+        return False
     named = not _is_secret_env_key(name) or entry_kind(name, value) == "setting"
     return named and not _is_secret_env_value(name, value)
 

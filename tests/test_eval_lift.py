@@ -290,3 +290,32 @@ def test_compare_lift_cli_can_explicitly_allow_duplicate_first_by_path(
     assert payload["coverage"]["baseline"]["duplicate_healthy_rollouts"] == 1
     assert payload["pairs"][0]["baseline_rollout_dir"].endswith("000-task-a__base")
     assert payload["metrics"]["mean_reward_delta"] == pytest.approx(1.0)
+
+
+def test_paired_lift_counts_an_unusable_grade(tmp_path: Path):
+    """Guard #475: keep a refused trial in paired pass rates and means."""
+    from benchflow._utils.scoring import NO_USABLE_REWARD
+
+    baseline, trained = tmp_path / "base", tmp_path / "trained"
+    for task, error in (
+        ("good", None),
+        ("refused", NO_USABLE_REWARD + "empty"),
+        ("infra", "separate verifier transfer failed: host"),
+    ):
+        _write_result(baseline, task, task_id=task, reward=1)
+        _write_result(
+            trained,
+            task,
+            task_id=task,
+            reward=None if error else 1,
+            verifier_error=error,
+        )
+    report = build_lift_report(baseline, trained)
+    assert (
+        report["metrics"]["mean_reward_trained"]
+        == report["metrics"]["pass_rate_trained"]
+        == 0.5
+    )
+    pair = next(p for p in report["pairs"] if p["task_id"] == "refused")
+    assert pair["reward_trained"] is None
+    assert pair["passed_trained"] is False

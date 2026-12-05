@@ -328,7 +328,7 @@ def test_r2_8_an_outside_context_with_the_tasks_dockerfile_is_refused(tmp_path):
     (task / "environment" / "Dockerfile").write_text(
         "FROM alpine\nCOPY private.txt /copied\n"
     )
-    assert "with a Dockerfile of the task's" in _refused(task)
+    assert "outside the task's folder, with the Dockerfile" in _refused(task)
 
     merged = _compose_task(
         tmp_path / "s1-review-2" / "task",
@@ -337,7 +337,7 @@ def test_r2_8_an_outside_context_with_the_tasks_dockerfile_is_refused(tmp_path):
         "        FROM alpine\n        COPY private.txt /copied\n",
         files={"base.yaml": "services:\n  base:\n    build: {context: ../..}\n"},
     )
-    assert "with a Dockerfile of the task's" in _refused(merged)
+    assert "outside the task's folder, with an inline Dockerfile" in _refused(merged)
 
 
 def test_r2_9_a_task_never_steers_the_pass_credential_helper(monkeypatch, tmp_path):
@@ -876,7 +876,9 @@ def test_a_host_path_outside_the_task_is_refused(
     # anything, the task's environment folder (the copy holds only it).
     assert "outside the task's" in message
     assert "reaches outside the task" in message
-    assert "--allow-task-env" not in message
+    if "context: {outside}" not in compose:
+        # A build context is the one path a named folder admits.
+        assert "--allow-task-env" not in message
     # Daytona: a path outside the uploaded folder is one of the sandbox's VM,
     # refused before the sandbox is created.
     assert "outside the task's" in _refused(task, "daytona")
@@ -885,14 +887,13 @@ def test_a_host_path_outside_the_task_is_refused(
 
 
 def test_a_home_path_is_a_host_path(tmp_path):
-    """Compose fills ~ from HOME, the operator's (left as it is: the docker
-    CLI finds a per-user Compose plugin through it)."""
+    """Compose fills ~ from HOME; a task's files see BenchFlow's stand-in
+    for it, which the refusal names as ${HOME}."""
     task = _compose_task(
         tmp_path / "task",
         "services:\n  main:\n    volumes:\n      - ~/.s1-oracle-creds:/creds:ro\n",
     )
-    home = Path.home()
-    assert f"mounts {home}/.s1-oracle-creds for service main" in _refused(task)
+    assert "mounts ${HOME}/.s1-oracle-creds for service main" in _refused(task)
 
 
 def test_a_symlink_out_of_the_task_is_refused(tmp_path):
@@ -915,9 +916,6 @@ def test_a_symlink_out_of_the_task_is_refused(tmp_path):
 
 
 def test_paths_inside_the_task_and_benchflows_own_pass(tmp_path):
-    runtime = tmp_path / "runtime-s1"
-    runtime.mkdir()
-    (runtime / "Dockerfile").write_text("FROM alpine\n")
     task = _compose_task(
         tmp_path / "task",
         "include: [sub/inc.yaml]\n"
@@ -932,8 +930,6 @@ def test_paths_inside_the_task_and_benchflows_own_pass(tmp_path):
         "      - ./data:/data\n"
         "      - ../tests:/task-tests:ro\n"
         "      - cache:/cache\n"
-        "  sim:\n"
-        f"    build:\n      context: {runtime}\n"
         "volumes:\n  cache: {}\n",
         files={
             "main.env": "MODE=fast\n",

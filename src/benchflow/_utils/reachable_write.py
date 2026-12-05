@@ -1204,6 +1204,29 @@ class ReachablePath:
                 )
             return _at_stat(self.name, handles[-1])
 
+    def permits_inventory(self, *, directory: bool) -> bool | None:
+        """Check effective read (and directory search) access relative to the held parent."""
+        if not all(
+            os.access in supported
+            for supported in (
+                os.supports_dir_fd,
+                os.supports_effective_ids,
+                os.supports_follow_symlinks,
+            )
+        ):
+            return None
+        with self._folders() as handles:
+            parent = handles[-1]
+            if not isinstance(parent, int):
+                return None
+            return os.access(
+                self.name if self._parts else ".",
+                os.R_OK | (os.X_OK if directory else 0),
+                dir_fd=parent,
+                effective_ids=True,
+                follow_symlinks=False,
+            )
+
     def lstat(self) -> os.stat_result:
         return self.stat()
 

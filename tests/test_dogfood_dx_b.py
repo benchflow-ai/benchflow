@@ -417,12 +417,17 @@ def test_bench_run_passes_allow_task_env_and_config_through(
 
 
 def test_bench_run_help_stays_short_and_help_all_lists_the_rest() -> None:
+    """PRs #419 and #435 keep advanced flags on the full help page."""
     short = _bench("run", "--help", env={"COLUMNS": "100"})
     full = _bench("run", "--help-all", env={"COLUMNS": "100"})
     assert short.exit_code == 0 and full.exit_code == 0
     assert "--allow-task-env" not in short.output
     assert "bench run --help-all" in " ".join(short.output.split())
     assert "--allow-task-env" in full.output and "--config" in full.output
+    assert "--skip-agent-install" not in short.output
+    assert "--skip-agent-install" in full.output
+    assert "--secrets-file" not in short.output
+    assert "--secrets-file" in full.output
     # 0.10 shows the six flags the run card names (--trials, --integrity,
     # --accept-deviations, the two budget caps, --keep-sandbox), with help cut
     # to a few lines each; adds --sandbox-setup-timeout (159 lines

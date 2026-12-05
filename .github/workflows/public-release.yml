@@ -38,8 +38,15 @@ jobs:
   # link by hand (docs/contributing/release-checklist.md).
   gate-receipts:
     name: Gate receipts of the accepted source
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     timeout-minutes: 10
     environment: pypi-public
     permissions:
@@ -68,8 +75,15 @@ jobs:
   publish:
     name: Publish public release
     needs: [tests, gate-receipts]
-    if: success() && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    if: >-
+      success() && startsWith(github.ref, 'refs/tags/v') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-latest"]'
+      ) }}
     environment: pypi-public
     # PyPI Trusted Publishing uses OIDC, and GitHub Releases need contents: write.
     permissions:

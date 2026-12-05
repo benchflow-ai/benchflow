@@ -86,6 +86,22 @@ uv add 'benchflow==0.10.4'
 
 `pip install 'benchflow==0.10.4'` works too, on Python 3.12 or newer.
 
+## Install the 0.10.5 prerelease
+
+0.10.5rc1, the first release candidate for 0.10.5, is on PyPI as a pre-release, so name the version to get it; without the pin, uv and pip stay on 0.10.4:
+
+```bash
+uv tool install --python 3.12 'benchflow==0.10.5rc1' \
+  --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5rc1/constraints.txt
+bench --version
+```
+
+```text
+benchflow 0.10.5rc1
+```
+
+Extras go inside the quotes as above (`'benchflow[sandbox-daytona]==0.10.5rc1'`), and `pip install 'benchflow==0.10.5rc1'` works too. What it changes is under `[0.10.5rc1]` in the [Changelog](../versions/changelog.md), and a command, flag or field new in it has `(unreleased)` after it on the reference pages. To go back, run the 0.10.4 install line at the top of this page.
+
 ## Go back to 0.9.3
 
 0.9.3 is the last release before 0.10, and 0.10.3 the one before 0.10.4. A page or section new in 0.10 says so in its first line or its heading, and the nav marks it (0.10). A score from 0.10.4 and one from 0.9.3 aren't comparable on the tasks [the changes that can move a score](../versions/0.10.md#changes-that-can-move-a-score-or-stop-a-task) touch. To go back to 0.9.3, run the install line with 0.9.3 in both places (0.10.3 the same way):
@@ -95,7 +111,7 @@ uv tool install --python 3.12 'benchflow==0.9.3' \
   --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.9.3/constraints.txt
 ```
 
-PyPI keeps the 0.10 release candidates too, the last of them 0.10.0rc5: install one by its version the same way.
+PyPI keeps the 0.10.0 release candidates too, the last of them 0.10.0rc5: install one by its version the same way.
 
 ## Upgrade, go back or uninstall
 

@@ -7,7 +7,6 @@ was scored, 1 otherwise, 2 for an inconsistent request).
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, cast
@@ -23,6 +22,8 @@ from benchflow.cli._options import (
     HarnessOption,
     ModelOption,
     ScopedCredentialOption,
+    SecretsFileOption,
+    activate_secrets_file,
 )
 from benchflow.cli._shared import (
     JOBS_FOLDER_NEXT,
@@ -416,6 +417,7 @@ def register_eval_branch(eval_app: typer.Typer) -> None:
         allow_cloud_credential_file: AllowCloudCredentialFileOption = False,
         allow_task_processes_with_credentials: AllowTaskProcessesWithCredentialsOption = False,
         scoped_credential: ScopedCredentialOption = None,
+        secrets_file: SecretsFileOption = None,
         include: Annotated[
             list[str] | None,
             typer.Option("--include", help="Only these task names; repeatable"),
@@ -446,8 +448,11 @@ def register_eval_branch(eval_app: typer.Typer) -> None:
             --child "label=baseline" --child "label=hint,prompt=Rename draft.txt."
         """
         from benchflow import branch_run
+        from benchflow.cli._termination import run_until_terminated
         from benchflow.cli.doctor import eval_preflight
         from benchflow.cli.main import _normalize_eval_agent_or_exit
+
+        activate_secrets_file(secrets_file)
 
         try:
             source = (
@@ -548,7 +553,9 @@ def register_eval_branch(eval_app: typer.Typer) -> None:
                 highlight=False,
                 soft_wrap=True,
             )
-            outcomes.append(asyncio.run(branch_run.run_branch_trial(plan, task)))
+            outcomes.append(
+                run_until_terminated(branch_run.run_branch_trial(plan, task))
+            )
         job_dir = branch_run.write_branch_job(plan, outcomes)
 
         table = Table(title=f"Branches: {escape(str(job_dir))}")

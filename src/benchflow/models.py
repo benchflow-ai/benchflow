@@ -20,7 +20,7 @@ from benchflow.usage_tracking import (
 
 if TYPE_CHECKING:
     from benchflow._utils.reachable_write import ReachablePath
-    from benchflow._utils.scoring import ScoreOutcome
+    from benchflow._utils.scoring import ScoreOutcome, VerifierStatus
     from benchflow.review.outcome import ScoringResult
     from benchflow.rewards.events import RewardEvent
 
@@ -329,6 +329,13 @@ class RolloutResult:
         self.integration_failure_info = integration_failure_info
 
     @property
+    def verifier_status(self) -> VerifierStatus | None:
+        """An ungraded verifier's outcome, or None for other endings."""
+        from benchflow._utils.scoring import verifier_status
+
+        return verifier_status(self.rewards, self.verifier_error)
+
+    @property
     def reward(self) -> float | None:
         """The canonical scalar reward; None when scoring has not completed.
 
@@ -390,6 +397,7 @@ class RolloutResult:
             "error_category": self.error_category,
             "verifier_error": self.verifier_error,
             "verifier_error_category": self.verifier_error_category,
+            "verifier_status": self.verifier_status,
             "n_tool_calls": self.n_tool_calls,
             "n_prompts": self.n_prompts,
             "n_input_tokens": self.n_input_tokens,
@@ -516,9 +524,9 @@ class RolloutResult:
     @property
     def score_outcome(self) -> ScoreOutcome:
         """Canonical scoring classification shared by runtime and saved reports."""
-        from benchflow._utils.scoring import classify_score_outcome
+        from benchflow._utils.scoring import counted_score_outcome
 
-        return classify_score_outcome(
+        return counted_score_outcome(
             {
                 "rewards": self.rewards,
                 "scoring": self.scoring.to_dict() if self.scoring else None,

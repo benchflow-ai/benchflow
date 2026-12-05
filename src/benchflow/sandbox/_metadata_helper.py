@@ -100,7 +100,7 @@ HELPER_PACKAGES = (
     # image (_egress_container): its Python and the OpenSSL it mints
     # leaf certificates with.
     "python3=3.14.10-r2",
-    "openssl=3.5.9-r1",
+    "openssl=3.5.10-r0",
     "iptables=1.8.13-r0",
     "iptables-legacy=1.8.13-r0",
     "nftables=1.1.6-r1",

@@ -20,7 +20,7 @@ on:
       - "uv.lock"
       - ".github/workflows/docs.yml"
   push:
-    branches: [main, 'rel-*']
+    branches: [main, 'en-[1-1]306-int', 'rel-*', 'release/**', 'rc/**']
   schedule:
     # Weekly, for external links that break without a change here.
     - cron: "23 6 * * 1"
@@ -28,7 +28,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -36,7 +36,12 @@ permissions:
 jobs:
   journeys:
     name: docs journeys
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-latest"]'
+      ) }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -98,7 +103,14 @@ jobs:
 
   links:
     name: docs links
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0

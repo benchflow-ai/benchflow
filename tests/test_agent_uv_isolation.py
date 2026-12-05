@@ -5,7 +5,13 @@ import shlex
 import pytest
 
 from benchflow import _uv_pin
-from benchflow.agents.registry import AGENTS
+from benchflow.agents.registry import (
+    _AGENT_UV_TMP,
+    _DEEPAGENTS_VENV,
+    _HARVEY_LAB_VENV,
+    _OPENHANDS_TOOL_DIR,
+    AGENTS,
+)
 from tests._root_stand_in import run_sh
 
 
@@ -69,6 +75,18 @@ _UV_AGENTS = sorted(
 
 def test_uv_agents_are_enumerated():
     assert {"deepagents", "openhands", "harvey-lab-harness"} <= set(_UV_AGENTS)
+
+
+@pytest.mark.parametrize("agent", _UV_AGENTS)
+def test_agent_uv_install_seals_temp_locks(agent):
+    """A reinstall on a restored snapshot passes the root-only check (failed at e5d6aa3f1)."""
+    install_dir = {
+        "deepagents": _DEEPAGENTS_VENV,
+        "harvey-lab-harness": _HARVEY_LAB_VENV,
+        "openhands": _OPENHANDS_TOOL_DIR,
+    }[agent]
+    command = AGENTS[agent].install_cmd
+    assert _uv_pin.uv_lock_seal_command(install_dir, _AGENT_UV_TMP) in command
 
 
 @pytest.mark.parametrize("agent", _UV_AGENTS)

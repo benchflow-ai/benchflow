@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from benchflow import cost_backfill as cb
+from benchflow.providers.pricing_snapshot import SNAPSHOT_DATE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "model_calls"
 SONNET = "claude-sonnet-5-5"
@@ -300,7 +301,7 @@ def test_a_codex_login_trial_counts_every_call_and_gets_a_price(tmp_path):
     expected = uncached * SOL_RATES[0] + 428800 * SOL_RATES[2] + 10207 * SOL_RATES[1]
     assert after["cost_usd"] == pytest.approx(expected, abs=1e-9)
     assert after["cost_source"] == "list_price_estimate"
-    assert after["price_table_date"] == "2026-11-04"
+    assert after["price_table_date"] == SNAPSHOT_DATE
     assert (after["usage_source"], after["usage_source_legacy"]) == (
         "session_log",
         "agent_native_acp",
@@ -356,7 +357,7 @@ def test_a_native_claude_timeout_gets_its_tokens_and_keeps_its_cost(tmp_path):
     # logged responses is the same figure, so it is dated.
     assert after["cost_usd"] == 0.0214133
     assert after["cost_source"] == "list_price_estimate"
-    assert after["price_table_date"] == "2026-11-04"
+    assert after["price_table_date"] == SNAPSHOT_DATE
     assert after["usage_source"] == "session_log"
     assert after["backfill"]["filled"] == ["tokens_missing"]
     line = _line(report, trial.name)
@@ -541,7 +542,7 @@ def test_a_proxied_trial_is_its_providers_bill_plus_a_list_price(tmp_path):
     after = json.loads((trial / "result.json").read_text())["agent_result"]
     assert after["cost_usd"] == pytest.approx(0.0006745368 + 0.0002, abs=1e-12)
     assert after["cost_source"] == "list_price_estimate"
-    assert after["price_table_date"] == "2026-11-04"
+    assert after["price_table_date"] == SNAPSHOT_DATE
     assert after["cost_usd_provider"] == pytest.approx(0.0006745368)
     assert after["n_calls_cost_estimated"] == 1
     assert (after["usage_source"], after["usage_source_legacy"]) == (
@@ -677,7 +678,7 @@ def test_a_zero_cost_beside_log_usage_is_replaced(tmp_path):
 
     after = json.loads((trial / "result.json").read_text())["agent_result"]
     assert after["cost_usd"] == pytest.approx(SESSION_USD, abs=1e-9)
-    assert after["price_table_date"] == "2026-11-04"
+    assert after["price_table_date"] == SNAPSHOT_DATE
     assert after["backfill"]["filled"] == [
         "cost_zero_beside_log_usage",
         "tokens_missing",
@@ -1011,14 +1012,14 @@ def test_a_kept_cost_gets_its_labels_from_the_evidence(tmp_path):
     assert labels == {
         # Claude Code's own figure is dated only where the snapshot's price
         # of its logged responses is the same figure.
-        "a__own": ("end_of_turn", "list_price_estimate", "2026-11-04", None),
+        "a__own": ("end_of_turn", "list_price_estimate", SNAPSHOT_DATE, None),
         "a__own_off": ("end_of_turn", "list_price_estimate", None, None),
-        "a__listed": ("end_of_turn", "list_price_estimate", "2026-11-04", None),
+        "a__listed": ("end_of_turn", "list_price_estimate", SNAPSHOT_DATE, None),
         # 0.10.0rc1 priced before the dated snapshot.
         "a__rc1": ("end_of_turn", "list_price_estimate", None, None),
-        "a__gateway": ("proxy", "list_price_estimate", "2026-11-04", None),
+        "a__gateway": ("proxy", "list_price_estimate", SNAPSHOT_DATE, None),
         "a__partly": ("proxy", None, None, "provider_bills_cover_some_calls"),
-        "a__overridden": ("proxy", "list_price_estimate", "2026-11-04", None),
+        "a__overridden": ("proxy", "list_price_estimate", SNAPSHOT_DATE, None),
         "a__unknown": (None, None, None, "legacy_unlabelled"),
     }
     assert after[partly]["cost_usd_provider"] == 0.25
@@ -1211,7 +1212,7 @@ def test_a_cache_inclusive_input_goes_on_the_split(tmp_path):
     assert (after["cost_usd"], after["cost_source"], after["price_table_date"]) == (
         0.00068698,
         "list_price_estimate",
-        "2026-11-04",
+        SNAPSHOT_DATE,
     )
     assert after["backfill"]["split_converted"] is True
     assert after["backfill"]["original"]["n_input_tokens"] == 22001

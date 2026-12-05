@@ -1,6 +1,6 @@
 [project]
 name = "benchflow"
-version = "0.10.4"
+version = "0.10.5rc1"
 description = "Multi-turn agent benchmarking with ACP — run any agent, any model, any provider."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,6 +20,9 @@ dependencies = [
     # Dataset registry bench_version checks (PEP 440 specifier sets).
     "packaging>=24",
     "litellm[proxy]==1.103.3",
+    # FastAPI 0.165.1 calls get_logger with positional arguments that
+    # opentelemetry-api 1.46 made keyword-only, even without an exporter.
+    "opentelemetry-api<1.46",
     # The model proxy gives a chat-completions model each PDF Claude Code
     # sends as its text (providers/litellm_messages_bridge_patch.py), and a
     # host proxy runs from this environment. The PDFs come from the agent:
@@ -33,14 +36,15 @@ dependencies = [
     # (typer._click): its CliRunner has no isolated_filesystem, the CLI parity
     # test reads no flags, and traj upload's click.Abort handler no longer
     # matches, so 9 tests fail on 0.26 and 0.27. cli/traj.py imports click
-    # itself, so click is a direct dependency; 8.5 passes. The typer floor is
+    # itself, so click is a direct dependency. Click 8.5 drops Typer's
+    # argument descriptions from --help. The typer floor is
     # 0.19, the first typer that builds the CLI's typing.Literal options
     # (0.16-0.18 stop every command with "Type not yet supported"); it also
     # supports click 8.2's make_metavar(ctx), which typer before 0.16 does
     # not, so pip cannot keep an old typer while the click floor upgrades
     # click under it.
     "typer>=0.19,<0.26",
-    "click>=8.2.1,<8.6",
+    "click>=8.2.1,<8.5",
 ]
 authors = [
     { name = "Xiangyi Li", email = "xiangyi@benchflow.ai" },

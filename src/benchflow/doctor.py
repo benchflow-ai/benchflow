@@ -355,6 +355,7 @@ class DoctorProbes:
     def from_host(cls) -> DoctorProbes:
         """Real probes. ``.env`` in the cwd fills gaps, like ``bench eval run``."""
         from benchflow._dotenv import load_dotenv_env
+        from benchflow._secrets_file import file_values
 
         merged: dict[str, str] = {}
         origins: dict[str, str] = {}
@@ -366,6 +367,15 @@ class DoctorProbes:
             if value.strip():
                 merged[key] = value
                 origins[key] = "env"
+        private = file_values()
+        if private:
+            from benchflow.agents.env import inheritable_env_names
+
+            names = inheritable_env_names()
+            for key, value in private.items():
+                if key in names and value.strip():
+                    merged[key] = value
+                    origins[key] = "secrets file"
         return cls(environ=merged, origins=origins, home=Path.home())
 
     def get(self, key: str) -> str | None:

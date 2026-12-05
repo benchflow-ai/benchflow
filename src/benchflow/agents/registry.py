@@ -156,6 +156,10 @@ def _python_shim_launch(path: str) -> str:
     )
 
 
+def _python_shim_check(path: str) -> str:
+    return f"{{ [ -x /usr/bin/python3 ] || [ -x /usr/local/bin/python3 ]; }} && [ -r {path} ]"
+
+
 def _write_requirements(
     container_path: str, requirements: tuple[str, ...], *, python: str = "python3"
 ) -> str:
@@ -235,6 +239,7 @@ class RequirementsFile:
 _BENCHFLOW_NODE_PREFIX = "/opt/runtime/node"
 _BENCHFLOW_JS_AGENT_PREFIX = "/opt/runtime/js-agents"
 _BENCHFLOW_BIN_PREFIX = "/opt/runtime/bin"
+_OPENHANDS_LAUNCH_PATH = f"{_BENCHFLOW_BIN_PREFIX}:$HOME/.local/bin:$PATH"
 _AGENT_UV_ROOT = f"{BENCHFLOW_ROOT}/agents"
 _AGENT_UV_BIN = f"{_AGENT_UV_ROOT}/bin"
 # OpenHands' uv tool (its venv and the entry point uv links into
@@ -246,7 +251,8 @@ _HARVEY_LAB_VENV = f"{_AGENT_UV_ROOT}/harvey-lab-venv"
 _HARVEY_LAB_ROOT = f"{_AGENT_UV_ROOT}/harvey-labs"
 _HARVEY_LAB_REQUIREMENTS_PATH = f"{_AGENT_UV_ROOT}/harvey-lab-requirements.txt"
 _DEEPAGENTS_REQUIREMENTS_PATH = f"{_AGENT_UV_ROOT}/deepagents-requirements.txt"
-# Root uv's TMPDIR during agent installs (see private_tmpdir_exports).
+# Root uv's TMPDIR during agent installs. Seal its locks along with the
+# cache's so a reinstall from a snapshot passes the root-only check.
 _AGENT_UV_TMP = f"{_AGENT_UV_ROOT}/uv-tmp"
 
 
@@ -1149,6 +1155,8 @@ class AgentConfig:
     name: str
     install_cmd: str
     launch_cmd: str
+    # Shell builtins that check what a compound launch command actually starts.
+    acp_launch_check: str = field(default="", kw_only=True)
     requirements_files: tuple[RequirementsFile, ...] = field(default=(), kw_only=True)
     protocol: str = "acp"  # "acp" or "session-factory"
     session_factory: str = ""
@@ -1504,6 +1512,7 @@ AGENTS: dict[str, AgentConfig] = {
             )
         ),
         launch_cmd=_python_shim_launch(f"{_BENCHFLOW_BIN_PREFIX}/pi-acp-launcher"),
+        acp_launch_check=_python_shim_check(f"{_BENCHFLOW_BIN_PREFIX}/pi-acp-launcher"),
         launcher_credential_files=["{home}/.pi/agent/models.json"],
         protocol="acp",
         acp_model_format="registered-provider/model",
@@ -1550,6 +1559,7 @@ AGENTS: dict[str, AgentConfig] = {
         # ({"OPENAI_API_KEY": "<key>"}) and keeps the old 0600 secret mode.
         # `exec` so signals/PID reach codex.
         launch_cmd=CODEX_ACP_BUILTIN_LAUNCH,
+        acp_launch_check=f"[ -x {_BENCHFLOW_BIN_PREFIX}/codex-acp ]",
         launcher_credential_files=["{home}/.codex/auth.json"],
         protocol="acp",
         requires_env=["OPENAI_API_KEY"],
@@ -1636,6 +1646,9 @@ AGENTS: dict[str, AgentConfig] = {
         # cannot be copied into a sandbox, so there is no subscription_auth.
         install_cmd=_ANTIGRAVITY_INSTALL_CMD,
         launch_cmd=_python_shim_launch(f"{_BENCHFLOW_BIN_PREFIX}/antigravity-acp-shim"),
+        acp_launch_check=_python_shim_check(
+            f"{_BENCHFLOW_BIN_PREFIX}/antigravity-acp-shim"
+        ),
         protocol="acp",
         requires_env=["GEMINI_API_KEY"],
         default_model="gemini-3.8-flash",
@@ -1672,6 +1685,7 @@ AGENTS: dict[str, AgentConfig] = {
         # shim; no Node.js is involved.
         install_cmd=_MUSE_INSTALL_CMD,
         launch_cmd=_python_shim_launch(f"{_BENCHFLOW_BIN_PREFIX}/muse-acp-shim"),
+        acp_launch_check=_python_shim_check(f"{_BENCHFLOW_BIN_PREFIX}/muse-acp-shim"),
         protocol="acp",
         # A subscription login, MUSE_AUTH_JSON (written to ~/.config/muse/
         # auth.json below), runs natively: Meta's subscription works only
@@ -1760,6 +1774,10 @@ AGENTS: dict[str, AgentConfig] = {
         ),
         install_cmd=_MIMO_MANIFEST_INSTALL_CMD,
         launch_cmd=_MIMO_MANIFEST_LAUNCH_CMD,
+        acp_launch_check=(
+            f"[ -x {_BENCHFLOW_NODE_PREFIX}/bin/node ] && "
+            "[ -r /opt/runtime/js-agents/mimo-acp/node_modules/@mimo-ai/cli/bin/mimo ]"
+        ),
         launcher_credential_files=[
             "{home}/.config/mimocode/mimocode.json",
             "{workspace}/mimocode.json",
@@ -1848,7 +1866,7 @@ AGENTS: dict[str, AgentConfig] = {
             f"uv pip install -q --require-hashes --python {_HARVEY_LAB_VENV}/bin/python "
             f"-r {_HARVEY_LAB_REQUIREMENTS_PATH} && "
             # uv's lock files, writable by everyone, lose that (DET-R1).
-            f"{uv_lock_seal_command(_HARVEY_LAB_VENV)} && "
+            f"{uv_lock_seal_command(_HARVEY_LAB_VENV, _AGENT_UV_TMP)} && "
             f"chmod -R a+rX {PYTHON_INSTALL_DIR} {_HARVEY_LAB_VENV} "
             f"{_HARVEY_LAB_ROOT} && "
             # Deploy ACP shim
@@ -1866,6 +1884,10 @@ AGENTS: dict[str, AgentConfig] = {
         ),
         requirements_files=(_HARVEY_LAB_LOCK,),
         launch_cmd=f"HARVEY_LABS_ROOT={_HARVEY_LAB_ROOT} {_HARVEY_LAB_VENV}/bin/python -I {_AGENT_UV_BIN}/harvey-lab-acp-shim",
+        acp_launch_check=(
+            f"[ -x {_HARVEY_LAB_VENV}/bin/python ] && "
+            f"[ -r {_AGENT_UV_BIN}/harvey-lab-acp-shim ]"
+        ),
         protocol="acp",
         requires_env=[],  # inferred from model at runtime (ANTHROPIC_API_KEY, etc.)
         # Harvey LAB's Anthropic/Gemini adapters read ANTHROPIC_API_KEY /
@@ -1916,7 +1938,7 @@ AGENTS: dict[str, AgentConfig] = {
             f"uv pip install -q --require-hashes --python {_DEEPAGENTS_VENV}/bin/python "
             f"-r {_DEEPAGENTS_REQUIREMENTS_PATH} && "
             # uv's lock files, writable by everyone, lose that (DET-R1).
-            f"{uv_lock_seal_command(_DEEPAGENTS_VENV)} && "
+            f"{uv_lock_seal_command(_DEEPAGENTS_VENV, _AGENT_UV_TMP)} && "
             # Let the sandbox user traverse + execute the venv interpreter and the
             # uv-managed CPython it links to.
             f"chmod -R a+rX {_DEEPAGENTS_VENV} {PYTHON_INSTALL_DIR} && "
@@ -1936,6 +1958,10 @@ AGENTS: dict[str, AgentConfig] = {
         requirements_files=(_DEEPAGENTS_LOCK,),
         launch_cmd=(
             f"{_DEEPAGENTS_VENV}/bin/python -I {_AGENT_UV_BIN}/deepagents-acp-shim"
+        ),
+        acp_launch_check=(
+            f"[ -x {_DEEPAGENTS_VENV}/bin/python ] && "
+            f"[ -r {_AGENT_UV_BIN}/deepagents-acp-shim ]"
         ),
         protocol="acp",
         requires_env=[],  # inferred from --model at runtime (DEEPSEEK_API_KEY, etc.)
@@ -1989,8 +2015,8 @@ AGENTS: dict[str, AgentConfig] = {
             f"openhands --python {PYTHON_VERSION} && "
             "  uv tool list | grep -q '^openhands\\b' && "
             # uv's lock files (the tool folder's, each tool venv's, the
-            # cache's), writable by everyone, lose that (DET-R1).
-            f"  {uv_lock_seal_command(_OPENHANDS_TOOL_DIR)} ) && "
+            # cache's and TMPDIR's), writable by everyone, lose that (DET-R1).
+            f"  {uv_lock_seal_command(_OPENHANDS_TOOL_DIR, _AGENT_UV_TMP)} ) && "
             # Let sandbox user traverse to the tool venv and read the
             # uv-managed Python it links to. In the && chain: a failed
             # pinned-uv fetch or check must not fall through to the checks
@@ -2003,7 +2029,7 @@ AGENTS: dict[str, AgentConfig] = {
             f"test -x {_BENCHFLOW_BIN_PREFIX}/openhands"
         ),
         launch_cmd=(
-            f'export PATH="{_BENCHFLOW_BIN_PREFIX}:$HOME/.local/bin:$PATH" && '
+            f'export PATH="{_OPENHANDS_LAUNCH_PATH}" && '
             "( umask 077; mkdir -p ~/.openhands && "
             # Write llm settings including base_url so the BenchFlow LiteLLM
             # gateway (LLM_BASE_URL) is honored. OpenHands' --override-with-envs
@@ -2043,6 +2069,7 @@ AGENTS: dict[str, AgentConfig] = {
             "fi && "
             "openhands acp --always-approve --override-with-envs"
         ),
+        acp_launch_check=f'PATH="{_OPENHANDS_LAUNCH_PATH}" command -v openhands',
         protocol="acp",
         requires_env=["LLM_API_KEY"],
         api_protocol="",
@@ -2318,6 +2345,7 @@ def _acpx_wrap(config: AgentConfig) -> AgentConfig:
         launch_cmd=(
             f'export PATH="{_JS_AGENT_PATH}" && acpx {acpx_agent_name} --approve-all'
         ),
+        acp_launch_check=f'PATH="{_JS_AGENT_PATH}" command -v acpx',
         protocol="acp",
         session_factory=config.session_factory,
         requires_env=config.requires_env,

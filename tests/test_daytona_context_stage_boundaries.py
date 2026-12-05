@@ -164,7 +164,7 @@ async def test_setup_and_start_use_real_threshold_and_sdk_key(tmp_path, hit):
 
 @pytest.mark.parametrize("mode", [0o4755, 0o2755, 0o6755])
 @pytest.mark.parametrize("consumer", ["miss", "compose"])
-async def test_deferred_archive_preserves_special_modes(tmp_path, mode, consumer):
+async def test_deferred_archive_uses_portable_build_modes(tmp_path, mode, consumer):
     """Guards 259b33be: real miss/Compose tar headers and bytes match staging."""
     environment = task(tmp_path)
     (environment / "payload").chmod(mode)
@@ -175,7 +175,8 @@ async def test_deferred_archive_preserves_special_modes(tmp_path, mode, consumer
     ordinary = staging.stage_environment(environment)
     stage = contexts.stage_daytona_environment(environment)
     try:
-        assert stat.S_IMODE((stage.environment_dir / "payload").stat().st_mode) == mode
+        assert stat.S_IMODE((environment / "payload").stat().st_mode) == mode
+        assert stat.S_IMODE((stage.environment_dir / "payload").stat().st_mode) == 0o755
         if consumer == "compose":
             assert not stage.pending and not stage.keys
         archives = []
@@ -185,7 +186,7 @@ async def test_deferred_archive_preserves_special_modes(tmp_path, mode, consumer
             archives.append(storage.store.uploads[0])
         before = archive_metadata(archives[0][1])
         after = archive_metadata(archives[1][1])
-        assert before["payload"][0]["mode"] == after["payload"][0]["mode"] == mode
+        assert before["payload"][0]["mode"] == after["payload"][0]["mode"] == 0o755
         assert before == after
         assert archives[0] == archives[1]
     finally:
@@ -343,8 +344,8 @@ async def test_start_disk_failure_retains_public_diagnostic(
         stage.remove()
 
 
-async def test_late_snapshot_preserves_special_modes(tmp_path, monkeypatch):
-    """Guards 259b33be: a late snapshot receives the complete captured mode."""
+async def test_late_snapshot_uses_portable_build_modes(tmp_path, monkeypatch):
+    """Guards 259b33be: a late snapshot receives the same mode as the staged build."""
     from benchflow.sandbox import daytona_content_snapshots as snapshots
     from benchflow.sandbox.daytona_layers import LayeredRecipe
     from benchflow.sandbox.daytona_strategies import _DaytonaDirect
@@ -361,13 +362,11 @@ async def test_late_snapshot_preserves_special_modes(tmp_path, monkeypatch):
     @asynccontextmanager
     async def captured(image):
         assert not stage.pending
-        assert (
-            stat.S_IMODE((stage.environment_dir / "payload").stat().st_mode) == 0o6755
-        )
+        assert stat.S_IMODE((stage.environment_dir / "payload").stat().st_mode) == 0o755
         assert (stage.environment_dir / "payload").read_bytes() == (
             environment / "payload"
         ).read_bytes()
-        raise RuntimeError("capture reached with original metadata")
+        raise RuntimeError("capture reached with portable mode")
         yield  # pragma: no cover
 
     monkeypatch.setattr(snapshots, "captured_image_async", captured)
@@ -385,9 +384,7 @@ async def test_late_snapshot_preserves_special_modes(tmp_path, monkeypatch):
 
     sandbox._strategy = SimpleNamespace(start=exercise_snapshot)
     try:
-        with pytest.raises(
-            RuntimeError, match="capture reached with original metadata"
-        ):
+        with pytest.raises(RuntimeError, match="capture reached with portable mode"):
             await sandbox.start(False)
         assert contexts._CURRENT.get() is None
     finally:

@@ -42,6 +42,7 @@ on:
   workflow_run:
     workflows: ["test"]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       task:
@@ -49,10 +50,9 @@ on:
         type: string
         default: citation-check
 
-# Cancel superseded L1 runs on the same PR branch — this is the fast-feedback
-# lane, so a newer push supersedes the older run.
+# Keep upstream runs in a separate group from PR and manual runs.
 concurrency:
-  group: integration-light-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_run' && format('{0}/{1}/refs/heads/{2}', github.event.workflow_run.event, github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) || github.ref }}
   cancel-in-progress: true
 
 # Workflow-level least privilege; jobs elevate only what they need.
@@ -67,7 +67,16 @@ jobs:
   # required check passes as a cheap green no-op.
   # ----------------------------------------------------------------------------
   detect-scope:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
     permissions:
       contents: read
     outputs:
@@ -99,7 +108,6 @@ jobs:
 
       - name: Fetch PR head SHA for the diff
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
         run: |
           set -euo pipefail
@@ -193,6 +201,7 @@ jobs:
     needs: detect-scope
     if: >-
       ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
         needs.detect-scope.outputs.should_run == 'true' &&
         github.repository == 'benchflow-ai/benchflow' &&
         !contains(github.event.pull_request.labels.*.name, 'integration:deep') &&
@@ -411,8 +420,6 @@ jobs:
           fetch-depth: 0
 
       - name: Overlay PR-head code AND task fixtures (the coherent pair)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$HEAD_SHA"
@@ -454,9 +461,15 @@ jobs:
         always() &&
         github.event_name == 'workflow_run' &&
         github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch == 'main'
       }}
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     permissions:
       contents: read
     steps:

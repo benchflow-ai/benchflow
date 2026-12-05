@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from benchflow._diagnostics import render_text
 from benchflow._utils.result_paths import iter_task_result_paths
-from benchflow._utils.scoring import below_zero_caveat, extract_reward
+from benchflow._utils.scoring import below_zero_caveat, extract_reward, verifier_status
 from benchflow._utils.task_authoring import task_digest
 from benchflow.publish._snapshot import staged_folder
 from benchflow.task.discovery import is_task_dir, resolve_task_collection_root
@@ -253,6 +253,9 @@ def build_health_summary(
                 "rollout_dir": str(rollout_dir),
                 "reward": reward,
                 "scored": scored,
+                "verifier_status": verifier_status(
+                    result.get("rewards"), result.get("verifier_error")
+                ),
                 "tool_calls": tool_calls,
                 "has_llm_trajectory": has_llm,
                 "valid_llm_trajectory": valid_llm,
@@ -295,6 +298,11 @@ def render_run_summary_markdown(
     """Render a Markdown run summary (results + issues) for publish folders."""
     rows = canonical_task_rows(job_dir)
     rewards = [row["reward"] for row in rows if row["scored"]]
+    rewards.extend(
+        0.0
+        for row in rows
+        if not row["scored"] and row.get("verifier_status") == "no_usable_reward"
+    )
     scored_count = len(rewards)
     # Every task counted (an unscored one as 0), then BenchFlow 0.7's mean
     # over the scored tasks only when some task is unscored.

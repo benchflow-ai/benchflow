@@ -398,10 +398,9 @@ def _ending_of_class(cls: str) -> str | None:
 def outcome(result: Mapping[str, Any], *, integration_failed: bool = False) -> str:
     """How the rule counts one trial, from its ``result.json``.
 
-    The score bucket is BenchFlow's own (``classify_score_outcome``: an
-    explicit reward or a complete review verdict decides passed or failed);
-    a trial with no score is then ``refused`` when its verifier error is a
-    plugin guard refusal or an unusable reward file, ``verifier_errored``
+    The score bucket is BenchFlow's own (``counted_score_outcome``): a
+    final unusable reward counts as failed. A trial with no score is
+    ``refused`` for a plugin guard refusal, ``verifier_errored``
     for any other verifier error, ``errored`` when the agent, its sandbox or
     its model provider errored, and ``no_verdict`` when nothing recorded why
     (an assessment still pending). ``integration_failed``: the agent's
@@ -409,15 +408,15 @@ def outcome(result: Mapping[str, Any], *, integration_failed: bool = False) -> s
     (``Trial.integration_failure``); the trial is then ``errored`` whatever
     reward its verifier wrote.
     """
-    from benchflow._utils.scoring import classify_score_outcome, reward_less_verdict
+    from benchflow._utils.scoring import counted_score_outcome, is_guard_refusal
 
     if integration_failed:
         return "errored"
-    bucket = classify_score_outcome(result)
+    bucket = counted_score_outcome(result)
     if bucket in ("passed", "failed"):
         return bucket
     if bucket == "verifier_errored":
-        if reward_less_verdict(result.get("verifier_error")) == "refused":
+        if is_guard_refusal(result.get("verifier_error")):
             return "refused"
         return "verifier_errored"
     return "errored" if result.get("error") else "no_verdict"

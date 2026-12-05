@@ -328,9 +328,9 @@
 │                                                                   reference runs score 0 in      │
 │                                                                   strict because of what strict  │
 │                                                                   transfers) or off. In audit    │
-│                                                                   and off, a non-root agent      │
-│                                                                   scores 0 when its reward check │
-│                                                                   doesn't complete               │
+│                                                                   and off, a non-root agent has  │
+│                                                                   no reward when its provenance  │
+│                                                                   check fails                    │
 │                                                                   (provenance_incomplete), and a │
 │                                                                   trial where bfx can't run is   │
 │                                                                   refused before the agent's     │
@@ -365,7 +365,7 @@
 │ --help                                                            Show this message and exit.    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
- 93 more run settings (run configs, budgets, hosted environments, checkpoints, publishing): bench   
+ 95 more run settings (run configs, budgets, hosted environments, checkpoints, publishing): bench   
  run --help-all                                                                                     
                                                                                                     
 
@@ -618,6 +618,12 @@
 │                                                                           the agent's env does   │
 │                                                                           not set it, or when it │
 │                                                                           is staged as a file    │
+│ --secrets-file                                      PATH                  Read provider          │
+│                                                                           credentials from a     │
+│                                                                           private KEY=value      │
+│                                                                           file.                  │
+│                                                                           [env var:              │
+│                                                                           BENCHFLOW_SECRETS_FIL… │
 │ --include                                           TEXT                  Only these task names; │
 │                                                                           repeatable             │
 │ --jobs-dir                                          PATH                  Output directory       │
@@ -1158,6 +1164,8 @@
 │                                                                 starting from their cached image │
 │                                                                 layers (same as                  │
 │                                                                 BENCHFLOW_FRESH_INSTALL=1)       │
+│ --skip-agent-install                                            Use the agent harness already    │
+│                                                                 installed in the sandbox image   │
 │ --allow-cloud-metadata                                          Let the agent reach the cloud    │
 │                                                                 metadata endpoints under an open │
 │                                                                 network (no block; each trial    │
@@ -1206,6 +1214,10 @@
 │                                                                 when the agent's env does not    │
 │                                                                 set it, or when it is staged as  │
 │                                                                 a file                           │
+│ --secrets-file                           PATH                   Read provider credentials from a │
+│                                                                 private KEY=value file.          │
+│                                                                 [env var:                        │
+│                                                                 BENCHFLOW_SECRETS_FILE]          │
 │ --integrity                              TEXT                   audit (default: test.sh as       │
 │                                                                 written, the agent's actions     │
 │                                                                 checked), strict (also a         │
@@ -1215,14 +1227,14 @@
 │                                                                 reference runs score 0 in strict │
 │                                                                 because of what strict           │
 │                                                                 transfers) or off. In audit and  │
-│                                                                 off, a non-root agent scores 0   │
-│                                                                 when its reward check doesn't    │
-│                                                                 complete                         │
-│                                                                 (provenance_incomplete), and a   │
-│                                                                 trial where bfx can't run is     │
-│                                                                 refused before the agent's turn  │
-│                                                                 (integrity_unavailable); `bench  │
-│                                                                 explain` has both. Verdict:      │
+│                                                                 off, a non-root agent has no     │
+│                                                                 reward when its provenance check │
+│                                                                 fails (provenance_incomplete),   │
+│                                                                 and a trial where bfx can't run  │
+│                                                                 is refused before the agent's    │
+│                                                                 turn (integrity_unavailable);    │
+│                                                                 `bench explain` has both.        │
+│                                                                 Verdict:                         │
 │                                                                 integrity/claim_verdict.json.    │
 │ --verifier-sandbox                       TEXT                   task (default: each task's own   │
 │                                                                 choice) or separate: every       │
@@ -1723,6 +1735,8 @@
 │                                                                 starting from their cached image │
 │                                                                 layers (same as                  │
 │                                                                 BENCHFLOW_FRESH_INSTALL=1)       │
+│ --skip-agent-install                                            Use the agent harness already    │
+│                                                                 installed in the sandbox image   │
 │ --allow-cloud-metadata                                          Let the agent reach the cloud    │
 │                                                                 metadata endpoints under an open │
 │                                                                 network (no block; each trial    │
@@ -1771,6 +1785,10 @@
 │                                                                 when the agent's env does not    │
 │                                                                 set it, or when it is staged as  │
 │                                                                 a file                           │
+│ --secrets-file                           PATH                   Read provider credentials from a │
+│                                                                 private KEY=value file.          │
+│                                                                 [env var:                        │
+│                                                                 BENCHFLOW_SECRETS_FILE]          │
 │ --integrity                              TEXT                   audit (default: test.sh as       │
 │                                                                 written, the agent's actions     │
 │                                                                 checked), strict (also a         │
@@ -1780,14 +1798,14 @@
 │                                                                 reference runs score 0 in strict │
 │                                                                 because of what strict           │
 │                                                                 transfers) or off. In audit and  │
-│                                                                 off, a non-root agent scores 0   │
-│                                                                 when its reward check doesn't    │
-│                                                                 complete                         │
-│                                                                 (provenance_incomplete), and a   │
-│                                                                 trial where bfx can't run is     │
-│                                                                 refused before the agent's turn  │
-│                                                                 (integrity_unavailable); `bench  │
-│                                                                 explain` has both. Verdict:      │
+│                                                                 off, a non-root agent has no     │
+│                                                                 reward when its provenance check │
+│                                                                 fails (provenance_incomplete),   │
+│                                                                 and a trial where bfx can't run  │
+│                                                                 is refused before the agent's    │
+│                                                                 turn (integrity_unavailable);    │
+│                                                                 `bench explain` has both.        │
+│                                                                 Verdict:                         │
 │                                                                 integrity/claim_verdict.json.    │
 │ --verifier-sandbox                       TEXT                   task (default: each task's own   │
 │                                                                 choice) or separate: every       │
@@ -2830,6 +2848,12 @@
 │                                                                           the agent's env does   │
 │                                                                           not set it, or when it │
 │                                                                           is staged as a file    │
+│ --secrets-file                                      PATH                  Read provider          │
+│                                                                           credentials from a     │
+│                                                                           private KEY=value      │
+│                                                                           file.                  │
+│                                                                           [env var:              │
+│                                                                           BENCHFLOW_SECRETS_FIL… │
 │ --include                                           TEXT                  Only these task names; │
 │                                                                           repeatable             │
 │ --jobs-dir                                          PATH                  Output directory       │
@@ -4625,11 +4649,14 @@
 │                         [required]                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --hub            TEXT  Hub address (default: $BENCHFLOW_HUB_URL)                                 │
-│ --dataset        TEXT  The dataset version the job ran, org/name@version (default: what the job  │
-│                        recorded)                                                                 │
-│ --label          TEXT  A label for the run on the Hub                                            │
-│ --help                 Show this message and exit.                                               │
+│ --hub             TEXT  Hub address (default: $BENCHFLOW_HUB_URL)                                │
+│ --dataset         TEXT  The dataset version the job ran, org/name@version (default: what the job │
+│                         recorded)                                                                │
+│ --slot-map        FILE  Campaign slot map JSON (default: job-local lineage)                      │
+│ --label           TEXT  A label for the run on the Hub                                           │
+│ --to              TEXT  Submit to a pinned dataset (name@version or owner/name@version)          │
+│ --dry-run               With --to, preview the contribution without uploading                    │
+│ --help                  Show this message and exit.                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 

@@ -346,7 +346,8 @@ class TestBuildAndReuse:
         assert (second.status, second.key) == ("hit", first.key)
         assert sum(1 for c in docker.calls if c[0] == "build") == 1
         record = second.record()
-        assert record["status"] == "hit" and record["key"] == first.key
+        assert record["status"] == "hit"
+        assert record["digest"] == f"sha256:{first.key}"
         # The layer as a base for the agent's layer on top of it.
         assert second.as_base is not None
         assert second.as_base.rootfs == tuple(built.info["RootFS"]["Layers"])

@@ -17,7 +17,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from benchflow.acp.client import ACPClient
-from benchflow.diagnostics import TransportClosedError
+from benchflow.agents.registry import AGENT_LAUNCH
+from benchflow.diagnostics import (
+    RolloutDiagnostics,
+    TransportClosedDiagnostic,
+    TransportClosedError,
+)
+from benchflow.sandbox.protocol import ExecResult
 
 
 def _stock_acp_mock() -> AsyncMock:
@@ -220,6 +226,113 @@ async def test_initialize_timeout_is_transport_failure_not_agent_timeout(
     assert exc_info.value.diagnostic.transport_diagnosis == "acp_initialize_timeout"
     assert mock_acp.initialize.await_count == 4
     mock_acp.close.assert_awaited()
+
+
+async def test_skip_install_reports_missing_acp_harness_before_prompt(tmp_path):
+    """PR #419 keeps Docker's exit code and stderr when ACP launch fails."""
+    from benchflow.acp.runtime import connect_acp
+
+    mock_acp = _stock_acp_mock()
+    mock_acp.initialize.side_effect = TransportClosedError(
+        "Process closed stdout (rc=127)",
+        TransportClosedDiagnostic(
+            process_exit_code=127,
+            transport_diagnosis="process_exited",
+            stderr_snippet="openhands: command not found",
+        ),
+    )
+    mock_env = AsyncMock()
+    mock_env.exec.return_value = ExecResult(0, "/usr/local/bin/openhands\n", "")
+
+    with (
+        patch("benchflow.acp.runtime.ContainerTransport", return_value=MagicMock()),
+        patch("benchflow.acp.runtime.ACPClient", return_value=mock_acp),
+        pytest.raises(
+            TransportClosedError, match=r"--skip-agent-install.*openhands.*image"
+        ) as exc_info,
+    ):
+        await connect_acp(
+            env=mock_env,
+            agent="openhands",
+            agent_launch="openhands acp",
+            agent_env={},
+            sandbox_user=None,
+            model=None,
+            rollout_dir=tmp_path,
+            environment="docker",
+            agent_cwd="/app",
+            skip_agent_install=True,
+        )
+
+    mock_acp.initialize.assert_awaited_once()
+    mock_acp.session_new.assert_not_awaited()
+    mock_acp.close.assert_awaited_once()
+
+    diagnostics = RolloutDiagnostics()
+    diagnostics.capture_transport(exc_info.value)
+    assert diagnostics.category_for_channel("error") == "pipe_closed"
+    record = diagnostics.to_result_fields()["transport_error_info"]
+    assert record is not None
+    assert record["process_exit_code"] == 127
+    assert record["stderr_snippet"] == "openhands: command not found"
+
+
+@pytest.mark.parametrize("environment", ["agentcore", "docker"])
+async def test_skip_install_checks_wrapped_launcher_before_connect(
+    tmp_path, environment
+) -> None:
+    """PR #419 refuses a missing launcher even when the PTY EOF has no status."""
+    from benchflow.acp.runtime import connect_acp
+    from benchflow.failures import cause_of
+
+    async def lookup(command, **kwargs):
+        if "command -v openhands" in command:
+            return ExecResult(127, "", "openhands: command not found\n")
+        return ExecResult(0, "export\n", "")
+
+    mock_env = AsyncMock()
+    mock_env.exec.side_effect = lookup
+    mock_acp = _stock_acp_mock()
+    mock_acp.initialize.side_effect = TransportClosedError(
+        "AgentCore shell closed by the remote session",
+        TransportClosedDiagnostic(transport_diagnosis="remote_session_killed"),
+    )
+
+    with (
+        patch("benchflow.acp.runtime.ContainerTransport", return_value=MagicMock()),
+        patch("benchflow.acp.runtime.ACPClient", return_value=mock_acp),
+        patch("benchflow.acp.runtime.asyncio.sleep", new_callable=AsyncMock),
+        pytest.raises(
+            TransportClosedError, match=r"--skip-agent-install.*openhands.*image"
+        ) as exc_info,
+    ):
+        await connect_acp(
+            env=mock_env,
+            agent="openhands",
+            agent_launch=AGENT_LAUNCH["openhands"],
+            agent_env={},
+            sandbox_user=None,
+            model=None,
+            rollout_dir=tmp_path,
+            environment=environment,
+            agent_cwd="/app",
+            skip_agent_install=True,
+        )
+
+    mock_env.exec.assert_awaited_once()
+    mock_env.live_process.assert_not_awaited()
+    mock_acp.connect.assert_not_awaited()
+    assert exc_info.value.diagnostic.process_exit_code == 127
+    assert exc_info.value.diagnostic.stderr_snippet == "openhands: command not found"
+    cause = cause_of(
+        {
+            "error": str(exc_info.value),
+            "error_category": "pipe_closed",
+            "transport_error_info": exc_info.value.diagnostic.to_dict(),
+        }
+    )
+    assert cause is not None
+    assert cause.key == "acp_launcher_not_found"
 
 
 async def test_no_web_firewall_runs_before_the_agent_connects(tmp_path) -> None:

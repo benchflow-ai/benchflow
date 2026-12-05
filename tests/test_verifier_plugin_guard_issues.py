@@ -44,6 +44,7 @@ from tests.test_verifier_uv_state import (
     hostile_ctrf,
     install_plugin,
     markers,
+    modelled,
     refused_scored_zero,
     score,
     uvx,
@@ -846,6 +847,22 @@ async def test_guard_loads_in_a_new_venv_whose_test_sh_replaces_pythonpath(
     (workspace / "test_fail.py").write_text("def test_fail():\n    assert False\n")
     (workspace / "agent_plugin.py").write_text(HOSTILE_PLUGIN)
     monkeypatch.setattr(lockdown, "_PYTEST_PLUGIN_GUARD_PARENT", str(tmp_path))
+    # The relocated Python stands for the image's own. Its standard library's
+    # files are links to this host's Python, which the armed guard judges as
+    # any file: the sandbox's runtime folders stand in under tmp_path (a
+    # tmp_path under the host's /tmp is not the agent's), and nothing here is
+    # root, so owners outside the workspace are modelled as root's.
+    monkeypatch.setattr(
+        lockdown, "_RUNTIME_PATH_PREFIXES", (str(tmp_path / "sandbox-tmp"),)
+    )
+    monkeypatch.setattr(
+        lockdown,
+        "_DISCOVER_PYTEST_PLUGINS_SCRIPT",
+        modelled(
+            lockdown._DISCOVER_PYTEST_PLUGINS_SCRIPT,
+            workspace_mode_ownership(workspace),
+        ),
+    )
 
     _, flags, copied, _ = await _install_pytest_plugin_guard(
         ShellEnv(), "agent", str(workspace), "", verifier_path=str(base.parent)

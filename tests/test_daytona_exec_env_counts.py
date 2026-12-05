@@ -16,11 +16,13 @@ test skips.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,8 @@ from tests.integration.deterministic import harness as h
 from tests.test_daytona_exec_env_file import ENV_FOLDERS, leaks
 from tests.test_daytona_fake_trial_exec_counts import (
     _Counts,
+    _docker,
+    _Exec,
     _FakeClient,
     _FakeFs,
     _FakeProcess,
@@ -174,12 +178,14 @@ async def test_a_fake_trial_with_an_env_uploads_each_env_once(
     assert summary["exec_calls"] == EXECS_WITH_INLINE_ENV + 1, summary
 
 
-@pytest.mark.parametrize("timed_out", [False, True], ids=["passes", "times-out"])
+@pytest.mark.parametrize(
+    "outcome", ["passes", "times-out-unprobed", "times-out-probed"]
+)
 async def test_the_verifier_envs_file_goes_when_its_command_ends(
     fake_daytona_image,  # noqa: F811
     monkeypatch,
     tmp_path,
-    timed_out,
+    outcome,
 ) -> None:
     """With no sandbox user the verifier's ``[verifier.env]`` is its exec's
     env, so a file in the sandbox: it is removed right after the verifier's
@@ -187,7 +193,7 @@ async def test_the_verifier_envs_file_goes_when_its_command_ends(
     until stop. No later exec names the removed folder or exits 126 (a dead
     path read as a command's status); the next exec with an env uploads it
     into a new folder."""
-    from benchflow.rollout import Rollout, RolloutConfig
+    from benchflow.rollout import Rollout, RolloutConfig, _setup
     from benchflow.sandbox import daytona as daytona_module
 
     uploads: list[tuple[str, bytes, int]] = []
@@ -202,8 +208,8 @@ async def test_the_verifier_envs_file_goes_when_its_command_ends(
         return await upload(self, source, destination, timeout, **kwargs)
 
     async def delete_file(self, path, recursive=False):
+        await real_delete_file(self, path, recursive)
         deletes.append((path, len(counts.execs)))
-        return await real_delete_file(self, path, recursive)
 
     monkeypatch.setattr(_FakeFs, "upload_file", recorded)
     monkeypatch.setattr(_FakeFs, "delete_file", delete_file)
@@ -212,14 +218,67 @@ async def test_the_verifier_envs_file_goes_when_its_command_ends(
     task = tmp_path / "deterministic"
     shutil.copytree(h.TEMPLATE_TASK, task)
     _with_env(task)
-    if timed_out:
-        doc = task / "task.md"
-        text = doc.read_text()
-        assert "  timeout_sec: 60.0\n" in text  # the verifier's, first
-        doc.write_text(text.replace("  timeout_sec: 60.0\n", "  timeout_sec: 3.0\n", 1))
-        test_sh = task / "tests" / "test.sh"
-        shebang, _, rest = test_sh.read_text().partition("\n")
-        test_sh.write_text(f"{shebang}\nsleep 30\n{rest}")
+    start_checks = []
+    if outcome == "times-out-probed":
+        # test.sh signals after its real start receipt was written, then blocks
+        # on a FIFO with no writer until the timed-out verifier is killed.
+        ready = "/tmp/verifier-started.fifo"
+        hold = "/tmp/verifier-hold.fifo"
+        (task / "tests" / "test.sh").write_text(
+            f"#!/bin/sh\nprintf ready > {ready}\nread -r line < {hold}\n"
+        )
+
+        async def expire_after_start(env, verifier, timeout):
+            (sandbox,) = client.sandboxes
+            rc, _, err = await _docker("exec", sandbox.id, "mkfifo", ready, hold)
+            assert rc == 0, err
+            async with asyncio.TaskGroup() as group:
+                running = group.create_task(verifier.verify())
+                rc, signal, err = await _docker(
+                    "exec", sandbox.id, "timeout", str(timeout), "cat", ready
+                )
+                assert rc == 0 and signal == "ready", (rc, signal, err)
+                before = len(counts.execs)
+                assert await _setup._verifier_started(env, verifier) is True
+                (check,) = counts.execs[before:]
+                start_checks.append(check)
+                running.cancel()
+            raise TimeoutError
+
+        monkeypatch.setattr(_setup, "_verify_until_deadline", expire_after_start)
+    elif outcome == "times-out-unprobed":
+        deadline: asyncio.Timeout | None = None
+
+        async def verify_until_deadline(env, verifier, timeout):
+            nonlocal deadline
+            try:
+                async with asyncio.timeout(None) as deadline:
+                    return await verifier.verify()
+            except TimeoutError:
+                if deadline is None or not deadline.expired():
+                    raise
+                raise _setup._UnprobedTimeout from None
+
+        monkeypatch.setattr(_setup, "_verify_until_deadline", verify_until_deadline)
+
+        execute = _FakeProcess.execute_session_command
+
+        async def time_out_verifier(self, session_id, request, timeout=None):
+            # The deadline ran out before a start receipt was observed in #446.
+            # Leave no process or output, so the real retry runs in this sandbox.
+            if any(
+                VERIFIER_VALUE.encode() in data and f"8<{path}" in request.command
+                for path, data, _ in uploads
+            ):
+                counts.execs.append(
+                    _Exec("verifier", request.command, time.monotonic())
+                )
+                assert deadline is not None
+                deadline.reschedule(asyncio.get_running_loop().time())
+                await asyncio.Future()
+            return await execute(self, session_id, request, timeout)
+
+        monkeypatch.setattr(_FakeProcess, "execute_session_command", time_out_verifier)
     try:
         result = await Rollout(
             RolloutConfig(
@@ -235,37 +294,35 @@ async def test_the_verifier_envs_file_goes_when_its_command_ends(
     finally:
         for sandbox in client.sandboxes:
             await sandbox.delete()
-    if timed_out:
-        assert (result.rewards or {}).get("reward") != 1.0, result.rewards
-    else:
-        assert result.error is None, result.error
-        assert result.rewards == {"reward": 1.0}
-    (path,) = [
+    assert result.error is None, result.error
+    assert result.rewards == {"reward": 1.0 if outcome == "passes" else 0.0}, (
+        result.verifier_error
+    )
+    paths = [
         p
         for p, data, _ in uploads
         if p.startswith(ENV_FOLDERS) and VERIFIER_VALUE.encode() in data
     ]
-    folder = path.rsplit("/", 1)[0]
-    (test_exec,) = [i for i, e in enumerate(counts.execs) if f"8<{path}" in e.command]
-    removed = [after for p, after in deletes if p == folder]
-    # Right after the command: a timed-out verify runs one exec of its own
-    # first (the deadline's check), and no exec opens the verifier's file.
-    assert removed, deletes
-    between = counts.execs[test_exec + 1 : removed[0]]
-    assert len(between) <= 1, [e.caller for e in between]
-    assert not [
-        e.caller for e in counts.execs[test_exec + 1 :] if f"8<{path}" in e.command
-    ]
-    # After the removal no exec names the removed folder or exits 126, and
-    # the next exec with an env uploads it into a new folder.
-    after = counts.execs[removed[0] :]
-    assert after and not [e.caller for e in after if folder in e.command]
-    assert not [e.caller for e in counts.execs[test_exec + 1 :] if e.exit_code == 126]
-    assert [
-        p
-        for p, _, at in uploads
-        if p.startswith(ENV_FOLDERS) and at >= removed[0] and not p.startswith(folder)
-    ], "no exec after the removal uploaded its env afresh"
+    assert len(paths) == (2 if outcome == "times-out-unprobed" else 1), paths
+    assert len(start_checks) == (1 if outcome == "times-out-probed" else 0)
+    for path in paths:
+        folder = path.rsplit("/", 1)[0]
+        (test_exec,) = [
+            i for i, e in enumerate(counts.execs) if f"8<{path}" in e.command
+        ]
+        (removed,) = [after for p, after in deletes if p == folder]
+        assert removed >= test_exec + 1
+        assert counts.execs[test_exec + 1 : removed] == start_checks
+        after = counts.execs[removed:]
+        assert after and not [e.caller for e in after if folder in e.command]
+        assert not [
+            e.caller for e in counts.execs[test_exec + 1 :] if e.exit_code == 126
+        ]
+        assert [
+            p
+            for p, _, at in uploads
+            if p.startswith(ENV_FOLDERS) and at >= removed and not p.startswith(folder)
+        ], "no exec after the removal uploaded its env afresh"
     assert leaks([e.command for e in counts.execs], [VERIFIER_VALUE]) == []
 
 

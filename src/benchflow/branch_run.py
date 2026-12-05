@@ -235,18 +235,49 @@ def load_checkpoint_source(trial_dir: Path, fork_id: str | None) -> CheckpointSo
             raise BranchPlanError(
                 f"--fork {fork_id}: no such fork in {trial_dir / 'tree.json'}"
             )
-    kept = [
-        fork
-        for fork in forks
-        if (fork.get("snapshot") or {}).get("retention") == "kept"
-        and (fork.get("snapshot") or {}).get("sandbox")
-        # A fork that reused a checkpoint points at that checkpoint's image,
-        # which checkpoints.json governs (and may delete later).
-        and not (fork.get("snapshot") or {}).get("reused")
-    ]
     kept_rows = [row for row in rows if row.get("status") == "kept" and row.get("ref")]
-    if not kept and kept_rows:
+    row = None
+    for fork in reversed(forks):
+        snapshot = fork.get("snapshot") or {}
+        sandbox = snapshot.get("sandbox")
+        if snapshot.get("retention") != "kept" or not sandbox:
+            continue
+        if snapshot.get("reused"):
+            # The checkpoint ledger owns this image and may have deleted it.
+            # Explicit fork IDs still require a snapshot owned by that fork.
+            if fork_id is not None or not isinstance(sandbox, dict):
+                continue
+            row = next(
+                (
+                    candidate
+                    for candidate in reversed(kept_rows)
+                    if candidate.get("provider") == sandbox.get("provider")
+                    and candidate.get("ref") == sandbox.get("ref")
+                ),
+                None,
+            )
+            if row is None:
+                continue
+        if "environment" in snapshot.get("captured_layers", []):
+            raise BranchPlanError(
+                f"--from-checkpoint {trial_dir}: fork {fork['id']} also captured "
+                "declared environment state, which cannot be re-imported; only "
+                "sandbox-only checkpoints can be branched again."
+            )
+        if row is not None:
+            break
+        return CheckpointSource(
+            trial_dir=trial_dir,
+            fork_id=str(fork["id"]),
+            provider=str(sandbox["provider"]),
+            ref=str(sandbox["ref"]),
+            meta=SandboxImage.from_record(sandbox).meta,
+            task_name=task_name,
+            prefix_events=_fork_prefix_events(tree, fork),
+        )
+    if row is None and kept_rows:
         row = kept_rows[-1]
+    if row is not None:
         return CheckpointSource(
             trial_dir=trial_dir,
             fork_id=str(row["id"]),
@@ -259,34 +290,16 @@ def load_checkpoint_source(trial_dir: Path, fork_id: str | None) -> CheckpointSo
             if isinstance(row.get("trajectory_events"), int)
             else None,
         )
-    if not kept:
-        if fork_id is not None and rows:
-            raise BranchPlanError(
-                f"--checkpoint {fork_id}: that snapshot is {rows[0].get('status')}, "
-                "not kept"
-            )
+    if fork_id is not None and rows:
         raise BranchPlanError(
-            f"--from-checkpoint {trial_dir}: no kept sandbox snapshot. A trial "
-            "can be branched again when it was made with --retain-snapshots "
-            "(bench branch) or --checkpoints (bench run or bench branch), "
-            "and its snapshot has not been deleted since."
+            f"--checkpoint {fork_id}: that snapshot is {rows[0].get('status')}, "
+            "not kept"
         )
-    fork = kept[-1]
-    snapshot = fork["snapshot"]
-    if "environment" in snapshot.get("captured_layers", []):
-        raise BranchPlanError(
-            f"--from-checkpoint {trial_dir}: fork {fork['id']} also captured "
-            "declared environment state, which cannot be re-imported; only "
-            "sandbox-only checkpoints can be branched again."
-        )
-    return CheckpointSource(
-        trial_dir=trial_dir,
-        fork_id=str(fork["id"]),
-        provider=str(snapshot["sandbox"]["provider"]),
-        ref=str(snapshot["sandbox"]["ref"]),
-        meta=SandboxImage.from_record(snapshot["sandbox"]).meta,
-        task_name=task_name,
-        prefix_events=_fork_prefix_events(tree, fork),
+    raise BranchPlanError(
+        f"--from-checkpoint {trial_dir}: no kept sandbox snapshot. A trial "
+        "can be branched again when it was made with --retain-snapshots "
+        "(bench branch) or --checkpoints (bench run or bench branch), "
+        "and its snapshot has not been deleted since."
     )
 
 

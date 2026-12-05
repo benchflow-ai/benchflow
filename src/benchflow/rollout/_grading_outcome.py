@@ -9,8 +9,9 @@ the verifier's error, the rewards or the diagnostic. In order:
    Main's retry and recovery run from it.
 2. Otherwise the reward is the one test.sh wrote. For a non-root agent, any
    check of its provenance that did not complete, or whose action did not
-   take effect, ends the attempt with reward 0, counted, with the reason
-   (``provenance_incomplete``). A root agent's reward is scored as written,
+   take effect, withholds the reward. Turn-created unresolved links, excess
+   entries and confirmed persistent links count as solution failures.
+   Walker and transport faults are rerunnable. A root agent's reward is scored as written,
    ``unverifiable``; the oracle's is not marked.
 3. Otherwise the reward is scored, ``verified`` or ``unverifiable``.
 """
@@ -24,8 +25,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-#: The reasons a non-root agent's attempt scores 0 (the provenance record's
-#: ``outcome_reason``, and the trial warning after its head).
+#: Reasons the provenance record withholds a non-root agent's reward.
 NOT_COMPLETE = "the link check did not complete"
 NOT_REMOVED = "a link into the verifier's output folder could not be removed"
 APPEARED = "a link into the verifier's output folder appeared during grading"
@@ -177,10 +177,11 @@ async def rb2_refusal(
 def final_outcome(attempt: Attempt) -> tuple[dict | None, str | None, Any]:
     """``(rewards, verifier_error, diagnostic)``: the attempt's ending."""
     from benchflow._utils.scoring import (
+        NO_USABLE_REWARD,
+        PROVENANCE_CHECK_FAILED,
         PROVENANCE_INCOMPLETE,
-        PROVENANCE_INCOMPLETE_ZERO,
+        SOLUTION_PROVENANCE_REFUSAL,
     )
-    from benchflow._utils.trial_warnings import report_trial_warning
 
     kept = (attempt.rewards, attempt.verifier_error, attempt.diagnostic)
     if (
@@ -211,7 +212,39 @@ def final_outcome(attempt: Attempt) -> tuple[dict | None, str | None, Any]:
         return kept
     provenance["outcome"] = PROVENANCE_INCOMPLETE
     provenance["outcome_reason"] = reason
-    warning = PROVENANCE_INCOMPLETE_ZERO + reason
-    logger.warning(warning)
-    report_trial_warning(warning)
-    return {"reward": 0.0}, None, None
+    checks = {
+        item.get("check"): item
+        for item in provenance.get("checks") or ()
+        if isinstance(item, dict)
+    }
+    before = checks.get("links-before-test", {})
+    after = checks.get("links-after-grading", {})
+    limit = before.get("input_limit")
+    # Only the pre-test walk compares the solution's state with the clean
+    # baseline. The same limit can persist into the post-grading walk.
+    turn_limit = limit in ("entry_limit", "unresolved_link") and (
+        after.get("ran") or after.get("input_limit") == limit
+    )
+    unremoved = [
+        r
+        for r in provenance.get("links_removed_before_test", ())
+        if not r.get("removed")
+    ]
+    persistent = bool(unremoved) and all(
+        r.get("still_present") is True for r in unremoved
+    )
+    closed = checks.get("outputs-closed", {})
+    solution = (
+        not provenance.get("fault")
+        and (closed.get("applies") is False or closed.get("passed") is True)
+        and (not unremoved or persistent)
+        and (turn_limit or (reason == NOT_REMOVED and persistent))
+    )
+    prefix = (
+        NO_USABLE_REWARD + SOLUTION_PROVENANCE_REFUSAL
+        if solution
+        else PROVENANCE_CHECK_FAILED
+    )
+    error = prefix + reason
+    logger.warning(error)
+    return None, error, None

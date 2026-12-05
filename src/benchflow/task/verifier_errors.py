@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from benchflow._utils.reachable_write import PrivateStorageError
+from benchflow._utils.reachable_write import PrivateStorageError, ReachableWriteError
 from benchflow._utils.text import describe_exception
 from benchflow.rewards.validation import RewardOutOfRange
 from benchflow.sandbox._engine_api import EngineError, EngineUnavailable
@@ -150,7 +150,9 @@ class DownloadVerifierDirError(VerifierInfrastructureError):
     """The backend could not capture verifier evidence."""
 
 
-def verifier_infrastructure_failure(error: BaseException) -> bool:
+def verifier_infrastructure_failure(
+    error: BaseException, *, publishing: bool = False
+) -> bool:
     """Keep typed controller failures distinct, including through wrappers.
 
     Earlier verifier code can damage sandbox state, but cannot manufacture a
@@ -165,6 +167,12 @@ def verifier_infrastructure_failure(error: BaseException) -> bool:
     from benchflow.rewards.llm import JudgeEnvironmentError
     from benchflow.taskmd.judging import JudgeError
 
+    if (
+        publishing
+        and isinstance(error, OSError)
+        and not isinstance(error, ReachableWriteError)
+    ):
+        return True
     seen: set[int] = set()
     while id(error) not in seen:
         seen.add(id(error))
@@ -183,6 +191,14 @@ def verifier_infrastructure_failure(error: BaseException) -> bool:
                 MemoryError,
             ),
         ) or _is_daytona_error(error):
+            return True
+        # At publication the controller opens the verifier's output on the
+        # host. The no-follow reader can wrap the kernel's permission error.
+        if (
+            publishing
+            and isinstance(error, OSError)
+            and error.errno in (errno.EACCES, errno.EPERM)
+        ):
             return True
         if isinstance(error, OSError) and error.errno in (
             errno.EIO,

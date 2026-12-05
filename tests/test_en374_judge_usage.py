@@ -25,6 +25,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from benchflow.providers.pricing_snapshot import SNAPSHOT_DATE
 from benchflow.rewards import judge_usage
 from benchflow.rewards.llm import (
     _call_anthropic,
@@ -33,10 +34,10 @@ from benchflow.rewards.llm import (
     call_judge,
 )
 
-# Snapshot rates (2026-11-04), USD per token: input, output, cache read.
+# Snapshot rates, USD per token: input, output, cache read.
 HAIKU = (0.1e-6, 0.5e-6, 0.01e-6)
 SOL = (2e-6, 10e-6, 0.1e-6)
-ARGON = (2e-6, 10e-6, 0.1e-6)
+ARGON = (4e-6, 20e-6, 0.2e-6)
 
 
 def _anthropic_response(model="claude-haiku-5-5"):
@@ -102,7 +103,7 @@ async def test_an_anthropic_judge_call_is_counted_and_priced():
     assert block["usage_source"] == "provider"
     assert block["cost_source"] == "list_price_estimate"
     assert block["price_source"] == "list_price"
-    assert block["price_table_date"] == "2026-11-04"
+    assert block["price_table_date"] == SNAPSHOT_DATE
     assert block["cost_usd"] == pytest.approx(
         1200 * HAIKU[0] + 300 * HAIKU[1] + 4000 * HAIKU[2]
     )
