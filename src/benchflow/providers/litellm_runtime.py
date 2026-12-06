@@ -608,7 +608,9 @@ async def _start_host_litellm(
     stderr_path = runtime_dir / "stderr.log"
     port = _find_free_port()
     bind = _host_bind_address(environment)
-    config = litellm_proxy_config(route, master_key=master_key)
+    config = litellm_proxy_config(
+        route, master_key=master_key, session_id=session_id
+    )
     config_path, _, _ = _write_runtime_files(runtime_dir, config=config)
     env = dict(os.environ)
     env.update(agent_env)
@@ -943,7 +945,9 @@ async def _start_sandbox_litellm(
 ) -> SandboxLiteLLMProcess:
     token = uuid4().hex[:16]
     runtime_dir = f"{LITELLM_SANDBOX_ROOT}/{token}"
-    config = litellm_proxy_config(route, master_key=master_key)
+    config = litellm_proxy_config(
+        route, master_key=master_key, session_id=session_id
+    )
     paths = await _upload_runtime_files_to_sandbox(
         sandbox,
         runtime_dir=runtime_dir,

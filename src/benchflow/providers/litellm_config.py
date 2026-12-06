@@ -56,6 +56,10 @@ MODEL_COST_PER_TOKEN: dict[str, tuple[float, float]] = {
         0.28e-6,
         0.42e-6,
     ),  # $0.28 / $0.42 per 1M in/out — PLACEHOLDER, VERIFY
+    "deepseek-v4.1-flash": (
+        0.15e-6,
+        0.60e-6,
+    ),  # $0.15 / $0.60 per 1M in/out (OpenCode Go /models catalog)
 }
 
 
@@ -413,9 +417,19 @@ def litellm_proxy_config(
     *,
     master_key: str,
     callback_module: str = "benchflow_litellm_callback",
+    session_id: str = "",
 ) -> dict[str, object]:
     """Build the LiteLLM ``config.yaml`` payload for one route."""
-    params = dict(route.litellm_params)
+    params: dict[str, object] = dict(route.litellm_params)
+    if route.provider_name == "opencode-go":
+        existing_headers = params.get("extra_headers")
+        headers = dict(existing_headers) if isinstance(existing_headers, dict) else {}
+        clean_session = session_id.strip()
+        headers.setdefault(
+            "x-opencode-session",
+            f"benchflow-{clean_session}" if clean_session else "benchflow-session",
+        )
+        params["extra_headers"] = headers
     cost = custom_cost_per_token(route.upstream_model)
     if cost is not None:
         params.setdefault("input_cost_per_token", cost[0])

@@ -29,7 +29,7 @@ UNIVERSAL_AGENTS = {
     "claude-agent-acp": UniversalAgent(
         "@agentclientprotocol/claude-agent-acp", "0.40.0"
     ),
-    "opencode": UniversalAgent("opencode-ai", "1.17.20"),
+    "opencode": UniversalAgent("@opencode/cli", "2.4.3"),
 }
 
 

@@ -388,6 +388,18 @@ PROVIDERS: dict[str, ProviderConfig] = {
         url_params={"base_url": "HUNYUAN_BASE_URL"},
         model_prefixes=["hunyuan"],
     ),
+    "opencode-go": ProviderConfig(
+        name="opencode-go",
+        base_url="https://opencode.ai/inference/go/openai/v1",
+        api_protocol="openai-completions",
+        auth_type="api_key",
+        auth_env="OPENCODE_API_KEY",
+        endpoints={
+            "openai-completions": "https://opencode.ai/inference/go/openai/v1",
+            "openai-responses": "https://opencode.ai/inference/go/openai/v1",
+            "anthropic-messages": "https://opencode.ai/inference/go/anthropic",
+        },
+    ),
 }
 
 

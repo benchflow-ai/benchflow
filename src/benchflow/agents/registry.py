@@ -700,10 +700,10 @@ AGENTS: dict[str, AgentConfig] = {
     "opencode": AgentConfig(
         name="opencode",
         description="OpenCode via ACP — open-source coding agent (TypeScript)",
-        skill_paths=["$HOME/.opencode/skills"],
+        skill_paths=["$HOME/.config/opencode/skills", "$HOME/.opencode/skills"],
         home_dirs=[".opencode"],
         install_cmd=(
-            _js_agent_install("opencode", "opencode-ai@1.17.20")
+            _js_agent_install("opencode", "@opencode/cli@2.4.3")
             + " && "
             + _opencode_family_proxy_wrapper_install(
                 "opencode", ".config/opencode/opencode.json"
