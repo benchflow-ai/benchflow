@@ -8,7 +8,7 @@ You write two kinds of file for BenchFlow, a task's `task.md` header and a run c
 
 ### task.md
 
-The header is YAML between two `---` lines at the top of `task.md`; the instruction is below it. Each table below is one key's settings, with the type, default and description the code gives them. A key is optional unless the table says required, and a key the header doesn't know is refused. A key new since 0.10.4 has `(unreleased)` after it.
+The header is YAML between two `---` lines at the top of `task.md`; the instruction is below it. Each table below is one key's settings, with the type, default and description the code gives them. A key is optional unless the table says required, and a key the header doesn't know is refused. A key new since 0.10.4 has `(0.10)` after it.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -267,7 +267,7 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 
 ### Run config
 
-`bench run --config FILE` reads a whole run from a YAML file of these keys. It needs `tasks_dir` or `source`; a flag given beside it wins over its key; `sandbox` is read as `environment`; and a key not in this table is refused, with the closest one. The flag column names the flag that sets the same thing, and the help is that flag's. A key new since 0.10.4 has `(unreleased)` after it.
+`bench run --config FILE` reads a whole run from a YAML file of these keys. It needs `tasks_dir` or `source`; a flag given beside it wins over its key; `sandbox` is read as `environment`; and a key not in this table is refused, with the closest one. The flag column names the flag that sets the same thing, and the help is that flag's. A key new since 0.10.4 has `(0.10)` after it.
 
 | Key | Flag | Default | Help |
 |---|---|---|---|
@@ -328,7 +328,7 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `skill_creator_dir` | `--skill-creator-dir` |  | Path to skill-creator or a skills root containing it |
 | `skill_mode` | `--skill-mode` | `no-skill` | Skill mode: no-skill, with-skill, or self-gen |
 | `skills_dir` | `--skills-dir` |  | Skills directory to deploy |
-| `skip_install` | `--skip-agent-install` (unreleased) | `false` | Use the agent harness already installed in the sandbox image |
+| `skip_install` | `--skip-agent-install` (0.10) | `false` | Use the agent harness already installed in the sandbox image |
 | `source` | `--source-path`, `--source-ref`, `--source-repo` |  | A GitHub folder, a table of `path`, `ref`, `repo`. |
 | `source_provenance` |  |  |  |
 | `tasks_dir` | `--tasks-dir` |  | Local tasks directory |
@@ -361,7 +361,7 @@ A run config with `agents:` and `datasets:` (or a `tasks:` list) is a YAML job c
 
 ## Files BenchFlow writes
 
-The JSON documents BenchFlow writes, one section per schema file in [`schemas/`](./schemas/), with each document's top-level fields. A schema or field new since 0.10.4 has `(unreleased)` after it.
+The JSON documents BenchFlow writes, one section per schema file in [`schemas/`](./schemas/), with each document's top-level fields. A schema or field new since 0.10.4 has `(0.10)` after it.
 
 ### benchflow-assessment-event.v1.schema.json
 
@@ -580,7 +580,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-job.v2.schema.json`. File: [
 | `trials` | array of object (TrialExport) | yes |  |
 | `trials_cost_incomplete` | integer or null | no | trials whose cost_usd was priced from some of their calls only (usage_incomplete), so cost_usd is a floor when this is not 0; summary.json's name for the same count. Null in a document below minor 2, which did not count them (2.2) |
 
-### benchflow-layer-record.v1.schema.json (unreleased)
+### benchflow-layer-record.v1.schema.json (0.10)
 
 **Trial install-layer record**
 
@@ -902,4 +902,4 @@ Identifier: `https://benchflow.ai/schemas/benchflow-trial.v1.schema.json`. File:
 | `verifier` | object (VerifierExport) or null | yes |  |
 | `verifier_error` | string or null | yes |  |
 | `verifier_error_category` | string or null | yes |  |
-| `verifier_status` (unreleased) | string or null | no | infra_refused is unscored and eligible for retry. no_usable_reward has a null reward and counts in failed and every score without a verifier retry. Task-attributed missing grades also count in verifier_errored. See verifier_error for attribution. |
+| `verifier_status` (0.10) | string or null | no | infra_refused is unscored and eligible for retry. no_usable_reward has a null reward and counts in failed and every score without a verifier retry. Task-attributed missing grades also count in verifier_errored. See verifier_error for attribution. |

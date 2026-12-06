@@ -1,6 +1,6 @@
 # Python API
 
-Each public name in the `benchflow` package (`benchflow.__all__`) has its signature or fields, the methods BenchFlow defines on it, and the first paragraph of its docstring. A name, field, argument or method new since 0.10.4 has `(unreleased)` after it.
+Each public name in the `benchflow` package (`benchflow.__all__`) has its signature or fields, the methods BenchFlow defines on it, and the first paragraph of its docstring. A name, field, argument or method new since 0.10.4 has `(0.10)` after it.
 
 <!-- This page is generated from the code by tools/docs_reference.py. To change it, change the docstring or signature in the code, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -963,7 +963,7 @@ Aggregated results for a job.
 | `verifier_errored` | `int` | `0` |
 | `guard_refused` | `int` | `0` |
 | `unusable_rewards` | `int` | `0` |
-| `task_unusable_rewards` (unreleased) | `int` | `0` |
+| `task_unusable_rewards` (0.10) | `int` | `0` |
 | `elapsed_sec` | `float` | `0.0` |
 | `memory_score` | `float \| None` | `None` |
 | `memory_scores` | `dict[str, float]` | `(computed)` |
@@ -1668,7 +1668,7 @@ bf.RolloutResult(task_name: 'str', rollout_name: 'str' = '', rewards: 'dict[str,
 - `.success`: True when the trial completed without agent, verifier, or export error.
 - `.to_record() -> 'dict[str, Any]'`: One flat, JSON-safe dict of the headline fields (a CSV/JSONL row).
 - `.verified`: Deprecated: use ``score_outcome in ("passed", "failed")``.
-- `.verifier_status` (unreleased): An ungraded verifier's outcome, or None for other endings.
+- `.verifier_status` (0.10): An ungraded verifier's outcome, or None for other endings.
 
 ### `RoundResult`
 

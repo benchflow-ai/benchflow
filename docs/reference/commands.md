@@ -1,6 +1,6 @@
 # Commands
 
-Each `bench` command and flag has its type, default and help here; `benchflow` is the same command as `bench`. A command or flag new since 0.10.4 has `(unreleased)` after its name; the options `--help` leaves out have a table of their own under their command, and [the commands `bench --help` hides](#commands-hidden-from-bench---help) come last. Which options `--help` leaves out follows 0.10.4. To see the commands at work, start with the [Quick start](../start/quick-start.md) and [Run a benchmark](../evaluate/run-a-benchmark.md); a run config's keys are in [Files BenchFlow reads and writes](./files.md), and [CLI and Python](./cli-python.md) gives each flag's Python argument.
+Each `bench` command and flag has its type, default and help here; `benchflow` is the same command as `bench`. A command or flag new since 0.10.4 has `(0.10)` after its name; the options `--help` leaves out have a table of their own under their command, and [the commands `bench --help` hides](#commands-hidden-from-bench---help) come last. Which options `--help` leaves out follows 0.10.5. To see the commands at work, start with the [Quick start](../start/quick-start.md) and [Run a benchmark](../evaluate/run-a-benchmark.md); a run config's keys are in [Files BenchFlow reads and writes](./files.md), and [CLI and Python](./cli-python.md) gives each flag's Python argument.
 
 <!-- This page is generated from the code by tools/docs_reference.py. To change it, change the command's help text, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -329,12 +329,12 @@ bench run [OPTIONS] [TARGETS]...
 | `--checkpoint-keep` | `integer range` |  | Keep at most this many checkpoints per trial (default 3, or a run config's checkpoint_keep); the oldest is deleted. |
 | `--effort-pin` | flag |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
 | `--fresh-install` | flag |  | Install the model proxy and the agent in every trial instead of starting from their cached image layers (same as BENCHFLOW_FRESH_INSTALL=1) |
-| `--skip-agent-install` (unreleased) | flag |  | Use the agent harness already installed in the sandbox image |
+| `--skip-agent-install` (0.10) | flag |  | Use the agent harness already installed in the sandbox image |
 | `--allow-cloud-metadata` | flag |  | Let the agent reach the cloud metadata endpoints under an open network (no block; each trial records the opt-out), and grant a task's own allow_cloud_metadata key, which lifts the block for every process of its trials. Without it the agent starts only once the block is proven on, and a task that sets that key is refused before it starts |
 | `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 | `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
 | `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
-| `--secrets-file` (unreleased) | `path` |  | Read provider credentials from a private KEY=value file. |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--retry-from-checkpoint` | `text` |  | on-failure, on-timeout, or both: when a trial fails or times out, fork one retry from its last --checkpoints snapshot, verified the same way. The trial's reward is kept; the retry's is reported next to it (result.json retry block, summary checkpoint_retries). |
 | `--retry-prompt` | `text` |  | Prompt for the retry, replacing the prompts after the checkpoint (the default). '@instruction' is the task instruction, '@verifier_feedback' the failed trial's reward and verifier output tail. |
 | `--max-sandbox-seconds` | `number` |  | Job budget in trial wall-clock seconds, running trials included and re-checked as they run; same stop/cancel behaviour as --max-cost-usd |
@@ -441,7 +441,7 @@ bench branch [OPTIONS]
 | `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 | `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
 | `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
-| `--secrets-file` (unreleased) | `path` |  | Read provider credentials from a private KEY=value file. |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--include` | `text (repeatable)` |  | Only these task names; repeatable |
 | `--jobs-dir` | `path` | `jobs` | Output directory |
 | `--job-name` | `text` |  | Job folder name (default: branch-&lt;time&gt;) |
@@ -793,12 +793,12 @@ bench eval run [OPTIONS]
 | `--keep-sandbox` | `text` |  | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
 | `--accept-deviations` | `text` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
 | `--fresh-install` | flag |  | Install the model proxy and the agent in every trial instead of starting from their cached image layers (same as BENCHFLOW_FRESH_INSTALL=1) |
-| `--skip-agent-install` (unreleased) | flag |  | Use the agent harness already installed in the sandbox image |
+| `--skip-agent-install` (0.10) | flag |  | Use the agent harness already installed in the sandbox image |
 | `--allow-cloud-metadata` | flag |  | Let the agent reach the cloud metadata endpoints under an open network (no block; each trial records the opt-out), and grant a task's own allow_cloud_metadata key, which lifts the block for every process of its trials. Without it the agent starts only once the block is proven on, and a task that sets that key is refused before it starts |
 | `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 | `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
 | `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
-| `--secrets-file` (unreleased) | `path` |  | Read provider credentials from a private KEY=value file. |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--integrity` | `text` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent has no reward when its provenance check fails (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
 | `--verifier-sandbox` | `text` |  | task (default: each task's own choice) or separate: every verifier in a fresh sandbox with only the workspace and the declared artifacts; a task that cannot run there refuses the run. |
 | `--retry-from-checkpoint` | `text` |  | on-failure, on-timeout, or both: when a trial fails or times out, fork one retry from its last --checkpoints snapshot, verified the same way. The trial's reward is kept; the retry's is reported next to it (result.json retry block, summary checkpoint_retries). |
@@ -1146,7 +1146,7 @@ bench eval branch [OPTIONS]
 | `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 | `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
 | `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
-| `--secrets-file` (unreleased) | `path` |  | Read provider credentials from a private KEY=value file. |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--include` | `text (repeatable)` |  | Only these task names; repeatable |
 | `--jobs-dir` | `path` | `jobs` | Output directory |
 | `--job-name` | `text` |  | Job folder name (default: branch-&lt;time&gt;) |
@@ -2484,10 +2484,10 @@ bench hub push [OPTIONS] JOB_DIR
 |---|---|---|---|
 | `--hub` | `text` |  | Hub address (default: $BENCHFLOW_HUB_URL) |
 | `--dataset` | `text` |  | The dataset version the job ran, org/name@version (default: what the job recorded) |
-| `--slot-map` (unreleased) | `file` |  | Campaign slot map JSON (default: job-local lineage) |
+| `--slot-map` (0.10) | `file` |  | Campaign slot map JSON (default: job-local lineage) |
 | `--label` | `text` |  | A label for the run on the Hub |
-| `--to` (unreleased) | `text` |  | Submit to a pinned dataset (name@version or owner/name@version) |
-| `--dry-run` (unreleased) | flag |  | With --to, preview the contribution without uploading |
+| `--to` (0.10) | `text` |  | Submit to a pinned dataset (name@version or owner/name@version) |
+| `--dry-run` (0.10) | flag |  | With --to, preview the contribution without uploading |
 
 ## bench hub check
 

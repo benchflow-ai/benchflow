@@ -2,7 +2,7 @@
 
 Every message BenchFlow can print that has a fixed text in its source, and what to do about it. Search this page for the words of your message: `…` marks a part filled in at run time. To find out why a trial failed, start with [When a trial fails](../evaluate/failed-trials.md).
 
-These messages come from BenchFlow's source on the 0.10 line. A message 0.10.4 doesn't print has `(unreleased)` after it.
+These messages come from BenchFlow's source on the 0.10 line. A message 0.10.4 doesn't print has `(0.10)` after it.
 
 <!-- This page is generated from the code by tools/docs_errors.py, so it lists what this version prints. To change it, change the message in the code, then run `uv run python tools/docs_errors.py --write`. -->
 
@@ -45,7 +45,7 @@ A test script that exits with an error, or runs past `verifier.timeout_sec`, wit
 | `verifier_plugin_unlisted` |  | verifier plugin trust: test.sh installed a pytest-json-ctrf release missing from the table of published releases. The task's test.sh installed a release of pytest-json-ctrf, the plugin BenchFlow vouches for, that was missing from the table of published releases hardening built: this machine could not read the release list from PyPI, or PyPI published the release after hardening read it. The pytest plugin guard refused it, and the trial is a failure in the scores, since the agent can also leave inputs that install a release of any name. Check that this machine reaches pypi.org and run the task again. | the sandbox | check that this machine reaches pypi.org, then run the task again; the trial's verifier/ folder names the release |
 | `verifier_plugin_refused` |  | verifier plugin trust: the plugin guard refused a pytest plugin in a place the agent could write. The pytest plugin guard refused a plugin in a place the agent could write that the agent left there, or changed, after it started. The trial counts as a failure. The trial's verifier/ folder names the plugin and why. | the agent | the trial's verifier/ folder names the plugin and why; when test.sh installs it, `bench tasks check <task>` |
 | `verifier_output_unwritable` |  | the verifier's user could not write its output file, so test.sh never ran (unscored). test.sh never ran: its verifier runs as a user other than root that cannot write the file its output goes to. On Docker BenchFlow makes that file on the host, as the host's user, before the test command, and the verifier's user is the image's own USER when the task names none. That is BenchFlow's failure, not the task's or the agent's: the trial is unscored and stays out of the error-excluding score. Until BenchFlow leaves the file to the test command, run the verifier as root ([verifier] user = "root" in task.toml). | the sandbox | verifier/ in the trial names the file, its owner and the verifier's uid; until BenchFlow leaves that file to the test command, run the verifier as root ([verifier] user = "root" in task.toml) |
-| `solution_outputs_refused` |  | the solution prevented verification of its outputs (a failure in every score) (unreleased). The clean control attributed the refusal to the solution's output, or the pre-test walk found a turn-created unresolved or persistent link or exceeded the entry limit after a complete baseline. The trial counts as a failure without a reward and is never retried. | the agent | see the trial's verifier_error for the refused output or provenance check |
+| `solution_outputs_refused` |  | the solution prevented verification of its outputs (a failure in every score) (0.10). The clean control attributed the refusal to the solution's output, or the pre-test walk found a turn-created unresolved or persistent link or exceeded the entry limit after a complete baseline. The trial counts as a failure without a reward and is never retried. | the agent | see the trial's verifier_error for the refused output or provenance check |
 | `verifier_no_usable_reward` |  | the verifier wrote no usable reward (a failure in every score). The final verify left no reward BenchFlow could use: no reward file, an empty one, one it could not read, or one without a number. That is the verifier's error, not a wrong answer, and it is never retried. The trial still counts as a failure in every score, as a plugin guard refusal does, because the reward files are evidence the agent can reach. Task-attributed missing grades count in both failed and verifier_errored. The trial's verifier/ folder has test.sh's output. | the task | the trial's verifier/ folder has test.sh's output; fix test.sh so it always writes one number to /logs/verifier/reward.txt, then run the task again |
 | `no_verdict` |  | no verdict was recorded (an assessment still pending, or an interrupted trial). The trial has neither a reward nor an error: a reviewer's assessment is still pending, or the run was interrupted before the trial recorded an outcome. | the sandbox | `bench eval score <job dir>` finishes pending reviews |
 | `kept_service_freezer` |  | the sandbox cannot freeze the task's kept services. The task declares services that must survive the agent turn and be frozen until verification, and this kind of sandbox cannot freeze them for a non-root agent (native Daytona without Compose, for one). The trial has no score; where the task alone decides it, the refusal comes before any sandbox is made. | your setup | run with --sandbox docker or --sandbox remote-docker; Daytona also supports a Compose environment |
@@ -84,7 +84,7 @@ A test script that exits with an error, or runs past `verifier.timeout_sec`, wit
 | `agent_integration:unknown` |  | the agent integration broke: it did nothing useful. The agent did nothing useful, and BenchFlow has no finer cause for it; integration_failure_info in result.json has what it saw. | the agent | integration_failure_info in result.json |
 | `usage_limit` | R213 | usage limit. The login's subscription usage limit was reached (its 5-hour or 7-day window). The job starts no more trials on it; the summary lists the trials it did not start, the login, the window and the reset. | your setup | switch to another login or wait for the reset, then `bench eval resume <job dir>`; `bench doctor` shows each login's headroom |
 | `pipe_closed:exit` | R204 | the agent process exited. The agent process exited during its turn; the message has its exit code, and says whether the sandbox's cgroup counted an OOM kill (an exit is called a memory kill only with that count, never from its code alone). Its log has its last words. | the agent | the agent's log (agent/&lt;agent&gt;.txt) has its last words; `bench eval resume <job dir>` reruns it |
-| `acp_launcher_not_found` |  | the ACP launcher was not found in the sandbox image (unreleased). Agent installation was skipped. BenchFlow checked the sandbox image for the ACP launcher before starting the agent. The check's exit code and stderr are in transport_error_info in result.json. | your setup | preinstall the ACP harness in the image or omit --skip-agent-install |
+| `acp_launcher_not_found` |  | the ACP launcher was not found in the sandbox image (0.10). Agent installation was skipped. BenchFlow checked the sandbox image for the ACP launcher before starting the agent. The check's exit code and stderr are in transport_error_info in result.json. | your setup | preinstall the ACP harness in the image or omit --skip-agent-install |
 | `provider_unavailable` |  | the model provider failed with a server error. The agent stopped with an error after the model provider answered a call with a server error (HTTP 500, 502, 503, 504 or 529): the provider's failure, not the agent's or the model's. It is retried within the run; agent_outcome in result.json counts the failed calls. | the sandbox | `bench eval resume <job dir>` reruns it; agent_outcome in result.json counts the calls that failed |
 | `kept_service_freezer:engine` |  | the Docker Engine cannot freeze the task's kept services. The task's kept services are frozen in a cgroup between the agent's turn and verification, and this Docker Engine cannot make one for a non-root agent: it is older than 28, rootless or remaps user namespaces. No agent code ran; the trial has no score. | your setup | use Docker Engine 28 or later with cgroup v2, not rootless and without user-namespace remapping (`docker info`) |
 | `kept_service_freezer:host_uid` |  | the task's agent user has the uid BenchFlow runs as. The task keeps services, the sandbox mounts the trial's folders from the host (local Docker), and the image's agent user has the uid BenchFlow runs as. While the kept services run, grading closes the verifier's folder to that uid, which closes it to BenchFlow too, so a reward BenchFlow writes there would be lost. No agent code ran; the trial has no score. | your setup | give the image's agent user another uid (useradd -u), run BenchFlow as another host user, or run with --sandbox remote-docker |
@@ -342,7 +342,7 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `EvidenceRejected` | `reviewer_subject must be the collector's reviewer, exactly` | Bind assignments only with `bench assess assign`; if the sidecar log was edited, restore it from your copy or start a new assessment. |
 | `EvidenceRejected` | `the assignment's … artifact id differs from the export's` | Use an intact `cli.py backup` copy as `--collector-db`; if it persists, have the collector issue a new assignment and bind that one. |
 | `EvidenceRejected` | `the assignment's … hash is not its artifact's` | Have the collector issue a new assignment (this one's artifact changed after it was made), then bind it with `bench assess assign`. |
-| `EvidenceRejected` | `the attempts belong to different tasks (… and …); an assessment needs two outputs of the same task` (unreleased) | Pass two `--attempt` references from trials of the same task, with the same `task_digest`. |
+| `EvidenceRejected` | `the attempts belong to different tasks (… and …); an assessment needs two outputs of the same task` (0.10) | Pass two `--attempt` references from trials of the same task, with the same `task_digest`. |
 | `EvidenceRejected` | `the collector assignment does not show exactly this assessment's two review artifacts (a changed, missing or foreign artifact)` | Bind an assignment whose two sides show this assessment's two `--review-artifact` files, byte for byte; check the `--assignment` id. |
 | `EvidenceRejected` | `the collector assignment has no task version binding the frozen rubric; unbound prototype records stay research history` | issue a new assignment for a task version carrying the frozen rubric digest |
 | `EvidenceRejected` | `the collector assignment predates the recorded release; an assignment made before this assessment stays research history and is not bound` | Have the collector issue a new assignment now, after the release, and bind it with `bench assess assign --assignment <id>`. |
@@ -459,8 +459,8 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `HubError` | `not a Hub address: …` | name the Hub as http(s)://host[:port], e.g. --hub `https://hub.example.org` |
 | `HubError` | `refusing plain http for a Hub that is not on this machine: …` | use https://, or an SSH tunnel to a local port |
 | `HubError` | `refusing to cache …@… from …: a name part is not a folder name` | The Hub named a dataset or version that can't be a folder name (a slash, `..` or an empty part); pull another version, and tell the Hub's operator. |
-| `HubError` | `the Hub at … does not support contributions` (unreleased) | pass --hub &lt;url&gt; for a Hub with contribution uploads enabled |
-| `HubError` | `the Hub did not return a quarantined contribution receipt` (unreleased) | check the Hub's contribution list before retrying |
+| `HubError` | `the Hub at … does not support contributions` (0.10) | pass --hub &lt;url&gt; for a Hub with contribution uploads enabled |
+| `HubError` | `the Hub did not return a quarantined contribution receipt` (0.10) | check the Hub's contribution list before retrying |
 | `HubError` | `… answered a dataset document this bench does not read (schema …)` | Upgrade BenchFlow to a release that reads this Hub's dataset format, or ask the Hub's operator which release does. |
 | `HubError` | `… answered run … with something other than a run` | check that --hub names a BenchFlow Hub, not a proxy or another server |
 | `HubError` | `… did not answer JSON: …` | Check that `--hub` or `BENCHFLOW_HUB_URL` is a BenchFlow Hub's address and that the Hub is up; a proxy or a login page answers with HTML. |
@@ -581,7 +581,7 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `ScopedCredentialRefused` | `…: --scoped-credential …: … is not a credential variable (an API key or token the agent holds); --scoped-credential names credentials only.` | Name the API key or token itself (for a hosted run, `ANTHROPIC_AUTH_TOKEN`), not a setting such as its base URL, or drop the name. |
 | `ScopedCredentialRefused` | `…: --scoped-credential …: … is staged as a file (a login file), not only in the agent's environment; --scoped-credential names environment credentials only.` | Drop the name: a login staged as a file can't be scoped. Use an API key in the agent's environment, or pass `--allow-task-processes-with-credentials` to accept task processes beside it. |
 | `ScriptBackendError` | `script: runs only on …: its runner needs a trusted root transport the … backend does not have` | use --sandbox docker, or run the logic as an ACP agent (docs/agents/custom-agent.md) |
-| `SecretsFileStagingRefused` | `…: --secrets-file would stage operator credentials in the sandbox. Pass --allow-task-processes-with-credentials to allow this explicitly.` (unreleased) | Use a model route through the host proxy to keep credentials on the host, or pass `--allow-task-processes-with-credentials` if the task can run beside them. |
+| `SecretsFileStagingRefused` | `…: --secrets-file would stage operator credentials in the sandbox. Pass --allow-task-processes-with-credentials to allow this explicitly.` (0.10) | Use a model route through the host proxy to keep credentials on the host, or pass `--allow-task-processes-with-credentials` if the task can run beside them. |
 | `SeparateVerifierRefusedError` | (built at run time) | Drop the listed tasks with `--exclude <task>`, or run without `--verifier-sandbox separate` (use `--integrity audit` instead of `--integrity strict`). |
 | `SetupCaptureRefused` | `…: a setup command's capture writes into BenchFlow's own environment on this machine, which a task can do only for a variable the operator lists: …. Nothing was started.` | list each variable with --allow-task-env NAME (BENCHFLOW_ALLOW_TASK_ENV, allow_task_env() in the SDK), or drop the capture from the task; a BENCHFLOW_ name is never allowed |
 | `StaleExpectation` | `the log ends at event_seq … (…); the writer expected … (…); nothing was appended` | reload the sidecar, re-check its state, then retry |
@@ -745,8 +745,8 @@ Errors a `bench` command prints before it exits, with the `next:` line it prints
 | `_hub_client` | (built at run time) | name the version as org/name@version, e.g. robouse/metaworld-sample@0.6.1 |
 | `_hub_client` | (built at run time) | pass a finished job with recorded task digests and a pinned --to target |
 | `_hub_client` | (built at run time) | point at a folder that holds one folder per task |
-| `_hub_client` | `--dry-run requires a contribution target` (unreleased) | pass --to name@version or --to owner/name@version |
-| `_hub_client` | `--to cannot be combined with --dataset or --label` (unreleased) | for a contribution, use --to name@version or --to owner/name@version alone |
+| `_hub_client` | `--dry-run requires a contribution target` (0.10) | pass --to name@version or --to owner/name@version |
+| `_hub_client` | `--to cannot be combined with --dataset or --label` (0.10) | for a contribution, use --to name@version or --to owner/name@version alone |
 | `_hub_client` | `… answered the upload without a run: …` | nothing on the Hub names this job; check the Hub's log, then push again |
 | `_hub_client` | `… has no dataset registry, so it can't link this run to …; nothing was uploaded` | push it to a Hub that has the dataset registry: bench hub push &lt;job&gt; --hub &lt;url&gt; |
 | `_hub_client` | `… holds … runs: … and more` | push one run: bench hub push … |
@@ -1152,7 +1152,7 @@ Messages about the verifier and the reward, as a trial's `error`, its `warnings`
 | `benchflow.rollout._separate_verifier` | `Verifier sandbox cleanup failed` | Remove the leftover verifier sandbox, for example with `bench sandbox cleanup` (lower `--max-age` for a recent one); the trial's score is not affected. |
 | `benchflow.rollout._separate_verifier` | `image from … would start compose services (…); a separate verifier sandbox has none` | Give the verifier its own image (a `tests/Dockerfile` or `[verifier.sandbox] docker_image`) instead of the agent's Compose environment, or run the verifier in the agent's sandbox. |
 | `benchflow.rollout._separate_verifier` | `verifier output publication failed: …` | On a disk or connection error, free space or restore the connection, then run `bench eval resume <job dir>`; otherwise make `test.sh` leave only regular files in `/logs/verifier`. |
-| `benchflow.rollout._separate_verifier` | `verifier returned neither a reward nor a reason` (unreleased) | Inspect verifier-sandbox/verifier-sandbox.json and rerun the ungraded trial with `bench eval resume <job dir>`. |
+| `benchflow.rollout._separate_verifier` | `verifier returned neither a reward nor a reason` (0.10) | Inspect verifier-sandbox/verifier-sandbox.json and rerun the ungraded trial with `bench eval resume <job dir>`. |
 | `benchflow.rollout._separate_verifier` | `verifier-inputs record not written` | Ignore it for the score: the detector's record (integrity/verifier-inputs.json) could not be written to the trial folder, and grading is unaffected; check the folder's disk space and permissions. |
 | `benchflow.rollout._separate_verifier` | `… in the verifier image is a link that leads to no folder, so … cannot land where it was packed` | In the verifier image, make that path a real folder or a link to an existing folder, then run the task again. |
 | `benchflow.rollout._separate_verifier` | `… in the verifier image is a link to …, so … would land at …, in …` | In the verifier image, replace that link with a real folder, or point it outside verifier-owned paths such as `/tests` and system folders, then run the task again. |
@@ -1336,7 +1336,7 @@ A run prints these as it works, prefixed with the trial's task. A warning doesn'
 | `benchflow.evaluation` | `Checkpoint retry of … failed` |
 | `benchflow.evaluation` | `Could not persist LearnerStore: …` |
 | `benchflow.evaluation` | `Could not record that attempt … of … is …: …` |
-| `benchflow.evaluation` | `Could not write job lineage: …` (unreleased) |
+| `benchflow.evaluation` | `Could not write job lineage: …` (0.10) |
 | `benchflow.evaluation` | `Could not write the run card: …` |
 | `benchflow.evaluation` | `Docker leftover sweep failed: …` |
 | `benchflow.evaluation` | `Ignoring malformed … at the tasks-dir root …: …` |
@@ -1490,7 +1490,7 @@ A run prints these as it works, prefixed with the trial's task. A warning doesn'
 | `benchflow.rollout._separate_verifier` | `Could not measure the workspace before the agent ran (…); a separate verifier leaves any capture failure unscored` |
 | `benchflow.rollout._separate_verifier` | `Could not move the agent's verifier/ aside: …` |
 | `benchflow.rollout._separate_verifier` | `Verifier sandbox cleanup failed` |
-| `benchflow.rollout._separate_verifier` | `verifier output publication failed: …` (unreleased) |
+| `benchflow.rollout._separate_verifier` | `verifier output publication failed: …` (0.10) |
 | `benchflow.rollout._session_log` | `Could not empty agent/…: …` |
 | `benchflow.rollout._session_log` | `The agent's session log could not be redacted (…), so the copy … was not kept; the trial's token count is marked incomplete` |
 | `benchflow.rollout._session_mirror` | `Could not copy the agent's session log while its turn ran: …` |
@@ -1535,7 +1535,7 @@ A run prints these as it works, prefixed with the trial's task. A warning doesn'
 | `benchflow.rollout._user_loop` | `Could not keep round …'s check output: …` |
 | `benchflow.rollout._user_loop` | `Mid-loop verifier isolation skipped at round …: …. Final verify() still hardens before scoring; next-round feedback may be less isolated.` |
 | `benchflow.rollout._user_loop` | `Skill export attempt … failed: …. Retrying in …s...` |
-| `benchflow.rollout._verifier_recovery` | `verifier output capture failed: …` (unreleased) |
+| `benchflow.rollout._verifier_recovery` | `verifier output capture failed: …` (0.10) |
 | `benchflow.rollout_branch` | `Branch child … failed before doing anything (…: …); retrying it once from the checkpoint` |
 | `benchflow.rollout_branch` | `Branch child … failed before doing anything (…: …); retrying it once in a new sandbox` |
 | `benchflow.rollout_branch` | `` Branch snapshot … was not deleted (…: …); remove it by hand or with `bench sandbox cleanup` `` |
@@ -1735,7 +1735,7 @@ A run prints these as it works, prefixed with the trial's task. A warning doesn'
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: could not parse COPY arguments, leaving unchanged: …` |
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: could not parse JSON-form COPY, leaving unchanged: …` |
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: malformed JSON-form COPY, leaving unchanged: …` |
-| `benchflow.sandbox.setup` | `stage_dockerfile_deps: refusing linked destination for …` (unreleased) |
+| `benchflow.sandbox.setup` | `stage_dockerfile_deps: refusing linked destination for …` (0.10) |
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: refusing non-regular source …` |
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: refusing to stage COPY source … (path could not be resolved)` |
 | `benchflow.sandbox.setup` | `stage_dockerfile_deps: refusing to stage COPY source … — resolves outside context_root …` |

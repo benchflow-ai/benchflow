@@ -1,6 +1,6 @@
 # CLI and Python
 
-Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench eval compare`, `bench eval regrade`, `bench train convert`, `bench train stream`, and the Python that does the same. `sdk` is a name in the public `benchflow` package, `module` a function or field in one of its modules, and `cli` a flag with no Python equivalent, for the reason given. `bench run` takes the flags of `bench eval run`, some under shorter names: [Commands](./commands.md) has both, and [Python API](./python.md) every public name. A command or flag new since 0.10.4 has `(unreleased)` after it.
+Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench eval compare`, `bench eval regrade`, `bench train convert`, `bench train stream`, and the Python that does the same. `sdk` is a name in the public `benchflow` package, `module` a function or field in one of its modules, and `cli` a flag with no Python equivalent, for the reason given. `bench run` takes the flags of `bench eval run`, some under shorter names: [Commands](./commands.md) has both, and [Python API](./python.md) every public name. A command or flag new since 0.10.4 has `(0.10)` after it.
 
 <!-- This page is generated from src/benchflow/cli_parity.py by tools/docs_reference.py; tests/test_cli_python_parity.py fails when a flag has no row or a Python target stops existing. To change it, change the table there, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -47,11 +47,11 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--keep-sandbox` | sdk | `benchflow.EvaluationConfig.keep_sandbox` |  |
 | `--accept-deviations` | sdk | `benchflow.EvaluationConfig.accept_deviations` |  |
 | `--fresh-install` | sdk | `benchflow.EvaluationConfig.fresh_install` |  |
-| `--skip-agent-install` (unreleased) | sdk | `benchflow.EvaluationConfig.skip_agent_install` |  |
+| `--skip-agent-install` (0.10) | sdk | `benchflow.EvaluationConfig.skip_agent_install` |  |
 | `--allow-cloud-metadata` | sdk | `benchflow.EvaluationConfig.allow_cloud_metadata` |  |
 | `--allow-cloud-credential-file` | sdk | `benchflow.EvaluationConfig.allow_cloud_credential_file` |  |
 | `--scoped-credential` | sdk | `benchflow.EvaluationConfig.scoped_credentials` | a list of names |
-| `--secrets-file` (unreleased) | cli |  | Private credential source for the command and its workers. |
+| `--secrets-file` (0.10) | cli |  | Private credential source for the command and its workers. |
 | `--allow-task-processes-with-credentials` | sdk | `benchflow.EvaluationConfig.allow_task_processes_with_credentials` |  |
 | `--integrity` | sdk | `benchflow.EvaluationConfig.integrity` |  |
 | `--verifier-sandbox` | sdk | `benchflow.EvaluationConfig.verifier_sandbox` |  |
@@ -166,7 +166,7 @@ Each flag of `bench eval run`, `bench eval branch`, `bench eval metrics`, `bench
 | `--jobs-dir` | sdk | `benchflow.branch(jobs_dir)` |  |
 | `--job-name` | sdk | `benchflow.branch(job_name)` |  |
 | `--allow-cloud-credential-file` | sdk | `benchflow.branch(allow_cloud_credential_file)` |  |
-| `--secrets-file` (unreleased) | cli |  | Private credential source for the command and its workers. |
+| `--secrets-file` (0.10) | cli |  | Private credential source for the command and its workers. |
 | `--allow-task-processes-with-credentials` | sdk | `benchflow.branch(allow_task_processes_with_credentials)` |  |
 | `--scoped-credential` | sdk | `benchflow.branch(scoped_credentials)` | a list of names |
 
