@@ -88,19 +88,19 @@ uv add 'benchflow==0.10.4'
 
 ## Install the 0.10.5 prerelease
 
-0.10.5rc1, the first release candidate for 0.10.5, is on PyPI as a pre-release, so name the version to get it; without the pin, uv and pip stay on 0.10.4:
+0.10.5, the first release candidate for 0.10.5, is on PyPI as a pre-release, so name the version to get it; without the pin, uv and pip stay on 0.10.4:
 
 ```bash
-uv tool install --python 3.12 'benchflow==0.10.5rc1' \
-  --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5rc1/constraints.txt
+uv tool install --python 3.12 'benchflow==0.10.5' \
+  --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5/constraints.txt
 bench --version
 ```
 
 ```text
-benchflow 0.10.5rc1
+benchflow 0.10.5
 ```
 
-Extras go inside the quotes as above (`'benchflow[sandbox-daytona]==0.10.5rc1'`), and `pip install 'benchflow==0.10.5rc1'` works too. What it changes is under `[0.10.5rc1]` in the [Changelog](../versions/changelog.md), and a command, flag or field new in it has `(unreleased)` after it on the reference pages. To go back, run the 0.10.4 install line at the top of this page.
+Extras go inside the quotes as above (`'benchflow[sandbox-daytona]==0.10.5'`), and `pip install 'benchflow==0.10.5'` works too. What it changes is under `[0.10.5]` in the [Changelog](../versions/changelog.md), and a command, flag or field new in it has `(unreleased)` after it on the reference pages. To go back, run the 0.10.4 install line at the top of this page.
 
 ## Go back to 0.9.3
 

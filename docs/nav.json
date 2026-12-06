@@ -1,6 +1,6 @@
 {
   "stable": "0.10.4",
-  "prerelease": "0.10.5rc1",
+  "prerelease": "0.10.5",
   "sections": [
     {
       "id": "start",

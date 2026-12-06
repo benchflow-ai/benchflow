@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-## [0.10.5rc1]
+## [0.10.5]
 
-0.10.5rc1 is the first release candidate for 0.10.5, on PyPI as a pre-release: pip and uv install it only when you name the version, and `pip install benchflow` stays on 0.10.4. It reads provider keys from a private file instead of the environment (`--secrets-file`), writes a `lineage.json` for each job, and can submit a job to a pinned dataset version on BenchFlow Hub. A trial whose verifier leaves no usable grade, or whose grade BenchFlow can't trace to test.sh, now has no reward where 0.10.4 recorded 0. A task's Compose files can no longer build from a folder of your machine outside the task, read your `HOME` or `PATH`, or ask Docker for a GPU.
+0.10.5 is the first release candidate for 0.10.5, on PyPI as a pre-release: pip and uv install it only when you name the version, and `pip install benchflow` stays on 0.10.4. It reads provider keys from a private file instead of the environment (`--secrets-file`), writes a `lineage.json` for each job, and can submit a job to a pinned dataset version on BenchFlow Hub. A trial whose verifier leaves no usable grade, or whose grade BenchFlow can't trace to test.sh, now has no reward where 0.10.4 recorded 0. A task's Compose files can no longer build from a folder of your machine outside the task, read your `HOME` or `PATH`, or ask Docker for a GPU.
 
 ### What's new
 

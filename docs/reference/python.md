@@ -2272,7 +2272,7 @@ Aggregated result from a Rubric or node evaluation.
 
 ### `__version__`
 
-`bf.__version__`: `'0.10.5rc1'`
+`bf.__version__`: `'0.10.5'`
 
 ### `AGENTS`
 
