@@ -4,6 +4,9 @@ BenchFlow is a command-line tool, `bench`, and a Python package, `benchflow` (th
 
 ## What do you want to do?
 
+- Evaluate Claude Code, Codex, Gemini CLI or my own agent on Terminal-Bench, in Docker sandboxes: [Evaluate a coding agent on Terminal-Bench](./quickstarts/evaluate-coding-agents.md)
+- Use benchmark tasks as RL environments for my model: [Turn benchmark tasks into RL environments](./quickstarts/rl-environments.md)
+- Turn a problem into a graded task (instruction, test, reference solution): [Write a graded benchmark task](./quickstarts/graded-task.md)
 - Run my first eval: [Quick start](./start/quick-start.md)
 - See what that record lets you decide, where BenchFlow stops, and how its parts fit: [Why BenchFlow](./start/why-benchflow.md), [How BenchFlow works](./start/how-it-works.md)
 - Measure an agent or a model on a benchmark: [Find a benchmark](./evaluate/find-a-benchmark.md), then [Run a benchmark](./evaluate/run-a-benchmark.md)
