@@ -13,6 +13,7 @@ from benchflow._utils.scoring import (
     assessment_status,
     assessment_withholds_score,
     classify_error,
+    is_output_cap_error,
     retry_category,
 )
 
@@ -213,6 +214,8 @@ def kept_ending_is_final(result: Mapping[str, Any]) -> bool:
     if not result.get("post_turn_failure_info"):
         return False
     error = result.get("error")
+    if is_output_cap_error(error):
+        return True
     category = retry_category(
         error, result.get("error_category") or classify_error(error)
     )
@@ -271,9 +274,10 @@ def load_task_results(
                 # again (regrade re-runs the verifier only).
                 and not final_ending
                 and not (include_terminal_errors and result.get("error"))
-                # The model's refusal is its answer: a resume that ran the
-                # trial again would re-roll it.
+                # The model's refusal or output-cap ending is its answer: a
+                # resume that ran the trial again would re-roll it.
                 and not result.get("model_refusal")
+                and not is_output_cap_error(result.get("error"))
             )
             if finished and rewards is not None and not isinstance(rewards, dict):
                 logger.warning(

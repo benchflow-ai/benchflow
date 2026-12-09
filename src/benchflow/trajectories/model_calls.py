@@ -1331,6 +1331,42 @@ def summarize(
     return summary
 
 
+def is_cap_length_proxy_error(summary: Mapping[str, Any] | None) -> bool:
+    """Whether *summary* shows a proxy HTTP 500 immediately after prior output-cap
+    (``length``/``max_tokens``/``max_output_tokens``) calls (#1258)."""
+    if not isinstance(summary, Mapping):
+        return False
+    last = summary.get("last_agent_call")
+    if not isinstance(last, Mapping):
+        return False
+    status = last.get("http_status")
+    if isinstance(status, bool) or status != 500:
+        return False
+    truncated_calls = summary.get("truncated_calls")
+    if isinstance(truncated_calls, int) and not isinstance(truncated_calls, bool):
+        return truncated_calls > 0
+    finish_reasons = summary.get("finish_reasons")
+    return isinstance(finish_reasons, Mapping) and any(
+        isinstance(finish_reasons.get(reason), int)
+        and not isinstance(finish_reasons.get(reason), bool)
+        and finish_reasons[reason] > 0
+        for reason in _TRUNCATED
+    )
+
+
+def ended_on_output_cap(summary: Mapping[str, Any] | None) -> bool:
+    """Whether *summary* shows the agent ended on the output cap: either the
+    last call ended at the cap or a proxy 500 followed prior cap-length calls
+    (#1258)."""
+    if not isinstance(summary, Mapping):
+        return False
+    last = summary.get("last_agent_call")
+    reason = last.get("finish_reason") if isinstance(last, Mapping) else None
+    return (
+        isinstance(reason, str) and reason in _TRUNCATED
+    ) or is_cap_length_proxy_error(summary)
+
+
 def agent_outcome(
     summary: dict[str, Any] | None,
     *,
@@ -1355,7 +1391,11 @@ def agent_outcome(
     summary = summary or {}
     last = summary.get("last_agent_call") or {}
     status = last.get("http_status")
-    terminal_error = isinstance(status, int) and (status == 429 or 500 <= status < 600)
+    terminal_error = (
+        isinstance(status, int)
+        and (status == 429 or 500 <= status < 600)
+        and not is_cap_length_proxy_error(summary)
+    )
     if stop_reason == "refusal":
         outcome = "refusal"
     elif terminal_error:
