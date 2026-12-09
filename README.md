@@ -204,7 +204,7 @@ BenchFlow also runs older split tasks (`task.toml`, `instruction.md`, `solution/
 
 ## Research
 
-The agentic evaluations in [Feynman-0 Flash: First Steps Toward Scalable RL on Science Tasks](https://arxiv.org/abs/2612.07814) all ran through BenchFlow. Feynman-0 Flash is an agentic model for science trained with RL from GLM-5.3-Flash on physicist-written physics research tasks, rewarded only by programmatic tests; the [model is on Hugging Face](https://huggingface.co/benchflow/Feynman-0-Flash). For more on agentic RL for science and scaling RL on science, see [RL for science](https://www.benchflow.ai/research/rl-for-science).
+The agentic evaluations in [Feynman-0 Flash: First Steps Toward Scalable RL on Science Tasks](https://arxiv.org/abs/2612.07814) all ran through BenchFlow. Feynman-0 Flash is an agentic model for science trained with RL on physicist-written physics research tasks, rewarded only by programmatic tests; the [model is on Hugging Face](https://huggingface.co/benchflow/Feynman-0-Flash). For more on agentic RL for science and scaling RL on science, see [RL for science](https://www.benchflow.ai/research/rl-for-science).
 
 ## Contributing
 
