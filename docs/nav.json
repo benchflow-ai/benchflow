@@ -66,6 +66,13 @@
           "job": "See what each rollout records, what BenchFlow decides from that record, and where it stops, against Han-chung Lee's posts.",
           "since": null,
           "kind": "guide"
+        },
+        {
+          "path": "start/which-to-use",
+          "title": "Which to use when: BenchFlow, Harbor and other tools",
+          "job": "What BenchFlow does, what Harbor does, and where other evaluation and RL tools fit, each with a link to check it.",
+          "since": null,
+          "kind": "guide"
         }
       ]
     },
