@@ -1,6 +1,6 @@
 # Write a graded benchmark task
 
-This page turns a small data-analysis problem into a benchmark task: an instruction, a Docker image with the data, a test that scores the agent's answer, and a reference solution. It proves the task with two controls, then scores Claude Code and Codex on it. Building it takes about ten minutes. You need BenchFlow ([Install](../start/install.md)), Docker, and a login for each agent you run ([Agents and models](../evaluate/agents.md#log-in-or-set-a-key)).
+Turn a small data-analysis problem into a benchmark task: an instruction, a Docker image with the data, a test that scores the agent's answer, and a reference solution. Prove the task with two controls, then score Claude Code and Codex on it. Building it takes about ten minutes. You need BenchFlow ([Install](../start/install.md)), Docker, and a login for each agent you run ([Agents and models](../evaluate/agents.md#log-in-or-set-a-key)).
 
 ## Scaffold the task
 
