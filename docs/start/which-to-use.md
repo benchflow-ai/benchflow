@@ -1,6 +1,6 @@
 # Which to use when: BenchFlow, Harbor and other tools
 
-Several open-source tools run AI agents on benchmark tasks in sandboxes. Below is what BenchFlow does and what Harbor does, each with a link to where you can check it, and where other tools fit. Both BenchFlow and Harbor are Apache-2.0, and a task written for one runs in the other.
+Several open-source tools run AI agents on benchmark tasks in sandboxes. Below is what BenchFlow does and what Harbor does, each with a link to where you can check it, and where other tools fit. Both are Apache-2.0. BenchFlow runs tasks written for Harbor as they are, and `bench export` writes a BenchFlow task in Harbor's layout.
 
 ## What BenchFlow does
 
@@ -41,7 +41,7 @@ Results from different harnesses can differ for the same model, because the harn
 
 | Tool | What it is | With BenchFlow |
 |---|---|---|
-| [Inspect AI](https://inspect.aisi.org.uk/) | the UK AI Security Institute's Python framework for model evaluations | `bf.to_inspect_task` writes a BenchFlow scene and rubric as an Inspect task ([Python API](../reference/python.md#to_inspect_task)) |
-| [OpenEnv](https://github.com/meta-pytorch/OpenEnv) | a specification and hub for RL environments | `bench train convert --format openenv-episodes` writes OpenEnv episode records ([Commands](../reference/commands.md#bench-train-convert)) |
-| [verifiers](https://github.com/PrimeIntellect-ai/verifiers) and the Environments Hub | Prime Intellect's environments for RL | `bench run --source-env` runs a hosted environment ([Commands](../reference/commands.md#bench-run)) |
+| [Inspect AI](https://inspect.aisi.org.uk/) | the UK AI Security Institute's framework for large language model evaluations | `bf.to_inspect_task` writes a BenchFlow scene and rubric as an Inspect task ([Python API](../reference/python.md#to_inspect_task)) |
+| [OpenEnv](https://github.com/meta-pytorch/OpenEnv) | an interface library for RL post-training with environments | `bench train convert --format openenv-episodes` writes OpenEnv episode records ([Commands](../reference/commands.md#bench-train-convert)) |
+| [verifiers](https://github.com/PrimeIntellect-ai/verifiers) | Prime Intellect's library for RL environments and evaluations | `bench run --source-env` runs a hosted environment ([Commands](../reference/commands.md#bench-run)) |
 | TRL, verl, SkyRL, Prime-RL | trainers | `bench train convert` writes their rows; BenchFlow doesn't train ([Connect a trainer](../train/trainer.md)) |
