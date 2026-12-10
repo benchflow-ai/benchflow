@@ -54,9 +54,9 @@ def test_the_docs_name_this_trees_pre_release():
     why = (ROOT / "docs" / "start" / "why-benchflow.md").read_text()
     if "rc" in VERSION:
         assert nav.get("prerelease") == VERSION
-        named = set(re.findall(r"0\.10\.0rc\d+", why))
+        named = set(re.findall(r"\d+\.\d+\.\d+rc\d+", why))
         assert named <= {VERSION}, named
-        assert set(re.findall(r"benchflow==(0\.10\.0rc\d+)", INSTALL)) == {VERSION}
+        assert set(re.findall(r"benchflow==(\d+\.\d+\.\d+rc\d+)", INSTALL)) == {VERSION}
     else:
         assert not nav.get("prerelease")
 

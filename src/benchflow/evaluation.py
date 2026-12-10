@@ -93,9 +93,7 @@ from benchflow._utils.scoring import (
     api_error_is_transient,
     classify_error,
     classify_score_outcome,
-    count_guard_refusals,
-    count_score_outcomes,
-    count_unusable_rewards,
+    counted_score_outcome,
     is_output_cap_error,
     is_output_unwritable,
     is_unrecoverable_startup_error,
@@ -107,6 +105,7 @@ from benchflow._utils.scoring import (
     retry_category,
     score_summary_fields,
     scored_trial_count,
+    task_verifier_failure,
     verifier_ending_is_final,
 )
 from benchflow._utils.source_provenance import summary_source_fields
@@ -1274,6 +1273,37 @@ class RetryConfig:
             ),
         )
 
+    def _lineage_rules(self, registered_at: str) -> list[dict]:
+        """Register the retry categories enabled for this job before trials start."""
+        categories = (
+            (INSTALL_FAILED, self.retry_on_install, "an agent installation failure"),
+            (PIPE_CLOSED, self.retry_on_pipe, "a closed agent pipe"),
+            (ACP_ERROR, self.retry_on_acp, "an ACP error"),
+            (IDLE_TIMEOUT, self.retry_on_idle_timeout, "an agent idle timeout"),
+            (INFRA_ERROR, self.retry_on_infra, "a recoverable infrastructure error"),
+            (SANDBOX_SETUP, self.retry_on_infra, "a recoverable sandbox setup error"),
+            (PHASE_TIMEOUT, self.retry_on_infra, "a recoverable rollout phase timeout"),
+            (API_ERROR, self.retry_on_api_error, "a transient provider API error"),
+            (
+                VERIFIER_INFRA,
+                self.retry_on_verifier_infra,
+                "a retryable verifier infrastructure error",
+            ),
+        )
+        return [
+            {
+                "id": category,
+                "text": f"Retry {cause}, up to {self.max_retries} retries per task.",
+                "scope": "all",
+                "registered_at": registered_at,
+                "registered_by": "benchflow",
+            }
+            for category, enabled, cause in categories
+            if self.max_retries > 0
+            and enabled
+            and (category == VERIFIER_INFRA or category not in self.exclude_categories)
+        ]
+
     def should_retry(
         self,
         error: str | None,
@@ -1803,6 +1833,7 @@ _RESUME_SCHEMA_SETTINGS = (
 # run card describes the run that made them, and the next run writes its own.
 _JOB_RESULT_FILES = (
     "summary.json",
+    "lineage.json",
     "run-card.json",
     "report.md",
     "learner_store.json",
@@ -3443,13 +3474,15 @@ class EvaluationResult:
     passed: int = 0
     failed: int = 0
     errored: int = 0
+    # Diagnostic count. Task-attributed missing grades also count in failed.
     verifier_errored: int = 0
     # Unscored trials the plugin guard refused, failures in score_excl_errors
     # .
     guard_refused: int = 0
-    # Unscored trials whose final verify left no usable reward, failures there
-    # too (NO_USABLE_REWARD).
+    # Trials with no usable verifier grade, counted as failures in scores.
     unusable_rewards: int = 0
+    # Subset attributable to the verifier, included in verifier_errored.
+    task_unusable_rewards: int = field(default=0, kw_only=True)
     elapsed_sec: float = 0.0
     memory_score: float | None = None
     memory_scores: dict[str, float] = field(default_factory=dict)
@@ -3554,7 +3587,7 @@ class EvaluationResult:
         return pass_rate_excl_errors(
             passed=self.passed,
             failed=self.failed,
-            refused=self.guard_refused + self.unusable_rewards,
+            refused=self.guard_refused,
         )
 
 
@@ -5433,6 +5466,9 @@ class Evaluation:
                     # The model's refusal is its answer, as within the run
                     # (_run_task): a resume never re-rolls it.
                     and not r.get("model_refusal")
+                    and not verifier_ending_is_final(
+                        r.get("verifier_error"), r.get("verifier_error_category")
+                    )
                     and self._config.retry.reruns_unjudged_solver(
                         _scoring_block(r),
                         r.get("error"),
@@ -5778,7 +5814,21 @@ class Evaluation:
         guard = self._budget_guard
         last_result: RunResult | None = None
 
+        loop = {
+            "loop": uuid.uuid4().hex,
+            "loop_started_at": datetime.now(UTC).isoformat(),
+        }
+        restart_batch = getattr(self, "_restart_batch", None)
+        if restart_batch:
+            loop["restart_batch"] = restart_batch
+        start_rule = "restart_changed" if restart_batch else None
         for attempt in range(1, cfg.retry.max_retries + 2):
+            lineage = {
+                **loop,
+                "start_rule": start_rule
+                if start_rule in getattr(self, "_registered_retry_ids", ())
+                else None,
+            }
             if attempt > 1:
                 delay = cfg.retry.backoff_delay(attempt - 1)
                 logger.info(f"Retry backoff: {delay:.1f}s before attempt {attempt}")
@@ -5815,7 +5865,7 @@ class Evaluation:
                 # be retried. Replaying the solver would change the trial. A
                 # solver that failed on infrastructure left nothing judged.
                 self._record_attempt_decision(
-                    task_dir.name, result, FINAL, attempt, spans=spans
+                    task_dir.name, result, FINAL, attempt, spans=spans, lineage=lineage
                 )
                 return result
 
@@ -5836,8 +5886,7 @@ class Evaluation:
                 # run defeated a check of the reward's provenance. Another
                 # attempt would give the agent a second turn (F4, F29, Q2).
                 logger.info(
-                    f"Not retrying {task_dir.name}: its verifier ended held or "
-                    "with its provenance incomplete"
+                    f"Not retrying {task_dir.name}: its verifier ending is final"
                 )
                 break
             if (retryable_agent_error or retryable_verifier_error) and getattr(
@@ -5876,19 +5925,32 @@ class Evaluation:
                 )
                 # The decision is the record: this attempt is not the trial's
                 # result, whatever reward it carries.
+                start_rule = (
+                    retry_category(
+                        result.error,
+                        result.error_category or classify_error(result.error),
+                    )
+                    if retryable_agent_error
+                    else VERIFIER_INFRA
+                )
                 self._record_attempt_decision(
-                    task_dir.name, result, RETRIED, attempt, spans=spans
+                    task_dir.name,
+                    result,
+                    RETRIED,
+                    attempt,
+                    spans=spans,
+                    lineage={**lineage, "retry_rule": start_rule},
                 )
 
         # The loop always runs at least once (range(1, max_retries + 2)
         # has min 1 iter), so last_result is guaranteed set.
         assert last_result is not None
         self._record_attempt_decision(
-            task_dir.name, last_result, FINAL, attempt, spans=spans
+            task_dir.name, last_result, FINAL, attempt, spans=spans, lineage=lineage
         )
         return last_result
 
-    def _pending_finals(self) -> dict[str, int]:
+    def _pending_finals(self) -> dict[str, tuple[int, dict | None]]:
         """Kept attempts that left no folder yet, by task: the attempt number."""
         pending = getattr(self, "_folderless_finals", None)
         if pending is None:
@@ -5903,6 +5965,7 @@ class Evaluation:
         attempt: int,
         *,
         spans: list[Path] | None = None,
+        lineage: dict | None = None,
     ) -> None:
         """Keep the retry loop's decision with the attempt it is about
         (:mod:`benchflow._utils.attempt_decision`). A kept attempt that left
@@ -5915,27 +5978,39 @@ class Evaluation:
         retried) are sent now, once, with the ending it is kept or retried
         with. Never fails the trial."""
         folder = getattr(result, "rollout_dir", None)
-        if folder is None or not Path(folder).is_dir():
-            if decision == FINAL:
-                self._pending_finals()[task_name] = attempt
-        else:
-            if decision == FINAL:
-                from benchflow.rollout._results import judge_kept_idle_timeout
+        trial_dir = (
+            Path(folder) if folder is not None and Path(folder).is_dir() else None
+        )
+        if decision == FINAL and trial_dir is not None:
+            from benchflow.rollout._results import judge_kept_idle_timeout
 
-                judge_kept_idle_timeout(result)
-            self._write_attempt_decision(Path(folder), decision, task_name, attempt)
+            judge_kept_idle_timeout(result)
+        if lineage is not None:
+            lineage = {**lineage, "outcome": getattr(result, "score_outcome", None)}
+        if trial_dir is not None:
+            self._write_attempt_decision(
+                trial_dir, decision, task_name, attempt, lineage
+            )
+        elif decision == FINAL:
+            self._pending_finals()[task_name] = (attempt, lineage)
         from benchflow.trajectories.otel_spans import send_deferred_trial_spans
 
         send_deferred_trial_spans(spans if spans is not None else [])
 
     @staticmethod
     def _write_attempt_decision(
-        folder: Path, decision: str, task_name: str, attempt: int
+        folder: Path,
+        decision: str,
+        task_name: str,
+        attempt: int,
+        lineage: dict | None = None,
     ) -> None:
         """Write the record, and never fail the trial over it: an attempt
         with no record reads as it does in an older job."""
         try:
-            record_decision(folder, decision, task=task_name, attempt=attempt)
+            record_decision(
+                folder, decision, task=task_name, attempt=attempt, lineage=lineage
+            )
         except Exception as exc:
             logger.warning(
                 "Could not record that attempt %s of %s is %s: %s",
@@ -6707,26 +6782,55 @@ class Evaluation:
         evaluation.json), so the trials of a job resumed across versions can
         be told apart (each trial's config.json has its own version).
         """
+        from benchflow._utils.job_lineage import read_object
+
         job_dir = self._jobs_dir / self._job_name
         job_dir.mkdir(parents=True, exist_ok=True)
         path = job_dir / EVALUATION_RECORD
+        previous = read_object(path)
         created = getattr(self, "_created_by", None)
         if created is None:
             if path.is_file():
                 # An earlier record without the key: an older 0.8 build made
                 # the job, not this one (L2).
-                try:
-                    created = json.loads(path.read_text()).get(
-                        "created_by_benchflow_version"
-                    )
-                except (OSError, ValueError, AttributeError):
-                    created = None
-                created = created or UNKNOWN_VERSION
+                created = (
+                    previous.get("created_by_benchflow_version") or UNKNOWN_VERSION
+                )
             else:
                 created = _benchflow_version()
             self._created_by = created
+        created_at = previous.get("created_at")
+        registered_at = created_at or datetime.now(UTC).isoformat()
+        policy = self._config.retry._lineage_rules(registered_at)
+        if self._restart_changed or getattr(self, "_auto_job_name", None) is not None:
+            policy.append(
+                {
+                    "id": "restart_changed",
+                    "text": "Set aside trials run with changed settings and start them again.",
+                    "scope": "all",
+                    "registered_at": registered_at,
+                    "registered_by": "benchflow",
+                }
+            )
+        rules = previous.get("lineage_rules")
+        if (
+            not path.exists()
+            and not (job_dir / "summary.json").exists()
+            and not _trial_folders(job_dir)
+            and not (job_dir / ".set-aside").exists()
+        ):
+            rules = policy
+            created_at = registered_at
+        # A resume can change the retry limit or enable a previously disabled rule.
+        # Only cite a policy that was actually registered for this job.
+        registered = {(rule["id"], rule["text"]) for rule in rules or []}
+        self._registered_retry_ids = {
+            rule["id"] for rule in policy if (rule["id"], rule["text"]) in registered
+        }
         record = {
             "schema_version": 1,
+            **({"lineage_rules": rules} if rules is not None else {}),
+            **({"created_at": created_at} if created_at is not None else {}),
             "tasks_dir": str(self._tasks_dir),
             "job_name": self._job_name,
             "benchflow_version": _benchflow_version(),
@@ -6814,7 +6918,7 @@ class Evaluation:
         attempt = self._pending_finals().pop(task_name, None)
         if attempt is not None:
             # The attempt the retry loop kept, which had no folder until now.
-            self._write_attempt_decision(folder, FINAL, task_name, attempt)
+            self._write_attempt_decision(folder, FINAL, task_name, *attempt)
 
     def _keep_pre_08_files(self) -> None:
         """Copy a 0.7 job's result files to ``<job>/.pre-0.8/`` and say so.
@@ -7079,6 +7183,7 @@ class Evaluation:
         verifier_network_refusals: int | None = None,
         network_policy_breaches: int | None = None,
         held_services: dict[str, int] | None = None,
+        counts: dict[str, int] | None = None,
     ) -> None:
         """Add the run's checks, the scoring rule's figures and the trials'
         tokens and cost (summary.json's) to run-card.json
@@ -7089,6 +7194,8 @@ class Evaluation:
 
         if checks is None:
             return
+        if counts is not None:
+            checks = {**checks, "counts": counts}
         if scoring is not None:
             checks = {**checks, "scoring": scoring}
         if usage is not None:
@@ -7335,6 +7442,7 @@ class Evaluation:
         Modal, a task's restricted network). The error names the task, the
         flag and the proxy on the host. Each trial's plan gate checks again
         with its resolved environment (``validate_task_plan``)."""
+        from benchflow._secrets_file import runtime_parent
         from benchflow.agents import operator_credentials as oc
         from benchflow.agents.registry import is_scripted_agent
         from benchflow.task.runtime_view import TaskRuntimeView
@@ -7344,13 +7452,17 @@ class Evaluation:
         allowed = oc.literal_grant(
             getattr(cfg, oc.CLOUD_FILE_SETTING, False), where=oc.CLOUD_FILE_SETTING
         )
-        oc.literal_grant(
+        beside = oc.literal_grant(
             getattr(cfg, oc.TASK_PROCESSES_SETTING, False),
             where=oc.TASK_PROCESSES_SETTING,
         )
         agent = getattr(cfg, "agent", None)
         # A scripted agent (oracle, nop, script:) stages no credential.
-        if allowed or not agent or is_scripted_agent(agent):
+        if (
+            not agent
+            or is_scripted_agent(agent)
+            or (allowed and (beside or runtime_parent() is None))
+        ):
             return
         from benchflow.agents.env import resolve_agent_env
 
@@ -7372,7 +7484,10 @@ class Evaluation:
             except Exception:  # the trial's own gate reports a task that won't load
                 continue
             oc.refuse_cloud_credential_file(
-                entries, task_name=task_dir.name, allowed=False
+                entries, task_name=task_dir.name, allowed=allowed
+            )
+            oc.refuse_file_secret_staging(
+                entries, task_name=task_dir.name, allowed=beside
             )
 
     def _check_before_run(self) -> None:
@@ -7521,6 +7636,7 @@ class Evaluation:
             tasks_root=self._tasks_dir,
             restart_changed=self._restart_changed or not named,
         )
+        self._restart_batch = set_aside.name if set_aside else None
         if set_aside is None:
             self._keep_pre_08_files()
         else:
@@ -7747,10 +7863,8 @@ class Evaluation:
             )
             all_results[name] = payload
 
-        # EvaluationResult is the score/invariant view. summary.json is the
-        # audit view consumed by result checkers, so verifier evidence remains
-        # visible there even when the score view gives agent errors precedence.
-        score_counts = count_score_outcomes(all_results.values())
+        scoring_fields = score_summary_fields(all_results.values())
+        task_unusable = scoring_fields["task_unusable_rewards"]
         memory, memory_scores = memory_summary(all_results)
         # Per-task failure evidence for the CLI's final block — FAILED (scored,
         # failed gate outcome) tasks only, from data already in memory. Sorted by name
@@ -7765,7 +7879,7 @@ class Evaluation:
                 rollout_name=r.get("rollout_name") or None,
             )
             for name, r in sorted(all_results.items())
-            if classify_score_outcome(r) == "failed"
+            if counted_score_outcome(r) == "failed" and not task_verifier_failure(r)
         ]
         # Planned tasks a budget or a usage limit kept from finishing: not in
         # the score's denominator, but the job's plan (DF-p3-eval-runner-5).
@@ -7803,12 +7917,13 @@ class Evaluation:
             # the denominator must be the number of results, not task dirs, or the
             # invariant below (and every pass-rate/percentage) is wrong.
             total=len(all_results),
-            passed=score_counts["passed"],
-            failed=score_counts["failed"],
-            errored=score_counts["errored"],
-            verifier_errored=score_counts["verifier_errored"],
-            guard_refused=count_guard_refusals(all_results.values()),
-            unusable_rewards=count_unusable_rewards(all_results.values()),
+            passed=scoring_fields["passed"],
+            failed=scoring_fields["failed"],
+            errored=scoring_fields["errored"],
+            verifier_errored=scoring_fields["verifier_errored"],
+            task_unusable_rewards=task_unusable,
+            guard_refused=scoring_fields["guard_refusals"],
+            unusable_rewards=scoring_fields["unusable_rewards"],
             elapsed_sec=elapsed,
             memory_score=memory["avg_score"],
             memory_scores=memory_scores,
@@ -7834,13 +7949,13 @@ class Evaluation:
             + job_result.failed
             + job_result.errored
             + job_result.verifier_errored
+            - task_unusable
             == job_result.total
         ), (
             f"Counting bug: {job_result.passed}+{job_result.failed}+{job_result.errored}+"
-            f"{job_result.verifier_errored} != {job_result.total}"
+            f"{job_result.verifier_errored}-{task_unusable} != {job_result.total}"
         )
 
-        scoring_fields = score_summary_fields(all_results.values())
         job_result.scoring = scoring_fields["scoring"]
         error_category_counts = scoring_fields["error_categories"] or {}
         verifier_error_category_counts = (
@@ -8033,7 +8148,12 @@ class Evaluation:
         summary_text = json.dumps(summary, indent=2)
         # Whole or not at all: a full disk leaves no 0-byte summary.json.
         from benchflow._utils.disk_space import write_text_atomic
+        from benchflow._utils.job_lineage import write_lineage
 
+        try:
+            write_lineage(job_dir)
+        except (OSError, ValueError) as exc:
+            logger.warning("Could not write job lineage: %s", exc)
         write_text_atomic(job_dir / "summary.json", summary_text)
         # Backward-compat: also write to jobs_dir root for tooling that
         # expects summary.json at the top level.
@@ -8042,6 +8162,16 @@ class Evaluation:
             job_dir,
             job_result.run_checks,
             job_result.scoring,
+            counts={
+                key: scoring_fields[key]
+                for key in (
+                    "passed",
+                    "failed",
+                    "errored",
+                    "verifier_errored",
+                    "unscored",
+                )
+            },
             usage={key: summary.get(key) for key in RUN_CARD_USAGE_FIELDS},
             verifier_network_refusals=_refusal_count(summary),
             network_policy_breaches=_breach_count(summary),
@@ -8168,7 +8298,10 @@ class Evaluation:
                 "BenchFlow made on the host before the test command. "
                 'Run the verifier as root ([verifier] user = "root")'
             )
-        script_errored = max(0, scoring_fields["verifier_errored"] - infra_errored)
+        script_errored = max(
+            0,
+            scoring_fields["verifier_errored"] - infra_errored,
+        )
         if script_errored > 0:
             pct = script_errored / job_result.total * 100
             logger.warning(

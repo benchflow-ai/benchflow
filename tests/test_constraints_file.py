@@ -155,3 +155,11 @@ def test_typer_floor_builds_the_cli_with_the_click_floor():
         assert typer_floor >= Version("0.16"), (
             f"click>={click_floor} needs typer>=0.16, the floor is {typer_floor}"
         )
+
+
+def test_click_bound_excludes_the_release_that_loses_argument_help():
+    """The CLI help golden from #455 loses argument descriptions with Click 8.5."""
+    assert "<0.26" in str(_requirement("typer", None).specifier).split(","), (
+        "Recheck the Click cap against CLI help when the Typer cap changes"
+    )
+    assert Version("8.5") not in _requirement("click", None).specifier

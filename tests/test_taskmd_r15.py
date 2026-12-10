@@ -17,7 +17,13 @@ import pytest
 from benchflow._utils import reachable_write as rw
 from benchflow.sandbox import docker
 from benchflow.sandbox._download import private_download
-from tests.test_taskmd_r14 import _archive, _old_output, _sandbox, _staging_left
+from tests.test_taskmd_r14 import (
+    _archive,
+    _old_output,
+    _publication_root,
+    _sandbox,
+    _staging_left,
+)
 
 # --- P-M1: repeated cancellation ---------------------------------------------
 
@@ -118,7 +124,7 @@ async def test_cancel_during_staging_open_cleans_up(tmp_path, monkeypatch):
     payload.write_bytes(_archive())
     sandbox, _ = _sandbox(monkeypatch, 'cat "$1"', payload)
     out = _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     task = asyncio.create_task(sandbox.download_dir("/output", held / "out"))
     assert await asyncio.to_thread(entered.wait, 5)
     task.cancel()
@@ -155,7 +161,7 @@ async def test_repeated_cancel_at_each_await_joins_and_cleans(
     payload.write_bytes(_archive())
     sandbox, spawned = _sandbox(monkeypatch, 'cat "$1"', payload)
     out = _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     stages = []
 
     def pause(at):
@@ -280,7 +286,7 @@ def test_commit_enospc_keeps_existing_destination(tmp_path, monkeypatch, directo
         _old_output(tmp_path)
     else:
         out.write_text("OLD")
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     _fail_rename(monkeypatch, sources={"payload"})
     with pytest.raises(OSError) as error:
         rw.publish_tar_stream(
@@ -296,7 +302,7 @@ def test_commit_enospc_keeps_existing_destination(tmp_path, monkeypatch, directo
 def test_failed_restore_keeps_old_folder_in_staging(tmp_path, monkeypatch, caplog):
     """If the old folder cannot be put back, staging is its only copy: keep it."""
     _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     _fail_rename(monkeypatch, sources={"payload", PREVIOUS})
     with pytest.raises(OSError) as error:
         rw.publish_tar_stream(io.BytesIO(_archive()), held / "out", directory=True)
@@ -311,7 +317,7 @@ def test_failed_restore_keeps_old_folder_in_staging(tmp_path, monkeypatch, caplo
 def test_commit_over_existing_folder_replaces_it(tmp_path):
     """Control: a successful commit installs the payload and removes the old."""
     out = _old_output(tmp_path)
-    held = rw.pin_destination(tmp_path)
+    held = _publication_root(tmp_path)
     rw.publish_tar_stream(io.BytesIO(_archive()), held / "out", directory=True)
     assert sorted(p.name for p in out.iterdir()) == ["first"]
     assert (out / "first").read_text() == "NEW"

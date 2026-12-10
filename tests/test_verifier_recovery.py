@@ -151,7 +151,7 @@ async def test_recovered_mounted_reward_is_read_and_published(
     child.run.assert_not_awaited()
 
 
-async def test_verifier_fifo_cannot_discard_a_recovered_score(
+async def test_unpublishable_recovery_output_counts_as_a_failure(
     trial, child, monkeypatch
 ):
     """FIX-49 r4: c278f22a6 made a user-written FIFO a recovery failure."""
@@ -164,9 +164,13 @@ async def test_verifier_fifo_cannot_discard_a_recovered_score(
         return {"reward": 1.0}, None, None
 
     monkeypatch.setattr("benchflow.rollout._setup._verify_rollout", verify)
-    assert await recovery.recover_verifier(trial) == ({"reward": 0.0}, None)
+    from benchflow._utils.scoring import is_unusable_reward
+
+    rewards, error = await recovery.recover_verifier(trial)
+    assert rewards is None and is_unusable_reward(error)
+    assert not recovery.needs_verifier_recovery(error)
     record = _receipt(trial._require_rollout_dir())
-    assert record["status"] == "complete"
+    assert record["status"] == "failed"
     assert any("capture failed" in w for w in record["warnings"])
     assert record["warnings"] == trial._warnings
 
@@ -192,11 +196,13 @@ async def test_recovery_retains_the_named_zero_warning(trial, child, monkeypatch
     assert recovery.verification_source(root)["warnings"] == [warning]
 
 
-@pytest.mark.parametrize("kind", ["transport", "ENOSPC"])
+@pytest.mark.parametrize(
+    "kind", ["transport", "ENOSPC", "wrapped_eacces", "wrapped_eperm"]
+)
 async def test_recovery_capture_preserves_controller_failures(
     trial, child, monkeypatch, kind
 ):
-    """Guards FIX-49 r5 against capture failures scored zero at 4f1f5e585."""
+    """Guard 4f1f5e585 and #475 against charging controller capture failures to the solver."""
     from benchflow._utils.reachable_write import ReachablePath
     from tests.test_verifier_own_failures import _fault
 
@@ -209,6 +215,18 @@ async def test_recovery_capture_preserves_controller_failures(
 
     def capture(self, destination):
         if self.name == "verifier":
+            if kind in ("wrapped_eacces", "wrapped_eperm"):
+                import errno
+
+                from benchflow._utils.reachable_write import ReachableWriteError
+
+                try:
+                    raise PermissionError(
+                        errno.EACCES if kind == "wrapped_eacces" else errno.EPERM,
+                        "fixture denied",
+                    )
+                except PermissionError as exc:
+                    raise ReachableWriteError("fixture capture folder") from exc
             raise _fault(kind)
         return original(self, destination)
 
@@ -217,7 +235,10 @@ async def test_recovery_capture_preserves_controller_failures(
     rewards, error = await recovery.recover_verifier(trial)
     assert rewards is None and "fixture" in error
     assert "capture" in error
-    assert _receipt(trial._require_rollout_dir())["status"] != "complete"
+    assert _receipt(trial._require_rollout_dir())["status"] == "unavailable"
+    from benchflow._utils.scoring import verifier_status
+
+    assert verifier_status(rewards, error) == "infra_refused"
 
 
 @pytest.mark.asyncio

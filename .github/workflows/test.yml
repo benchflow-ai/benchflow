@@ -2,27 +2,24 @@ name: test
 
 on:
   push:
-    branches: [main, 'rel-*']
+    branches: [main, 'en-[1-1]306-int', 'rel-*', 'release/**', 'rc/**']
   pull_request:
   merge_group:
+  workflow_dispatch:
   # public-release.yml runs these jobs on the tagged commit and publishes
   # only when they all pass.
   workflow_call:
 
-# Cancel superseded runs on a PR branch (cheap, fast-feedback unit lane), but
-# never cancel push/merge_group runs on a protected ref — those gate merges and
-# must complete. The two new pure-python test files
-# (tests/test_opencode_proxy_tracking.py and tests/integration/rubric_checks.py
-# self-tests) run automatically in this lane via the existing `pytest tests/`.
+# Keep the newest test run for each ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 # Least-privilege defaults — elevate per-job only when a step needs more.
 permissions:
   contents: read
 
-# The jobs run on Ubuntu 24.04, the release gate's VMs' version
+# The hosted jobs run on Ubuntu 24.04, the release gate's VMs' version
 # (tools/release_gate/bootstrap_vm.sh takes no other), so CI and the gate test
 # one OS. Only unit-latest-os runs on ubuntu-latest, to show the next image early.
 jobs:
@@ -39,7 +36,12 @@ jobs:
       matrix:
         python-version: ["3.12", "3.13"]
         shard: [1, 2, 3, 4]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     # The slowest leg took 1 h 45 min on the private repository's 2-vCPU
     # runners (0.10.0rc5's candidate); the default limit was 6 h.
     timeout-minutes: 150
@@ -136,7 +138,12 @@ jobs:
       # -n auto: one pytest-xdist worker per CPU. --splits/--group: this
       # shard's quarter of the suite.
       - name: Test
-        run: uv run python -m pytest tests/ -n auto --splits 4 --group ${{ matrix.shard }}
+        run: |
+          # Collect the full suite once. Each worker then imports only its shard.
+          plan="$RUNNER_TEMP/unit-shard.txt"
+          uv run python -m pytest tests/ --collect-only -qq -p tools.ci.unit_shard \
+            --splits 4 --group ${{ matrix.shard }} --write-shard-args "$plan"
+          uv run python -m pytest -n auto "@$plan"
         env:
           BENCHFLOW_DETERMINISTIC_SANDBOX: "off"
 
@@ -166,7 +173,12 @@ jobs:
   # matrix's aggregate result alone can report success for the rerun leg.
   unit-complete:
     needs: [unit]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 5
     steps:
       - run: exit 0
@@ -181,7 +193,12 @@ jobs:
   test:
     needs: [unit, unit-complete, grading-matrix, grading-matrix-run-defaults, deterministic-integration]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 5
     steps:
       - name: Every unit leg, grading-matrix shard and deterministic leg passed
@@ -211,7 +228,12 @@ jobs:
       fail-fast: false
       matrix:
         group: [1, 2, 3]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -302,7 +324,12 @@ jobs:
     # fake model; no model keys. Its own job, so the deterministic tier keeps
     # its time limit. 0.10.1's required step takes 41-45 min on 32 vCPUs and
     # the kept-service step follows it: 120 leaves room for both.
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -391,7 +418,12 @@ jobs:
           BENCHFLOW_DETERMINISTIC_SANDBOX: docker
 
   pip-audit:
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -428,7 +460,12 @@ jobs:
   # linear.app links and release/ paths are refused here, not first at the
   # publish (0.9.3's cut had to strip 473 keys).
   public-tree-guard:
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -516,7 +553,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -602,7 +644,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -679,7 +726,12 @@ jobs:
   # kernel rules (tests/test_egress_window_hostside.py). A hand-run VM probe
   # through 0.10.0rc4; three runs per user here, five at night.
   window-check:
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -753,7 +805,12 @@ jobs:
   # (tools/parity). The full 404 run at night.
   # A cold image build counts: researchcodebench's took 18.5 min on a loaded VM.
   oracle-parity:
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 120
     env:
       HARBOR_TELEMETRY: "off"
@@ -887,17 +944,28 @@ jobs:
 
   # The whole unit suite on the newest runner image (ubuntu-latest: Ubuntu
   # 26.04 since November 2026), to show early what the next OS breaks. Not
-  # required: continue-on-error, and no job needs it. One job, so it takes
-  # about two and a half hours. Never in a release: public-release.yml calls
-  # this workflow, and a called workflow has the caller's name.
+  # required: continue-on-error, and no job needs it. Each quarter gets a fresh runner
+  # and its own time limit. A release has the caller's workflow name.
   unit-latest-os:
-    name: unit (3.13, ubuntu-latest)
+    name: unit (3.13, ubuntu-latest, ${{ matrix.shard }}/4)
     if: github.workflow == 'test'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      # The latest runner image starts with too little headroom for a full
+      # quarter's temporary files and Docker layers.
+      - name: Free the runner's disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h /
 
       - name: Install uv
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
@@ -937,31 +1005,21 @@ jobs:
           df -i /
           docker info --format 'docker {{.ServerVersion}} {{.Driver}} {{json .DriverStatus}}' || true
 
-      # The four quarters one after another, with the tests' folders and
-      # Docker's leftovers removed after each: the whole suite writes about
-      # 17 GB (the shards above print it), more than the runner's free disk.
       - name: Test
-        run: |
-          status=0
-          for group in 1 2 3 4; do
-            echo "::group::quarter $group of 4"
-            uv run python -m pytest tests/ -n auto --splits 4 --group "$group" || status=1
-            df -h /
-            df -i /
-            du -sh "$BASETEMP_ROOT" || true
-            chmod -R u+w "$BASETEMP_ROOT" 2>/dev/null || true; rm -rf "$BASETEMP_ROOT" || sudo rm -rf "$BASETEMP_ROOT"
-            docker system prune -af --volumes > /dev/null || true
-            echo "::endgroup::"
-          done
-          exit "$status"
+        run: >-
+          uv run python -m pytest tests/ -n auto
+          --splits 4 --group ${{ matrix.shard }}
         env:
+          # Group 4 accumulates per-test copies of large runtimes. Other groups
+          # share fixtures that must remain available throughout the session.
+          BENCHFLOW_TEST_RELEASE_SCRATCH: ${{ matrix.shard == 4 && '1' || '0' }}
           BENCHFLOW_DETERMINISTIC_SANDBOX: "off"
-          BASETEMP_ROOT: /tmp/pytest-of-runner
 
       # The CPU-time ceiling checks (tests/_timing.py's within_ceiling) with no
       # xdist neighbours, which inflate CPU time on a shared core (the lead's
       # ruling, 2026-11-18); conftest leaves them out of the run above.
       - name: Ceiling checks, alone
+        if: matrix.shard == 1
         run: uv run python -m pytest tests/ -m ceiling -n 0
         env:
           BENCHFLOW_DETERMINISTIC_SANDBOX: "off"
@@ -972,4 +1030,7 @@ jobs:
           free -m
           df -h / /tmp
           df -i /
+          du -sh "$BASETEMP_ROOT" || true
           sudo dmesg | grep -iE "out of memory|oom-kill|killed process" | tail -20 || true
+        env:
+          BASETEMP_ROOT: /tmp/pytest-of-runner

@@ -8,7 +8,7 @@ You write two kinds of file for BenchFlow, a task's `task.md` header and a run c
 
 ### task.md
 
-The header is YAML between two `---` lines at the top of `task.md`; the instruction is below it. Each table below is one key's settings, with the type, default and description the code gives them. A key is optional unless the table says required, and a key the header doesn't know is refused. A key new since 0.9.3 has `(0.10)` after it.
+The header is YAML between two `---` lines at the top of `task.md`; the instruction is below it. Each table below is one key's settings, with the type, default and description the code gives them. A key is optional unless the table says required, and a key the header doesn't know is refused. A key new since 0.10.4 has `(0.10)` after it.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -21,10 +21,10 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 | `oracle` | table ([`oracle`](#oracle)) |  | Also read as `solution`. |
 | `source` | text |  |  |
 | `reward` | mapping | `{}` | Legacy task-level reward expression metadata. |
-| `multi_step_reward_strategy` | `mean` \| `final` |  | How to derive one rollout reward from per-step verifier results. Used only by a task with `steps`, which runs on 0.10.0rc2. |
-| `steps` | list of tables ([`steps[]`](#steps)) |  | 0.9.3 reads this key but refuses to run a task that has it (`multi-step tasks are not supported`); multi-step tasks run on 0.10.0rc2. |
+| `multi_step_reward_strategy` | `mean` \| `final` |  | How to derive one rollout reward from per-step verifier results. |
+| `steps` | list of tables ([`steps[]`](#steps)) |  |  |
 | `artifacts` | list of text or tables ([`artifacts[]`](#artifacts)) | `[]` |  |
-| `preference` (0.10) | mapping | `{}` | How `bench preferences` pairs and ranks this task's outputs (protocol, randomize_sides, raters_per_pair, min_agreement; other keys are recorded). The run itself is unchanged. See docs/tasks/human-preferences.md. |
+| `preference` | mapping | `{}` | How `bench preferences` pairs and ranks this task's outputs (protocol, randomize_sides, raters_per_pair, min_agreement; other keys are recorded). The run itself is unchanged. See docs/tasks/human-preferences.md. |
 | `agents` | table: `roles`, each role by name ([`agents.roles.*`](#agentsroles)) |  | A multi-turn task's roles: which agent plays each. |
 | `scenes` | list of tables ([`scenes[]`](#scenes)) |  | A multi-turn task's scenes, run in order; each has its turns. |
 | `user` | table ([`user`](#user)) |  | A simulated user that answers the agent; its persona is the body's `## user-persona` section. |
@@ -51,13 +51,13 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `type` | `test-script` \| `llm-judge` | `test-script` | Verification method. In `task.md`, 0.9.3's `bench check` and `bench run` refuse `llm-judge` (no runnable verifier entrypoint); a verifier document grades with a model instead ([LLM judge](../tasks/llm-judge.md)). |
+| `type` | `test-script` \| `llm-judge` | `test-script` | Verification method. In `task.md`, 0.10.4 takes `llm-judge` only beside a `test.sh`: without one, `bench check` and `bench run` refuse the task (no runnable verifier entrypoint); with one, the judge grades the task and `test.sh` never runs. A verifier document's `llm-judge` strategy needs no `test.sh` ([LLM judge](../tasks/llm-judge.md)). |
 | `submission_files` | list of text | `[]` | Explicit verifier-recovery contract (submission-files-v1): the absolute paths of the task's submission files, at most 8, literal (no globs), outside /dev, /logs, /proc, /solution, /sys and /tests. Only these regular files are captured and restored; never a whole directory. |
 | `workspace_recovery` | boolean | `false` | Allow verifier-only recovery from captured workspace after transport failure. The task author guarantees all solver changes needed for scoring are inside the workspace and a fresh task image/setup reproduces all other dependencies; no mutable external state. |
 | `timeout_sec` | number (> 0) | `600.0` | Wall-clock budget in seconds for verifier execution. Omitting the field inherits this default; zero, negative, and non-finite budgets are rejected at validation time. |
-| `setup_timeout_sec` (0.10) | number (> 60) |  | Seconds each command that sets up the verifier may take (hardening the sandbox, preparing a separate verifier's runtime); default 180. The run's --verifier-setup-timeout wins over it. It must be more than 60, the time the pytest plugin guard keeps of each command; non-finite values are rejected. |
+| `setup_timeout_sec` | number (> 60) |  | Seconds each command that sets up the verifier may take (hardening the sandbox, preparing a separate verifier's runtime); default 180. The run's --verifier-setup-timeout wins over it. It must be more than 60, the time the pytest plugin guard keeps of each command; non-finite values are rejected. |
 | `env` | mapping of names to text | `{}` |  |
-| `collect` (0.10) | list of tables ([`verifier.collect[]`](#verifiercollect)) | `[]` | Commands run in compose services after the agent's turn and before artifact collection (task.toml [[verifier.collect]]). |
+| `collect` | list of tables ([`verifier.collect[]`](#verifiercollect)) | `[]` | Commands run in compose services after the agent's turn and before artifact collection (task.toml [[verifier.collect]]). |
 | `required_tools` | list of text |  | Complete list of PATH program names whose availability or lookup can affect grading, including subprocesses and later-created helpers. Required when any image PATH entry is omitted by hardening. Every name must already resolve in the trusted verifier PATH; use absolute paths for uploaded/generated helpers. [] declares no required PATH tools. |
 | `optional_tools` | list of text | `[]` | PATH program names used only for optional probes. The task author guarantees that every use tolerates the program being unavailable without changing grading. One found only in a folder the verifier's PATH leaves out is left missing, so a lookup (which, command -v) finds nothing; any other such program gets a refusal stub, and running one invalidates every reward. |
 | `reward_range` | [number, number] |  | Declared [lo, hi] reward contract for this task. Omitted (None) keeps BenchFlow's strict canonical [0.0, 1.0]. A declared range may only WIDEN the canonical range (lo &lt;= 0.0, hi &gt;= 1.0, lo &lt; hi, both finite) so 0 ('did nothing') and 1 ('solved') stay meaningful for every task; e.g. safety-floor benchmarks declare reward_range = [-1.0, 1.0] to score deliberate violations below doing nothing. Applies to the test-script reward contract (reward.txt / reward.json scalar reward, numeric metrics, aggregate results) and the final reward canonicalization gate; LLM-judge rubric scores stay [0, 1]. |
@@ -67,7 +67,7 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 | `sandbox_mode` | `shared` \| `separate` |  | Whether the verifier runs in the agent sandbox ('shared') or a dedicated verifier sandbox ('separate'). |
 | `sandbox` | table, the keys of [`sandbox`](#sandbox) |  | Optional separate verifier sandbox configuration. |
 | `service` | text | `main` | Compose service the test-script verifier runs in. Defaults to 'main' (the agent container). Multi-container (vulhub-style) tasks set this to a target/database service so test.sh can inspect target-side state (RCE markers, DB modifications) rather than only the agent's workspace. The agent's anti-tamper hardening only applies to 'main'; deliberately vulnerable target containers are intentionally not hardened. See #248. |
-| `judge` | table ([`verifier.judge`](#verifierjudge)) |  | LLM-judge configuration (used when type == 'llm-judge'). Read only with `type: llm-judge`, which 0.9.3 refuses in `task.md` ([LLM judge](../tasks/llm-judge.md)). |
+| `judge` | table ([`verifier.judge`](#verifierjudge)) |  | LLM-judge configuration (used when type == 'llm-judge'). Read only with `type: llm-judge`, which 0.10.4 runs from `task.md` only when the verifier folder also has a `test.sh` ([LLM judge](../tasks/llm-judge.md)). |
 | `memory` | table ([`verifier.memory`](#verifiermemory)) |  | Memory-space scoring fixtures. |
 | `hardening` | table ([`verifier.hardening`](#verifierhardening)) |  | Per-task verifier hardening opt-outs. |
 | `pytest_plugins` | list of text | `[]` | pytest11 plugin names to allow under PYTEST_DISABLE_PLUGIN_AUTOLOAD=1. Container-side auto-discovery handles most cases; this is the explicit fallback for plugins that discovery cannot see (e.g. ctrf, playwright). |
@@ -86,7 +86,7 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `model` | text | `claude-sonnet-5-5` | Judge model identifier. Provider is routed from the prefix (claude-* / gpt-* / gemini-*). 0.9.3 defaults to `claude-sonnet-4-6`. |
+| `model` | text | `claude-sonnet-5-5` | Judge model identifier. Provider is routed from the prefix (claude-* / gpt-* / gemini-*). |
 | `rubric_path` | text | `tests/rubric.toml` | Path to the rubric file, relative to the task directory. Both rubric.toml (native) and rubric.json (Harvey LAB style) are supported. |
 | `input_dir` | text | `/app` | Directory inside the sandbox holding the agent's deliverables. Its contents are downloaded and shown to the judge. |
 | `input_type` | `deliverables` | `deliverables` | What the judge evaluates. Only 'deliverables' (agent output files) is supported; trajectory judging is not available at verify time. |
@@ -111,8 +111,8 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 |---|---|---|---|
 | `prompt_prefix` | text |  | Optional run-specific policy text prepended to each resolved task prompt. Intended for generic harness constraints such as benchmark integrity rules; must not contain task-specific solution content. |
 | `timeout_sec` | number (> 0) |  | Wall-clock budget in seconds for the agent harness. Omitting the field gives the agent no limit of its own: the rollout's whole deadline bounds it (as in 0.7.11) unless the caller passes a timeout; zero, negative, and non-finite budgets are rejected at validation time, matching verifier.timeout_sec. |
-| `token_budget` (0.10) | integer (> 0) |  | The most tokens a trial's model calls may use, input (cached included) plus output, subagents' calls included. BenchFlow's model proxy refuses the next call once they are spent and the agent is stopped (benchflow.trial_budget). A run's --token-budget replaces it. |
-| `turn_budget` (0.10) | integer (> 0) |  | The most model calls (turns) a trial may make through BenchFlow's model proxy, subagents' and side calls included; the proxy refuses the next one and the agent is stopped. A run's --turn-budget replaces it. |
+| `token_budget` | integer (> 0) |  | The most tokens a trial's model calls may use, input (cached included) plus output, subagents' calls included. BenchFlow's model proxy refuses the next call once they are spent and the agent is stopped (benchflow.trial_budget). A run's --token-budget replaces it. |
+| `turn_budget` | integer (> 0) |  | The most model calls (turns) a trial may make through BenchFlow's model proxy, subagents' and side calls included; the proxy refuses the next one and the agent is stopped. A run's --turn-budget replaces it. |
 | `user` | text or integer |  | Account (name or numeric id) the agent's commands run under. |
 | `network_mode` | `no-network` \| `public` \| `allowlist` \| `denylist` |  | Optional agent-specific network policy override. |
 | `allowed_hosts` | list of text |  | Hostnames reachable when network_mode='allowlist'. |
@@ -126,7 +126,7 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 | `blocked_urls` | list of text |  | URL prefixes the agent cannot reach when network_mode='denylist'; scheme optional, query ignored |
 | `blocked_hosts` | list of text |  | Hostnames (and their subdomains) the agent cannot reach when network_mode='denylist' |
 | `build_timeout_sec` | number | `600.0` |  |
-| `setup_timeout_sec` (0.10) | number (> 0) |  | Seconds BenchFlow may take to give the workspace to the sandbox user before the agent or oracle starts (default 600). The run's --sandbox-setup-timeout, when named, wins over it, longer or shorter. Raise it for a workspace with many files, such as a large node_modules. |
+| `setup_timeout_sec` | number (> 0) |  | Seconds BenchFlow may take to give the workspace to the sandbox user before the agent or oracle starts (default 600). The run's --sandbox-setup-timeout, when named, wins over it, longer or shorter. Raise it for a workspace with many files, such as a large node_modules. |
 | `docker_image` | text |  | Prebuilt image name; legacy SkillsBench tasks may use image. Also read as `image`. |
 | `os` | `linux` \| `windows` | `linux` | Operating system the task's container runs. |
 | `cpus` | integer | `1` |  |
@@ -222,7 +222,7 @@ The header is YAML between two `---` lines at the top of `task.md`; the instruct
 | `source` | text | required |  |
 | `destination` | text |  |  |
 | `exclude` | list of text | `[]` |  |
-| `service` (0.10) | text |  | The compose service to collect this artifact from (the task.toml format's sidecar artifacts): None or 'main' is the agent's own container; any other names a service of the task's compose file, needs a sandbox that runs compose services and an absolute source, and is read from that service's own filesystem. |
+| `service` | text |  | The compose service to collect this artifact from (the task.toml format's sidecar artifacts): None or 'main' is the agent's own container; any other names a service of the task's compose file, needs a sandbox that runs compose services and an absolute source, and is read from that service's own filesystem. |
 
 #### `agents.roles.*`
 
@@ -267,19 +267,19 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 
 ### Run config
 
-`bench run --config FILE` reads a whole run from a YAML file of these keys. It needs `tasks_dir` or `source`; a flag given beside it wins over its key; `sandbox` is read as `environment`; and a key not in this table is refused, with the closest one. The flag column names the flag that sets the same thing, and the help is that flag's. A key new since 0.9.3 has `(0.10)` after it.
+`bench run --config FILE` reads a whole run from a YAML file of these keys. It needs `tasks_dir` or `source`; a flag given beside it wins over its key; `sandbox` is read as `environment`; and a key not in this table is refused, with the closest one. The flag column names the flag that sets the same thing, and the help is that flag's. A key new since 0.10.4 has `(0.10)` after it.
 
 | Key | Flag | Default | Help |
 |---|---|---|---|
-| `accept_deviations` (0.10) | `--accept-deviations` (0.10) |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
+| `accept_deviations` | `--accept-deviations` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
 | `agent` | `--agent` | `claude-agent-acp` | Agent: claude, codex, gemini, … (bench agents), oracle (the task's reference solution) or nop (does nothing) |
 | `agent_env` | `--agent-env` | `{}` | Agent env var (KEY=VALUE) |
 | `agent_env_keys` |  | `[]` |  |
 | `agent_idle_timeout` | `--agent-idle-timeout` | `600` | Abort a prompt when the agent is silent this long: seconds, or 90s, 10m, 1h; 0, none or null turns it off and leaves the task's wall-clock timeout (default: 10m, 30m at effort xhigh or max) |
 | `agent_idle_timeout_sec` | `--agent-idle-timeout` | `600` | Abort a prompt when the agent is silent this long: seconds, or 90s, 10m, 1h; 0, none or null turns it off and leaves the task's wall-clock timeout (default: 10m, 30m at effort xhigh or max) |
-| `allow_cloud_credential_file` (0.10) | `--allow-cloud-credential-file` (0.10) |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `allow_cloud_credential_file` | `--allow-cloud-credential-file` |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 | `allow_cloud_metadata` | `--allow-cloud-metadata` |  | Let the agent reach the cloud metadata endpoints under an open network (no block; each trial records the opt-out), and grant a task's own allow_cloud_metadata key, which lifts the block for every process of its trials. Without it the agent starts only once the block is proven on, and a task that sets that key is refused before it starts |
-| `allow_task_processes_with_credentials` (0.10) | `--allow-task-processes-with-credentials` (0.10) |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `allow_task_processes_with_credentials` | `--allow-task-processes-with-credentials` |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
 | `base_image_override` | `--base-image-override` |  | Rewrite task Dockerfile FROM images on the runtime task copy. Use only for reproducing runs whose base image moved namespaces. |
 | `budget` | `--max-cost-usd`, `--max-sandbox-seconds`, `--max-tokens`, `--max-rollouts` |  | A table of `max_cost_usd`, `max_sandbox_seconds`, `max_tokens`, `max_rollouts`. |
 | `build_concurrency` | `--build-concurrency` |  | Max concurrent docker image builds. Defaults to --concurrency. Set lower (e.g. 8) when --concurrency is high to avoid overwhelming the docker daemon with parallel builds. |
@@ -292,7 +292,7 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `dataset_name` |  |  |  |
 | `dataset_task_digests` |  | `{}` |  |
 | `dataset_version` |  |  |  |
-| `effort_pin` (0.10) | `--effort-pin` (0.10) |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
+| `effort_pin` | `--effort-pin` |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
 | `environment` | `--sandbox` | `docker` | Sandbox: docker, remote-docker, daytona, modal, apple-container, or agentcore |
 | `environment_manifest` | `--environment-manifest` |  | Environment-plane manifest applied to every rollout: a path to an environment.toml, OR a 'name@version' registry spec resolved via $BENCHFLOW_ENV_REGISTRY when set, else the built-in registry shipped with benchflow (env0@prod, env0@outage). The manifest-declared stateful environment is provisioned, gated on readiness, and torn down. |
 | `exclude` | `--exclude` | `[]` | Skip these task names; repeatable (e.g. --exclude quantum-numerical-simulation) |
@@ -301,10 +301,10 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `fresh_install` | `--fresh-install` | `false` | Install the model proxy and the agent in every trial instead of starting from their cached image layers (same as BENCHFLOW_FRESH_INSTALL=1) |
 | `harness` | `--harness` | `acp` | How the agent runs: acp (default, its ACP adapter) or native (its own CLI in headless JSON mode; claude-agent-acp and codex-acp) |
 | `include` | `--include` | `[]` | Only run these task names; repeatable (e.g. --include jax-computing-basics --include data-to-d3) |
-| `integrity` | `--integrity` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent scores 0 when its reward check doesn't complete (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
+| `integrity` | `--integrity` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent has no reward when its provenance check fails (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
 | `job_mode` |  | `parallel-independent` |  |
 | `jobs_dir` | `--jobs-dir` | `jobs` | Output directory (default jobs); a plain run resumes its latest job |
-| `keep_sandbox` (0.10) | `--keep-sandbox` (0.10) | `never` | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
+| `keep_sandbox` | `--keep-sandbox` | `never` | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
 | `loop_strategy` | `--loop-strategy` |  | Harness loop strategy, e.g. 'verify-retry:k=3,feedback=names', 'self-review:k=3', or 'single-shot' (default). verify-retry re-prompts with filtered soft-verifier feedback; self-review re-prompts the agent to critique its OWN work (no verifier signal); both loop until the soft verifier passes or k retries are spent. |
 | `max_retries` | `--retry-attempts` | `2` | Retries per task after a retryable failure (overrides the default of 2) |
 | `model` | `--model` |  | Model id for the agent, e.g. claude-haiku-5-5 (none for oracle and nop) |
@@ -315,12 +315,12 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `retry_from_checkpoint` | `--retry-from-checkpoint` |  | on-failure, on-timeout, or both: when a trial fails or times out, fork one retry from its last --checkpoints snapshot, verified the same way. The trial's reward is kept; the retry's is reported next to it (result.json retry block, summary checkpoint_retries). |
 | `retry_prompt` | `--retry-prompt` |  | Prompt for the retry, replacing the prompts after the checkpoint (the default). '@instruction' is the task instruction, '@verifier_feedback' the failed trial's reward and verifier output tail. |
 | `retry_resume_session` | `--retry-resume-session` | `false` | The retry resumes the failed trial's conversation at the checkpoint (ACP session/load; Claude Code) instead of a fresh session. |
-| `reviewer` | `--reviewer-agent`, `--reviewer-model`, `--reviewer-reasoning-effort`, `--reviewer-sandbox`, `--reviewer-timeout-sec`, `--reviewer-idle-timeout`, `--reviewer-storage-mb` (0.10), `--reviewer-memory-mb` (0.10), `--reviewer-setup-timeout` (0.10), `--reviewer-evidence-timeout` (0.10), `--reviewer-concurrency`, `--reviewer-image`, `--reviewer-agent-env`, `--reviewer-open-network`, `--reviewer-pdf-tools` (0.10), `--reviewer-submitted-file-rule` (0.10), `--reviewer-criterion-evidence` (0.10) |  | A table of `agent`, `model`, `reasoning_effort`, `environment`, `timeout_sec`, `idle_timeout_sec`, `storage_mb`, `memory_mb`, `setup_timeout_sec`, `evidence_timeout_sec`, `concurrency`, `image`, `agent_env`, `open_network`, `pdf_tools`, `submitted_file_rule`, `criterion_evidence`. |
+| `reviewer` | `--reviewer-agent`, `--reviewer-model`, `--reviewer-reasoning-effort`, `--reviewer-sandbox`, `--reviewer-timeout-sec`, `--reviewer-idle-timeout`, `--reviewer-storage-mb`, `--reviewer-memory-mb`, `--reviewer-setup-timeout`, `--reviewer-evidence-timeout`, `--reviewer-concurrency`, `--reviewer-image`, `--reviewer-agent-env`, `--reviewer-open-network`, `--reviewer-pdf-tools`, `--reviewer-submitted-file-rule`, `--reviewer-criterion-evidence` |  | A table of `agent`, `model`, `reasoning_effort`, `environment`, `timeout_sec`, `idle_timeout_sec`, `storage_mb`, `memory_mb`, `setup_timeout_sec`, `evidence_timeout_sec`, `concurrency`, `image`, `agent_env`, `open_network`, `pdf_tools`, `submitted_file_rule`, `criterion_evidence`. |
 | `sample_seed` | `--sample-seed` |  | Seed for the --n-tasks random sample |
 | `sandbox_locked_paths` |  |  |  |
 | `sandbox_setup_timeout` | `--sandbox-setup-timeout` | `120` | Seconds for sandbox setup before the agent; wins over sandbox.setup_timeout_sec (default: that, else 600) |
 | `sandbox_user` | `--sandbox-user` | `agent` | Sandbox user (null for root) |
-| `scoped_credentials` (0.10) | `--scoped-credential` (0.10) |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `scoped_credentials` | `--scoped-credential` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
 | `seeds` | `--seeds` |  | Seeded rollouts: run every task once per seed, e.g. 0-4 or 0,3,7 (tasks in a task format that writes seeded variants, such as embodied tasks). summary.json gets pass@k and variance per task. |
 | `self_gen_no_internet` | `--self-gen-no-internet` | `false` | Disable web tools for the self-generated run |
 | `separate_verifier` | `--separate-verifier` | `false` | Run each verifier in a fresh sandbox built from the verifier image that receives only the frozen workspace, declared artifacts and /logs/artifacts, as if every task set \[verifier].sandbox_mode = 'separate'. Docker, remote-docker, Daytona and Modal. |
@@ -328,13 +328,13 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `skill_creator_dir` | `--skill-creator-dir` |  | Path to skill-creator or a skills root containing it |
 | `skill_mode` | `--skill-mode` | `no-skill` | Skill mode: no-skill, with-skill, or self-gen |
 | `skills_dir` | `--skills-dir` |  | Skills directory to deploy |
-| `skip_install` |  | `false` |  |
+| `skip_install` | `--skip-agent-install` (0.10) | `false` | Use the agent harness already installed in the sandbox image |
 | `source` | `--source-path`, `--source-ref`, `--source-repo` |  | A GitHub folder, a table of `path`, `ref`, `repo`. |
 | `source_provenance` |  |  |  |
 | `tasks_dir` | `--tasks-dir` |  | Local tasks directory |
 | `timeout_multiplier` | `--timeout-multiplier` |  | Scale every task's agent time budget (task.md agent.timeout_sec), e.g. 2.0 |
-| `token_budget` (0.10) | `--token-budget` (0.10) |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
-| `turn_budget` (0.10) | `--turn-budget` (0.10) |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
+| `token_budget` | `--token-budget` |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
+| `turn_budget` | `--turn-budget` |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
 | `usage_proxy` |  |  | No longer supported: a config with it is refused. Use `usage_tracking`. |
 | `usage_proxy_advertised_base_url` |  |  | No longer supported: a config with it is refused. Use `usage_tracking`. |
 | `usage_proxy_bind_host` |  |  | No longer supported: a config with it is refused. Use `usage_tracking`. |
@@ -342,12 +342,12 @@ The keys BenchFlow reads: `compat`, `environment`, `evidence`, `nudges`, `prompt
 | `usage_proxy_url` |  |  | No longer supported: a config with it is refused. Use `usage_tracking`. |
 | `usage_tracking` | `--usage-tracking` |  | Telemetry-enforcement policy: auto, required, or off. The LiteLLM proxy is always used for routable agents (usage, cost, and llm_trajectory.jsonl are always captured); this flag only controls whether trusted telemetry is required. |
 | `verifier_sandbox` | `--verifier-sandbox` | `task` | task (default: each task's own choice) or separate: every verifier in a fresh sandbox with only the workspace and the declared artifacts; a task that cannot run there refuses the run. |
-| `verifier_setup_timeout` (0.10) | `--verifier-setup-timeout` (0.10) |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
+| `verifier_setup_timeout` | `--verifier-setup-timeout` |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
 | `warm_pool` | `--warm-pool` |  | Docker: how many sandboxes to prepare ahead of their trial's turn, beyond the --concurrency running ones (0 to --concurrency; default 1, or 0 when --concurrency is 1) |
 
 ### YAML job config
 
-A run config with `agents:` and `datasets:` (or a `tasks:` list) is a YAML job config: it runs every agent on every dataset, `n_attempts` times each. Its top-level keys: `agent_idle_timeout`, `agent_idle_timeout_sec`, `agent_setup_timeout_multiplier`, `agent_timeout_multiplier`, `agents`, `allow_cloud_credential_file` (0.10), `allow_cloud_metadata`, `allow_task_processes_with_credentials` (0.10), `base_image_override`, `codex_apps_policy`, `context_root`, `datasets`, `environment`, `environment_build_timeout_multiplier`, `exclude`, `exclude_tasks`, `excludes`, `extra_instruction_paths`, `extra_instructions`, `fresh_install`, `harness`, `include`, `include_tasks`, `includes`, `integrity`, `job_name`, `jobs_dir`, `metrics`, `n_attempts`, `n_concurrent_trials`, `orchestrator`, `quiet`, `reasoning_effort`, `reviewer`, `sandbox_locked_paths`, `sandbox_setup_timeout`, `sandbox_user`, `scoped_credentials` (0.10), `self_gen_no_internet`, `separate_verifier`, `separate_verifier_include`, `skill_creator_dir`, `skill_mode`, `skills_dir`, `tasks`, `timeout_multiplier`, `usage_proxy`, `usage_proxy_advertised_base_url`, `usage_proxy_bind_host`, `usage_proxy_port`, `usage_proxy_url`, `usage_tracking`, `verifier_sandbox`, `verifier_setup_timeout` (0.10), `verifier_timeout_multiplier`. An agent entry takes `concurrency_group`, `env`, `harness`, `model_name`, `n_concurrent`, `name`, `reasoning_effort`, `skip_install`; a dataset entry `exclude_task_names`, `n_tasks`, `path`, `task_names`. A setting BenchFlow can't honour exactly is refused when the file loads, unless it holds its default:
+A run config with `agents:` and `datasets:` (or a `tasks:` list) is a YAML job config: it runs every agent on every dataset, `n_attempts` times each. Its top-level keys: `agent_idle_timeout`, `agent_idle_timeout_sec`, `agent_setup_timeout_multiplier`, `agent_timeout_multiplier`, `agents`, `allow_cloud_credential_file`, `allow_cloud_metadata`, `allow_task_processes_with_credentials`, `base_image_override`, `codex_apps_policy`, `context_root`, `datasets`, `environment`, `environment_build_timeout_multiplier`, `exclude`, `exclude_tasks`, `excludes`, `extra_instruction_paths`, `extra_instructions`, `fresh_install`, `harness`, `include`, `include_tasks`, `includes`, `integrity`, `job_name`, `jobs_dir`, `metrics`, `n_attempts`, `n_concurrent_trials`, `orchestrator`, `quiet`, `reasoning_effort`, `reviewer`, `sandbox_locked_paths`, `sandbox_setup_timeout`, `sandbox_user`, `scoped_credentials`, `self_gen_no_internet`, `separate_verifier`, `separate_verifier_include`, `skill_creator_dir`, `skill_mode`, `skills_dir`, `tasks`, `timeout_multiplier`, `usage_proxy`, `usage_proxy_advertised_base_url`, `usage_proxy_bind_host`, `usage_proxy_port`, `usage_proxy_url`, `usage_tracking`, `verifier_sandbox`, `verifier_setup_timeout`, `verifier_timeout_multiplier`. An agent entry takes `concurrency_group`, `env`, `harness`, `model_name`, `n_concurrent`, `name`, `reasoning_effort`, `skip_install`; a dataset entry `exclude_task_names`, `n_tasks`, `path`, `task_names`. A setting BenchFlow can't honour exactly is refused when the file loads, unless it holds its default:
 
 | Key | Instead |
 |---|---|
@@ -361,9 +361,9 @@ A run config with `agents:` and `datasets:` (or a `tasks:` list) is a YAML job c
 
 ## Files BenchFlow writes
 
-The JSON documents BenchFlow writes, one section per schema file in [`schemas/`](./schemas/), with each document's top-level fields. A schema or field new since 0.9.3 has `(0.10)` after it.
+The JSON documents BenchFlow writes, one section per schema file in [`schemas/`](./schemas/), with each document's top-level fields. A schema or field new since 0.10.4 has `(0.10)` after it.
 
-### benchflow-assessment-event.v1.schema.json (0.10)
+### benchflow-assessment-event.v1.schema.json
 
 **One append-only event for a hash-bound blinded pairwise assessment**
 
@@ -384,7 +384,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-assessment-event.v1.schema.j
 | `payload` | object | yes |  |
 | `event_sha256` | object (digest) | yes |  |
 
-### benchflow-assessment-label.v1.schema.json (0.10)
+### benchflow-assessment-label.v1.schema.json
 
 **The deterministic label an assessment sidecar's events reduce to**
 
@@ -526,7 +526,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-comparison.v2.schema.json`. 
 | `rows` | array of object (ComparisonRowExport) | yes |  |
 | `schema_minor` | integer | no | optional fields added within schema_version; see the changelog |
 | `schema_version` | integer | no |  |
-| `scoring` (0.10) | object or null | no | the scoring rule's figures for each side on the tasks both ran, the gap b - a with its 95% interval paired by task, its warnings, and each side's mixed settings (2.1) |
+| `scoring` | object or null | no | the scoring rule's figures for each side on the tasks both ran, the gap b - a with its 95% interval paired by task, its warnings, and each side's mixed settings (2.1) |
 | `summary` | object (ComparisonSummaryExport) | yes |  |
 | `vary` | array of string | yes |  |
 
@@ -573,14 +573,27 @@ Identifier: `https://benchflow.ai/schemas/benchflow-job.v2.schema.json`. File: [
 | `path` | string | yes |  |
 | `schema_minor` | integer | no | optional fields added within schema_version; see the changelog |
 | `schema_version` | integer | no |  |
-| `scoring` (0.10) | object or null | no | the scoring rule's figures over every trial and the trials split by setting, as summary.json's scoring block (2.1) |
+| `scoring` | object or null | no | the scoring rule's figures over every trial and the trials split by setting, as summary.json's scoring block (2.1) |
 | `solve_rates` | object (SolveRatesExport) or null | no | agent runs (controls left out, unless every trial is one); default ks and success rule |
 | `summary` | object or null | no | the job's summary.json |
 | `timing_totals` | object | no | seconds per timing phase, summed over agent runs (1.1) |
 | `trials` | array of object (TrialExport) | yes |  |
 | `trials_cost_incomplete` | integer or null | no | trials whose cost_usd was priced from some of their calls only (usage_incomplete), so cost_usd is a floor when this is not 0; summary.json's name for the same count. Null in a document below minor 2, which did not count them (2.2) |
 
-### benchflow-model-call.v1.schema.json (0.10)
+### benchflow-layer-record.v1.schema.json (0.10)
+
+**Trial install-layer record**
+
+One entry in config.json's layers or sandbox.json's install_layers.layers, or verifier_layer in verifier-sandbox.json. Records for trials that installed without a layer can omit the identity.
+
+Identifier: `https://benchflow.ai/schemas/benchflow-layer-record.v1.schema.json`. File: [`schemas/benchflow-layer-record.v1.schema.json`](./schemas/benchflow-layer-record.v1.schema.json).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `digest` | string | no | Layer identity. Docker uses SHA-256 and Daytona uses the first 128 bits of SHA-256. Prefer this field when reading a record. |
+| `key` | string | no | Unprefixed layer identity in older trial artifacts. |
+
+### benchflow-model-call.v1.schema.json
 
 **One model call (trajectory/model-calls.jsonl)**
 
@@ -614,7 +627,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-model-call.v1.schema.json`. 
 | `top_p` | number or null | yes |  |
 | `truncated` | boolean or null | yes |  |
 
-### benchflow-model-call.v2.schema.json (0.10)
+### benchflow-model-call.v2.schema.json
 
 **One model call (trajectory/model-calls.jsonl)**
 
@@ -650,7 +663,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-model-call.v2.schema.json`. 
 | `top_p` | number or null | yes |  |
 | `truncated` | boolean or null | yes |  |
 
-### benchflow-model-call.v3.schema.json (0.10)
+### benchflow-model-call.v3.schema.json
 
 **One model call (trajectory/model-calls.jsonl)**
 
@@ -687,7 +700,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-model-call.v3.schema.json`. 
 | `top_p` | number or null | yes |  |
 | `truncated` | boolean or null | yes |  |
 
-### benchflow-model-calls.v1.schema.json (0.10)
+### benchflow-model-calls.v1.schema.json
 
 **A trial's model calls, totalled (model-calls.json)**
 
@@ -764,7 +777,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-rollout-stream.v1.schema.jso
 | `group_complete` | boolean or null | yes | group_size only: true when the group filled; false on a withheld record whose group was still short when the stream ended. |
 | `replaces` | string or null | no | rollout_path of the earlier attempt of the same trial that this rollout replaces (an Evaluation's retry or resume re-run); that attempt is not a sample. |
 | `retried` | boolean | no | group_size only: true when a later attempt replaced this rollout before its group formed; it joins no group. |
-| `withheld` (0.10) | string | no | group_size only, and only on a record the stream withheld: why its group may not reach the trainer (short, unscored, no model calls: a member's run never reached the model, or tokens: some members lack the token sequence the others have). The stream itself never yields such a record. |
+| `withheld` | string | no | group_size only, and only on a record the stream withheld: why its group may not reach the trainer (short, unscored, no model calls: a member's run never reached the model, or tokens: some members lack the token sequence the others have). The stream itself never yields such a record. |
 
 ### benchflow-run-summary.v1.schema.json
 
@@ -824,7 +837,7 @@ Identifier: `https://benchflow.ai/schemas/benchflow-run-summary.v2.schema.json`.
 | `stopped` | boolean | no | the run was stopped (Ctrl-C, SIGTERM): the counts are over the trials that finished first, and no gate was applied |
 | `timed_out` | integer | yes | trials whose agent timed out (scored or not) |
 | `total` | integer | yes |  |
-| `verifier_errored` | integer | yes |  |
+| `verifier_errored` | integer | yes | Ungraded verifier errors, including infra_refused and task-attributed no_usable_reward. The latter also count in failed. Solution refusals count only in failed. |
 
 ### benchflow-training-signal.v1.schema.json
 
@@ -889,3 +902,4 @@ Identifier: `https://benchflow.ai/schemas/benchflow-trial.v1.schema.json`. File:
 | `verifier` | object (VerifierExport) or null | yes |  |
 | `verifier_error` | string or null | yes |  |
 | `verifier_error_category` | string or null | yes |  |
+| `verifier_status` (0.10) | string or null | no | infra_refused is unscored and eligible for retry. no_usable_reward has a null reward and counts in failed and every score without a verifier retry. Task-attributed missing grades also count in verifier_errored. See verifier_error for attribution. |

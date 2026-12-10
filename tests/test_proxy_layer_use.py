@@ -464,7 +464,7 @@ class TestRolloutAsks:
         rollout._record_proxy_layer_use()
         assert _config_layers(rollout)[PROXY] == {
             "status": "hit",
-            "key": "d" * 64,
+            "digest": "sha256:" + "d" * 64,
             "install": "from layer",
         }
 

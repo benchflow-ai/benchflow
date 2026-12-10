@@ -645,3 +645,58 @@ def test_the_hook_runs_on_the_copy_and_is_checked_after(monkeypatch, tmp_path):
     sandbox.freeze_launch()
     assert _launched(sandbox)["services"]["main"]["environment"] == {"HOOKED": "1"}
     assert "HOOKED" not in (task / "environment" / "docker-compose.yaml").read_text()
+
+
+@pytest.mark.parametrize("mask", [0o022, 0o077])
+def test_sibling_build_context_uses_portable_modes(tmp_path, mask):
+    """#479: a sibling build context and its read-only bind have separate modes."""
+    import stat
+
+    old = os.umask(mask)
+    try:
+        task = _compose_task(
+            tmp_path / "task",
+            """
+services:
+  main:
+    build:
+      context: ../payload
+      dockerfile: ../environment/Dockerfile
+      additional_contexts:
+        extras: ../extra
+    volumes:
+      - ../payload:/inputs:ro
+""",
+        )
+        for name in ("payload", "extra"):
+            folder = task / name
+            folder.mkdir()
+            (folder / "data").write_text(name)
+            (folder / "run").write_text("#!/bin/sh\n")
+        (task / "rules").mkdir()
+        (task / "rules" / "ignore").write_text("generated/\n")
+        (task / "payload" / ".dockerignore").symlink_to("../rules/ignore")
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        subprocess.run(["git", "add", "task"], cwd=tmp_path, check=True)
+        subprocess.run(
+            ["git", "update-index", "--chmod=+x", "task/payload/run", "task/extra/run"],
+            cwd=tmp_path,
+            check=True,
+        )
+        sandbox = _from_task(task).inner
+    finally:
+        os.umask(old)
+    main = _launched(sandbox)["services"]["main"]
+    build = main["build"]
+    context = Path(build["context"])
+    assert (context / ".dockerignore").read_text() == "generated/\n"
+    for directory in (context, Path(build["additional_contexts"]["extras"])):
+        assert stat.S_IMODE((directory / "run").stat().st_mode) == 0o755
+        assert directory.is_relative_to(sandbox._staged.root)
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o755
+        assert stat.S_IMODE((directory / "data").stat().st_mode) == 0o644
+    assert (context / build["dockerfile"]).read_bytes() == (
+        task / "environment/Dockerfile"
+    ).read_bytes()
+    bind = next(v for v in main["volumes"] if v["target"] == "/inputs")
+    assert stat.S_IMODE((Path(bind["source"]) / "data").stat().st_mode) == 0o666 & ~mask

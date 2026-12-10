@@ -38,6 +38,7 @@ import httpx
 import yaml
 
 from benchflow._root_only import root_only_path_check, root_only_tree_check
+from benchflow._secrets_file import file_values, runtime_parent
 from benchflow._utils import staged_secrets
 from benchflow._utils import timing_spans as _timing_spans
 from benchflow._utils.text import describe_exception
@@ -71,6 +72,7 @@ from benchflow.agents.registry import (
 from benchflow.providers.litellm_bedrock_preflight import (
     BEDROCK_PATCH_PREFLIGHT_SOURCE,
     BedrockPatchPreflightError,
+    _host_python_for_litellm,
     preflight_host_bedrock_patch,
     preflight_sandbox_bedrock_patch,
     route_requires_bedrock_patch,
@@ -124,6 +126,7 @@ from benchflow.usage_tracking import UsageTrackingConfig, usage_unavailable
 if TYPE_CHECKING:
     from benchflow._proxy_zygote import ProxyProcess
     from benchflow.contracts.planes import LiveUsageGateway
+    from benchflow.providers._docker_proxy_forwarder import DockerProxyForwarder
     from benchflow.providers.runtime import ProviderRuntime
 
 logger = logging.getLogger(__name__)
@@ -220,6 +223,7 @@ class LiteLLMEndpoint:
 
     agent_base_url: str
     local_base_url: str
+    unix_socket: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -956,6 +960,7 @@ class HostLiteLLMProcess(LiteLLMProcess):
         self.session_id = session_id
         self.agent_name = agent_name
         self.trajectory: Trajectory | None = None
+        self.forwarder: DockerProxyForwarder | None = None
 
     @property
     def base_url(self) -> str:
@@ -1029,22 +1034,24 @@ class HostLiteLLMProcess(LiteLLMProcess):
 
     async def stop(self, *, retry_later: bool = False) -> None:
         del retry_later  # the host's own log can always be read
-        await self._stop_live_capture()
-        await _await_log_stable(
-            self._log_size, requested=self._requested, logged=self._all_logged
-        )
-        if self.process.poll() is None:
-            self.process.terminate()
+        try:
             try:
-                await asyncio.to_thread(self.process.wait, 10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                await asyncio.to_thread(self.process.wait, 10)
-        _HOST_PROXY_PROCESSES.pop(self.process, None)
-        await _capture_to_thread(self._load_callback_log)
-        await _capture_to_thread(self._reconcile_live_capture)
-        with contextlib.suppress(Exception):
-            shutil.rmtree(self.runtime_dir, ignore_errors=True)
+                await self._stop_live_capture()
+                await _await_log_stable(
+                    self._log_size, requested=self._requested, logged=self._all_logged
+                )
+            finally:
+                try:
+                    if self.forwarder is not None:
+                        with contextlib.suppress(Exception):
+                            await self.forwarder.stop()
+                finally:
+                    await _terminate_host_proxy(self.process)
+            await _capture_to_thread(self._load_callback_log)
+            await _capture_to_thread(self._reconcile_live_capture)
+        finally:
+            _remove_host_runtime(self.runtime_dir)
+            _HOST_PROXY_PROCESSES.pop(self.process, None)
 
     def _log_size(self) -> int:
         try:
@@ -1113,7 +1120,7 @@ class HostLiteLLMProcess(LiteLLMProcess):
                 text = path.read_text()[-4000:]
                 if text.strip():
                     chunks.append(f"{label}: {text.strip()}")
-        return "\n".join(chunks)
+        return staged_secrets.mask_run("\n".join(chunks))
 
 
 @dataclass(frozen=True)
@@ -2266,11 +2273,18 @@ def _sitecustomize_source(
     )
 
 
+def _write_private_file(path: Path, text: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(text)
+
+
 def _write_runtime_files(
     runtime_dir: Path,
     *,
     config: dict[str, object],
     lazy_start: bool = False,
+    write_config: bool = True,
 ) -> tuple[Path, Path, Path]:
     runtime_dir.mkdir(parents=True, exist_ok=True)
     callback_path = runtime_dir / f"{_CALLBACK_MODULE}.py"
@@ -2298,7 +2312,8 @@ def _write_runtime_files(
             Path(__file__).with_name("litellm_lazy_start.py").read_text()
         )
     sitecustomize_path.write_text(_sitecustomize_source(config, lazy_start=lazy_start))
-    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+    if write_config:
+        _write_private_file(config_path, yaml.safe_dump(config, sort_keys=False))
     return config_path, callback_path, patch_path
 
 
@@ -2338,7 +2353,17 @@ async def _poll_host_health(
     # One client for every poll: making one (its TLS context) costs about
     # 10 ms of the event loop, and the zygote's proxy is polled every 5 ms
     # while the sandbox starts beside it (SPEED-FIX).
-    async with httpx.AsyncClient(timeout=2.0) as client:
+    socket_path = process.endpoint.unix_socket
+    transport = (
+        httpx.AsyncHTTPTransport(
+            uds=f"/proc/{process.process.pid}/cwd/{socket_path.name}"
+        )
+        if socket_path
+        else None
+    )
+    async with httpx.AsyncClient(
+        timeout=2.0, transport=transport, trust_env=False
+    ) as client:
         while loop.time() - start < deadline_s:
             if process.process.poll() is not None:
                 raise RuntimeError(
@@ -2381,6 +2406,8 @@ def _proxy_process_env(source: dict[str, str], runtime_dir: str) -> dict[str, st
         PYTHONSAFEPATH="1",
         PYTHONNOUSERSITE="1",
         LITELLM_LOCAL_MODEL_COST_MAP="True",
+        FASTAPI_OTEL_AUTO_CONFIGURE="false",
+        OTEL_SDK_DISABLED="true",
         **DOTENV_OFF,
     )
     return env
@@ -2428,6 +2455,103 @@ def _daemon_proxy(
         return ProxyProcess(Path(path), response["pid"])
 
 
+async def _terminate_host_proxy(
+    process: subprocess.Popen[bytes] | ProxyProcess,
+) -> None:
+    try:
+        if process.poll() is not None:
+            return
+        with contextlib.suppress(ProcessLookupError):
+            process.terminate()
+        try:
+            await asyncio.to_thread(process.wait, 5)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await asyncio.to_thread(process.wait, 5)
+    finally:
+        if isinstance(process, subprocess.Popen) and process.stdin is not None:
+            # Close the private proxy's lease even if the wait was cancelled.
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+
+
+def _launch_host_proxy(
+    *,
+    executable: str,
+    args: list[str],
+    runtime_dir: Path,
+    endpoint: LiteLLMEndpoint,
+    env: dict[str, str],
+    private: bool,
+    work_dir: Path,
+    config_text: str,
+    adc_json: str | None,
+) -> tuple[subprocess.Popen[bytes] | ProxyProcess, dict[str, str]]:
+    if private:
+        from benchflow.agents.launch_env import host_credential_env_names
+
+        withheld = _provider_secret_env_names() | host_credential_env_names()
+        clean = {
+            name: value
+            for name, value in env.items()
+            if name in os.environ
+            and value == os.environ[name]
+            and name not in withheld
+            and name not in file_values()
+            and name not in ("LITELLM_MASTER_KEY", "BENCHFLOW_EFFORT_PIN")
+        }
+        # -I keeps user Python paths out of the private bootstrap. The patch
+        # preflight still needs the runtime's path, without provider inputs.
+        clean = _proxy_process_env(clean, str(work_dir))
+        command = [
+            _host_python_for_litellm(executable, env=clean),
+            "-I",
+            str(Path(__file__).with_name("_private_proxy_bootstrap.py")),
+            str(work_dir),
+        ]
+    else:
+        clean = env
+        command = [executable, *args]
+        parent = _daemon_proxy(
+            env=env, runtime_dir=runtime_dir, args=args, executable=executable
+        )
+        if parent is not None:
+            return parent, clean
+
+    with (
+        (work_dir / "stdout.log").open("ab") as stdout,
+        (work_dir / "stderr.log").open("ab") as stderr,
+    ):
+        child = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE if private else subprocess.DEVNULL,
+            stdout=stdout,
+            stderr=stderr,
+            env=clean,
+            cwd=runtime_dir,
+        )
+    if private:
+        assert child.stdin is not None
+        try:
+            payload = {
+                "env": env,
+                "args": args,
+                "unix_socket": endpoint.unix_socket is not None,
+                "config": config_text,
+                "adc": adc_json,
+            }
+            child.stdin.write((json.dumps(payload) + "\n").encode())
+            # Keep the pipe open as a controller-lifetime lease.
+            child.stdin.flush()
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError):
+                child.kill()
+            child.wait()
+            raise
+    return child, clean
+
+
 async def _start_host_litellm(
     *,
     route: LiteLLMRoute,
@@ -2436,119 +2560,132 @@ async def _start_host_litellm(
     environment: str,
     session_id: str,
     agent_name: str,
+    sandbox: Any | None = None,
 ) -> HostLiteLLMProcess:
     staged_secrets.register("proxy master key", master_key)
-    runtime_dir = Path(tempfile.mkdtemp(prefix="benchflow-litellm-"))
-    # A fresh extras venv belongs to this process, including on failed start.
-    # Build it before writing config, which holds the master key.
+    parent = runtime_parent()
+    private = parent is not None
+    runtime_dir = Path(
+        tempfile.mkdtemp(
+            prefix="bf-proxy-" if private else "benchflow-litellm-", dir=parent
+        )
+    )
+    process = None
+    forwarder = None
+    work_dir = runtime_dir
     try:
+        if private:
+            work_dir = Path(tempfile.mkdtemp(prefix="benchflow-proxy-work-"))
+            (runtime_dir / "work").symlink_to(work_dir, target_is_directory=True)
+        # The private secrets tmpfs holds only the small config and socket.
         litellm_executable = await _host_litellm_for(
-            proxy_install(route.provider_name), venv_root=runtime_dir
+            proxy_install(route.provider_name), venv_root=work_dir
         )
-    except BaseException:
-        shutil.rmtree(runtime_dir, ignore_errors=True)
-        raise
-    log_path = runtime_dir / "callback.jsonl"
-    stdout_path = runtime_dir / "stdout.log"
-    stderr_path = runtime_dir / "stderr.log"
-    port = _find_free_port()
-    bind = await asyncio.to_thread(_host_bind_address, environment)
-    config = litellm_proxy_config(route, master_key=master_key)
-    config_path, _, _ = _write_runtime_files(
-        runtime_dir, config=config, lazy_start=_proxy_lazy_start()
-    )
-    env = dict(os.environ)
-    # The effort pin is the run's alone: never one left in BenchFlow's own
-    # environment (benchflow.effort_pin).
-    env.pop("BENCHFLOW_EFFORT_PIN", None)
-    env.update(agent_env)
-    if route.upstream_model.startswith("vertex_ai/"):
-        adc_json = env.pop("GOOGLE_APPLICATION_CREDENTIALS_JSON", None)
-        if adc_json:
-            adc_path = runtime_dir / "application_default_credentials.json"
-            adc_path.write_text(adc_json)
-            adc_path.chmod(0o600)
-            env["GOOGLE_APPLICATION_CREDENTIALS"] = str(adc_path)
-    env = _proxy_process_env(env, str(runtime_dir))
-    env.update(
-        {
-            "PYTHONPATH": str(runtime_dir),
-            "PYTHONSAFEPATH": "1",
-            "PYTHONNOUSERSITE": "1",
-            "LITELLM_MASTER_KEY": master_key,
-            "BENCHFLOW_LITELLM_LOG_PATH": str(log_path),
-            **_route_env(route),
-            **_native_passthrough_env(route, env),
-            **_served_models_env(config),
-            **_PROXY_DOCS_DISABLE_ENV,
-        }
-    )
-    stdout = stdout_path.open("ab")
-    stderr = stderr_path.open("ab")
-    try:
-        process = _daemon_proxy(
-            env=env,
-            runtime_dir=runtime_dir,
-            args=["--config", str(config_path), "--host", bind, "--port", str(port)],
+        log_path = work_dir / "callback.jsonl"
+        if private and environment == "docker":
+            from benchflow.providers._docker_proxy_forwarder import DockerProxyForwarder
+            from benchflow.sandbox.docker import DockerSandbox
+
+            if not sys.platform.startswith("linux") or not isinstance(
+                sandbox, DockerSandbox
+            ):
+                raise RuntimeError(
+                    "--secrets-file needs a local Docker sandbox on Linux."
+                )
+            socket_path = runtime_dir / "proxy.sock"
+            endpoint = LiteLLMEndpoint("", "http://localhost", socket_path)
+            forwarder = DockerProxyForwarder(sandbox, socket_path)
+            bind, port = "127.0.0.1", 0
+        else:
+            port = _find_free_port()
+            bind = await asyncio.to_thread(_host_bind_address, environment)
+            endpoint = _agent_endpoint_for_environment(port, environment, bind)
+        config = litellm_proxy_config(route, master_key=master_key)
+        _write_runtime_files(
+            work_dir,
+            config=config,
+            lazy_start=_proxy_lazy_start(),
+            write_config=not private,
+        )
+        config_path = runtime_dir / "config.yaml"
+        adc_json = None
+        env = dict(os.environ)
+        # Never inherit an effort pin left in BenchFlow's own environment.
+        env.pop("BENCHFLOW_EFFORT_PIN", None)
+        env.update(agent_env)
+        if route.upstream_model.startswith("vertex_ai/"):
+            adc_json = env.pop("GOOGLE_APPLICATION_CREDENTIALS_JSON", None)
+            if adc_json:
+                adc_path = runtime_dir / "application_default_credentials.json"
+                if not private:
+                    _write_private_file(adc_path, adc_json)
+                env["GOOGLE_APPLICATION_CREDENTIALS"] = str(adc_path)
+        env = _proxy_process_env(env, str(work_dir))
+        env.update(
+            {
+                "LITELLM_MASTER_KEY": master_key,
+                "BENCHFLOW_LITELLM_LOG_PATH": str(log_path),
+                **_route_env(route),
+                **_native_passthrough_env(route, env),
+                **_served_models_env(config),
+                **_PROXY_DOCS_DISABLE_ENV,
+            }
+        )
+        process, launch_env = _launch_host_proxy(
             executable=litellm_executable,
-        ) or subprocess.Popen(
-            [
-                litellm_executable,
-                "--config",
-                str(config_path),
-                "--host",
-                bind,
-                "--port",
-                str(port),
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=stdout,
-            stderr=stderr,
+            args=["--config", str(config_path), "--host", bind, "--port", str(port)],
+            runtime_dir=runtime_dir,
+            endpoint=endpoint,
             env=env,
-            cwd=runtime_dir,
+            private=private,
+            work_dir=work_dir,
+            config_text=yaml.safe_dump(config, sort_keys=False) if private else "",
+            adc_json=adc_json,
         )
-    finally:
-        stdout.close()
-        stderr.close()
-    _HOST_PROXY_PROCESSES[process] = runtime_dir
-    if host_proxy_ahead():
-        _prewarm_litellm_import()
-    runner = HostLiteLLMProcess(
-        route=route,
-        process=process,
-        runtime_dir=runtime_dir,
-        endpoint=_agent_endpoint_for_environment(port, environment, bind),
-        log_path=log_path,
-        stdout_path=stdout_path,
-        stderr_path=stderr_path,
-        session_id=session_id,
-        agent_name=agent_name,
-    )
-    try:
+        _HOST_PROXY_PROCESSES[process] = runtime_dir
+        if host_proxy_ahead():
+            _prewarm_litellm_import()
+        runner = HostLiteLLMProcess(
+            route=route,
+            process=process,
+            runtime_dir=runtime_dir,
+            endpoint=endpoint,
+            log_path=log_path,
+            stdout_path=work_dir / "stdout.log",
+            stderr_path=work_dir / "stderr.log",
+            session_id=session_id,
+            agent_name=agent_name,
+        )
         with _timing_spans.span(_timing_spans.PROXY_HEALTH_WAIT):
             await _poll_host_health(runner)
         if route_requires_bedrock_patch(route):
-            # Fail closed before the agent launches when the Bedrock 4.8+
-            # thinking patch did not activate (#602).
             await asyncio.to_thread(
                 preflight_host_bedrock_patch,
-                env=env,
+                env=launch_env,
                 litellm_executable=litellm_executable,
                 effort_models=(route.upstream_model,),
             )
+        if forwarder is not None:
+            base_url = await forwarder.start()
+            runner.endpoint = LiteLLMEndpoint(
+                base_url, "http://localhost", endpoint.unix_socket
+            )
+            runner.forwarder = forwarder
     except BaseException:
-        # A proxy that never became healthy still holds provider credentials and
-        # an on-disk config with the master key — tear it down, don't leak it.
-        with contextlib.suppress(Exception):
-            if process.poll() is None:
-                process.terminate()
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    await asyncio.to_thread(process.wait, 5)
-                if process.poll() is None:
-                    process.kill()
-        with contextlib.suppress(Exception):
-            shutil.rmtree(runtime_dir, ignore_errors=True)
-        _HOST_PROXY_PROCESSES.pop(process, None)
+        try:
+            try:
+                if forwarder is not None:
+                    with contextlib.suppress(Exception):
+                        await forwarder.stop()
+            finally:
+                if process is not None:
+                    await _terminate_host_proxy(process)
+        finally:
+            _remove_host_runtime(runtime_dir)
+            if work_dir != runtime_dir:
+                shutil.rmtree(work_dir, ignore_errors=True)
+            if process is not None:
+                _HOST_PROXY_PROCESSES.pop(process, None)
         raise
     logger.info("LiteLLM proxy listening on %s", runner.base_url)
     return runner
@@ -2562,6 +2699,14 @@ _HOST_PROXY_PROCESSES: dict[subprocess.Popen[bytes] | ProxyProcess, Path] = {}
 # A forked child inherits the registry but not the proxies: only the process
 # that started them stops them.
 _HOST_PROXY_OWNER_PID = os.getpid()
+
+
+def _remove_host_runtime(runtime_dir: Path) -> None:
+    work = runtime_dir / "work"
+    with contextlib.suppress(OSError):
+        if work.is_symlink():
+            shutil.rmtree(work.readlink(), ignore_errors=True)
+    shutil.rmtree(runtime_dir, ignore_errors=True)
 
 
 def _stop_host_proxies_at_exit() -> None:
@@ -2580,7 +2725,7 @@ def _stop_host_proxies_at_exit() -> None:
             except subprocess.TimeoutExpired:
                 process.kill()
         with contextlib.suppress(Exception):
-            shutil.rmtree(runtime_dir, ignore_errors=True)
+            _remove_host_runtime(runtime_dir)
 
 
 atexit.register(_stop_host_proxies_at_exit)
@@ -2970,7 +3115,7 @@ def reserve_host_proxy(
     would not start one (a sandbox proxy, no proxy, a key of the caller's)
     or the pool is off. Never raises: ensure_litellm_runtime reports, when
     the agent connects, whatever stops the proxy."""
-    if not host_proxy_ahead():
+    if not host_proxy_ahead() or runtime_parent() is not None:
         return None
     try:
         asyncio.get_running_loop()
@@ -4009,6 +4154,13 @@ def _apply_litellm_agent_env(
     # ...) are not provider secrets the wiring drops: admit only the proxy key.
     updated = agent_launch_env(agent, route.requested_model, updated)
     _assert_proxy_isolated(agent, updated, master_key=master_key)
+    private = file_values()
+    if private:
+        values = {value for value in private.values() if value}
+        if any(value in values for value in updated.values()):
+            raise RuntimeError(
+                "A --secrets-file value would reach the sandbox through the agent environment."
+            )
     return updated
 
 
@@ -4492,7 +4644,12 @@ async def ensure_litellm_runtime(
             )
         else:
             claimed = None
-            if not disallow_web_tools and not agent_env.get(LITELLM_MASTER_KEY_ENV):
+            private = runtime_parent() is not None
+            if (
+                not private
+                and not disallow_web_tools
+                and not agent_env.get(LITELLM_MASTER_KEY_ENV)
+            ):
                 # The proxy the trial reserved when its sandbox started, if it
                 # is of this launch (_HostProxyPool); it has its own key.
                 claimed = await _claim_host_proxy(
@@ -4516,6 +4673,7 @@ async def ensure_litellm_runtime(
                     environment=environment,
                     session_id=session_id,
                     agent_name=agent,
+                    **({"sandbox": sandbox} if private else {}),
                 )
     except BedrockPatchPreflightError:
         raise
@@ -4528,6 +4686,18 @@ async def ensure_litellm_runtime(
                 "BenchFlow never sends provider traffic directly, so this is fatal."
             ),
         )
+
+    try:
+        launch_env = _apply_litellm_agent_env(
+            agent=agent,
+            agent_env=agent_env,
+            route=route,
+            base_url=server.base_url,
+            master_key=master_key,
+        )
+    except BaseException:
+        await server.stop()
+        raise
 
     from benchflow.providers.runtime import ProviderRuntime
 
@@ -4559,16 +4729,7 @@ async def ensure_litellm_runtime(
         server.start_live_capture(
             live_trajectory_path, preceding_trajectories=preceding
         )
-    return (
-        _apply_litellm_agent_env(
-            agent=agent,
-            agent_env=agent_env,
-            route=route,
-            base_url=new_runtime.base_url,
-            master_key=master_key,
-        ),
-        new_runtime,
-    )
+    return launch_env, new_runtime
 
 
 def _budget_used(runtimes: Iterable[Any]) -> dict[str, int]:

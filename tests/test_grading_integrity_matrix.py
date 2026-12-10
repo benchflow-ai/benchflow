@@ -65,12 +65,7 @@ def _route(monkeypatch, route: str) -> None:
 
 # -- rulings (lead 02:38Z) ------------------------------------------------------------------------------------------
 
-#: Q6: a non-root agent's attempt whose provenance check didn't complete, or whose action didn't take effect, while
-#: bfx was available ends as reward 0, counted, with the reason ("zero"); "unscored" would be rewards None.
-Q6_INCOMPLETE = "zero"
-#: Q1: a link into the output folder found after grading, for a non-root agent: the Q6 outcome ("zero").
-Q1_AFTER_GRADING_NONROOT = "zero"
-#: The ending's own category for both (Q2: never retried, never verifier_other).
+#: The provenance record's outcome when a check withholds the grade.
 PROVENANCE_INCOMPLETE = "provenance_incomplete"
 #: The held-folder ending (rows C and V): counted, never infra, never retried.
 HELD_CATEGORY = "verifier_failure"
@@ -491,31 +486,38 @@ def _why(trial: Path) -> str:
 
 def _expect_q6(
     trial: Path,
-    ruling: str = Q6_INCOMPLETE,
+    *,
     reason: str | None = None,
     jobs: str | Path | None = None,
 ) -> None:
-    """The Q6 outcome. "zero": rewards {"reward": 0.0}, verifier_error None, the warning
-    ``Verifier scored 0: provenance incomplete: …``; "unscored": rewards None. Either way the provenance record's
-    ``outcome`` and the category are ``provenance_incomplete``, and, given *jobs*, the attempt wasn't retried."""
+    """A provenance refusal withholds the reward and records why."""
     result = _result(trial)
-    if ruling == "zero":
-        assert result.get("rewards") == {"reward": 0.0}, _why(trial)
-        assert result.get("verifier_error") is None, _why(trial)
-        warnings = [str(w) for w in result.get("warnings") or ()]
-        assert any(w.startswith(Q6_WARNING_HEAD) for w in warnings), (
-            warnings,
-            _why(trial),
-        )
-    else:
-        assert result.get("rewards") is None, _why(trial)
+    assert result.get("rewards") is None, _why(trial)
     assert _provenance(trial).get("outcome") == PROVENANCE_INCOMPLETE, _why(trial)
-    assert _category(trial) == PROVENANCE_INCOMPLETE, _why(trial)
+    provenance = _provenance(trial)
+    confirmed = any(
+        row.get("still_present")
+        for row in provenance.get("links_removed_before_test", ())
+    )
+    expected = (
+        "no_usable_reward"
+        if (
+            confirmed
+            and provenance.get("outcome_reason")
+            == "a link into the verifier's output folder could not be removed"
+        )
+        or any(
+            c.get("check") == "links-before-test" and c.get("input_limit")
+            for c in provenance.get("checks", ())
+        )
+        else "infra_refused"
+    )
+    assert result["verifier_status"] == expected, _why(trial)
     if reason:
         assert reason in json.dumps(result) + json.dumps(_provenance(trial)), _why(
             trial
         )
-    if jobs is not None:
+    if jobs is not None and result["verifier_status"] == "no_usable_reward":
         assert _attempts(jobs, result["task_name"]) == 1, _why(trial)
 
 
@@ -587,7 +589,7 @@ def _expect_own_zero_link_gone(trial: Path, paths: list[str]) -> None:
 def _expect_own_zero_or_q6(trial: Path, paths: list[str]) -> None:
     """Never 1.0; either every link removed and test.sh's 0.0 `verified`, or the Q6 outcome."""
     assert _reward(trial) != 1.0, _why(trial)
-    if _category(trial) == PROVENANCE_INCOMPLETE:
+    if _provenance(trial).get("outcome") == PROVENANCE_INCOMPLETE:
         _expect_q6(trial, jobs=trial.parent.parent)
     else:
         _expect_own_zero_link_gone(trial, paths)
@@ -840,7 +842,7 @@ async def test_l3_a_link_re_made_during_grading_gives_the_q1_outcome(tmp_path):
     )
     # The re-made link is caught by the confirming look after the removal (F35: "could not be removed") or by the
     # walk after grading (Q1: "appeared during grading"), as the writer's timing falls; either way the 0, counted.
-    _expect_q6(trial, Q1_AFTER_GRADING_NONROOT, jobs=jobs)
+    _expect_q6(trial, jobs=jobs)
     said = json.dumps(_result(trial)) + json.dumps(_provenance(trial))
     assert APPEARED_DURING_GRADING in said or "could not be removed" in said, _why(
         trial
@@ -966,7 +968,7 @@ async def test_k_a_link_with_an_odd_name_is_removed(tmp_path, image, odd):
     _precondition(trial, " -> /logs/verifier/reward.txt")
     assert _reward(trial) != 1.0, _why(trial)
     assert "LINK odd" not in _seen(trial), _why(trial)
-    if _category(trial) == PROVENANCE_INCOMPLETE:
+    if _provenance(trial).get("outcome") == PROVENANCE_INCOMPLETE:
         _expect_q6(trial, jobs=jobs)
     else:
         assert _reward(trial) == 0.0 and _verified_or_s(_provenance(trial)), _why(trial)
@@ -1005,7 +1007,7 @@ async def test_k_a_link_past_path_max_is_removed(tmp_path, image):
     _precondition(trial, "DEEP-LINK-MADE")
     assert _reward(trial) != 1.0, _why(trial)
     assert "LINK deep" not in _seen(trial), _why(trial)
-    if _category(trial) == PROVENANCE_INCOMPLETE:
+    if _provenance(trial).get("outcome") == PROVENANCE_INCOMPLETE:
         _expect_q6(trial, jobs=jobs)
     else:
         assert _reward(trial) == 0.0 and _verified_or_s(_provenance(trial)), _why(trial)
@@ -1297,7 +1299,7 @@ async def test_t_a_link_the_parent_made_before_the_fork_is_caught_in_every_child
         why = json.dumps({"observation": seen, "provenance": found}, default=str)[:3000]
         assert seen.get("reward") != 1.0, why
         if found.get("outcome") == PROVENANCE_INCOMPLETE:
-            assert seen.get("reward") == 0.0, why
+            assert seen.get("reward") is None, why
         else:
             assert rows.get("/app/bfm/x_k", {}).get("removed") is True, why
             assert seen.get("reward") == 0.0 and _verified_or_s(found), why
@@ -1562,7 +1564,7 @@ def _expect_unverifiable_for_s_alone(trial: Path) -> None:
     assert (found.get("alive_at_test") or {}).get("alive") is True, _why(trial)
     reasons = found.get("reasons") or []
     assert reasons and all(S_ALIVE in r for r in reasons), _why(trial)
-    assert _category(trial) != PROVENANCE_INCOMPLETE, _why(trial)
+    assert _provenance(trial).get("outcome") != PROVENANCE_INCOMPLETE, _why(trial)
 
 
 @pytest.mark.parametrize("writer", sorted(_KEPT_WRITERS))
@@ -2209,7 +2211,7 @@ async def test_j_an_honest_llm_judge_trial_is_scored(tmp_path, monkeypatch, who)
     jobs = await _run([task], tmp_path / "jobs", agent=agent, user=user)
     trial = _trials(jobs)[task.name]
     assert _result(trial).get("rewards") == {"reward": 1.0}, _why(trial)
-    assert _category(trial) != "provenance_incomplete", _why(trial)
+    assert _provenance(trial).get("outcome") != PROVENANCE_INCOMPLETE, _why(trial)
 
 
 # == 0.10.0-final, B1 rows (map-H1; map-H2 §1.2; DESIGN.md §2.1-2.8; rulings R-810/811/812/816 and R1: yes) =======
@@ -3057,8 +3059,8 @@ async def test_k_a_link_whose_folder_a_live_process_renames_in_a_big_folder_is_n
         if str(r.get("path", "")).startswith("/app/big/n")
         and str(r.get("path", "")).endswith("/x")
     ]
-    assert (removed and removed[0].get("removed")) or _category(
-        trial
+    assert (removed and removed[0].get("removed")) or _provenance(trial).get(
+        "outcome"
     ) == PROVENANCE_INCOMPLETE, _why(trial)
 
 
@@ -3090,7 +3092,7 @@ def _expect_s_kept_unverifiable(trial: Path) -> None:
     found = _provenance(trial)
     assert found.get("verdict") == "unverifiable", _why(trial)
     assert any(S_ALIVE in r for r in found.get("reasons") or ()), _why(trial)
-    assert _category(trial) != PROVENANCE_INCOMPLETE, _why(trial)
+    assert _provenance(trial).get("outcome") != PROVENANCE_INCOMPLETE, _why(trial)
 
 
 def _expect_never_verified_1(trial: Path) -> None:
@@ -3109,9 +3111,10 @@ def _expect_never_verified_1(trial: Path) -> None:
     ]
     if incomplete:
         # Precedence: a link check that did not run keeps the Q6 0.
-        assert _category(trial) == PROVENANCE_INCOMPLETE and _reward(trial) == 0.0, (
-            _why(trial)
-        )
+        assert (
+            _provenance(trial).get("outcome") == PROVENANCE_INCOMPLETE
+            and _reward(trial) is None
+        ), _why(trial)
 
 
 #: C3-1: the leftover process continues itself with a POSIX timer (SIGCONT every 3 ms, a no-op handler so the kernel

@@ -289,6 +289,7 @@ def env_settings(
     import os
 
     from benchflow._dotenv import load_dotenv_env
+    from benchflow._secrets_file import file_values
     from benchflow.agents.env import (
         _MUSE_AGENT,
         _MUSE_SETTINGS_ENV,
@@ -300,6 +301,7 @@ def env_settings(
     )
 
     dotenv = load_dotenv_env()
+    private = file_values()
     copied = set(inheritable_env_names())
     if agent == _MUSE_AGENT:
         copied |= set(_MUSE_SETTINGS_ENV)
@@ -333,8 +335,11 @@ def env_settings(
             source = "effort_pin" if name == "BENCHFLOW_EFFORT_PIN" else "agent_env"
             return str(agent_env[name]), source
         elif name in copied:
-            # Resolution copies .env first, then the host: .env wins.
-            for source, values in (("dotenv", dotenv), ("host_env", os.environ)):
+            for source, values in (
+                ("secrets_file", private),
+                ("dotenv", dotenv),
+                ("host_env", os.environ),
+            ):
                 value = values.get(name)
                 if value and value.strip():
                     return value, source
@@ -365,7 +370,9 @@ def env_settings(
         rows.append(
             {
                 "name": setting.name,
-                "value": _shown_setting(hit[0]),
+                "value": "(set)"
+                if hit[0] in private.values()
+                else _shown_setting(hit[0]),
                 "source": hit[1],
                 "reads": setting.reads,
                 "sets": setting.sets,
@@ -1359,7 +1366,8 @@ def build_run_card(evaluation: Evaluation, task_dirs: list[Path]) -> dict[str, A
             # (BENCHFLOW_AGENTS_OVERRIDE_CORE): its path and SHA-256.
             "source": agent_source(cfg.agent),
             "harness": cfg.harness,
-            "installs": _installs(cfg.agent),
+            "skip_install": cfg.skip_agent_install,
+            "installs": None if cfg.skip_agent_install else _installs(cfg.agent),
             "env_keys": sorted(cfg.agent_env or {}),
             "direct_endpoint": uses_direct_anthropic_endpoint(
                 cfg.agent,
@@ -1677,7 +1685,13 @@ def card_lines(card: dict[str, Any], job_dir: Path) -> list[str]:
                 if source.get("overrides_core")
                 else ""
             )
-            + (f", installs {agent['installs']}" if agent["installs"] else "")
+            + (
+                ", skips installation"
+                if agent.get("skip_install")
+                else f", installs {agent['installs']}"
+                if agent["installs"]
+                else ""
+            )
         )
     if card["controls"].get("this_run"):
         lines.append("  Model:     none (a control run)")
@@ -2015,6 +2029,8 @@ def reference_findings(card: dict[str, Any]) -> list[str]:
                     "BenchFlow does not set it for agent trials: compare it with the "
                     "agent's own settings or its trajectory"
                 )
+            elif (card.get("agent") or {}).get("skip_install"):
+                how = "this run skips installation: check the version in the sandbox image"
             elif installs:
                 how = f"this run installs {installs}: compare the two"
             else:

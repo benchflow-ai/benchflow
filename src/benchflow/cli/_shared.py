@@ -566,10 +566,15 @@ def _report_eval_result(result: EvaluationResult, job_dir: Path | None = None) -
         # The score buckets are disjoint: scored = passed + failed. A refusal
         # (the plugin guard's, or no usable reward) stays in as a failure, as
         # in summary.json's score_excl_errors (benchflow.scoring).
-        refused = int(getattr(result, "guard_refused", 0) or 0) + int(
-            getattr(result, "unusable_rewards", 0) or 0
+        rule = getattr(result, "scoring", None)
+        scored = (
+            rule["n_excl_errors"]
+            if isinstance(rule, dict) and "n_excl_errors" in rule
+            else result.total
+            - total_errors
+            + int(getattr(result, "guard_refused", 0) or 0)
+            + int(getattr(result, "task_unusable_rewards", 0) or 0)
         )
-        scored = result.total - total_errors + refused
         mean_scored = getattr(result, "mean_reward_scored_only", None)
         scored_part = (
             f"; scored only: {result.passed}/{scored} ({result.passed / scored:.1%})"
@@ -955,7 +960,7 @@ def _report_outcomes(
     from collections.abc import Mapping
     from typing import cast
 
-    from benchflow._utils.scoring import classify_score_outcome
+    from benchflow._utils.scoring import counted_score_outcome, is_unusable_reward
     from benchflow.failures import RUST_CODES, _read_result, cause_of, task_dir_finder
     from benchflow.scoring import OUTCOMES, no_score_text
     from benchflow.scoring import outcome as rule_outcome
@@ -981,11 +986,13 @@ def _report_outcomes(
             budget_stops.setdefault(ending[1], []).append(name)
         # The Score line's buckets decide passed and failed. Only the other
         # trials' files are read.
-        outcome = (
-            classify_score_outcome(cast("Mapping[str, Any]", trial))
-            if isinstance(trial, Mapping)
-            else getattr(trial, "score_outcome", None)
-        )
+        if isinstance(trial, Mapping):
+            row = cast("Mapping[str, Any]", trial)
+            outcome = counted_score_outcome(row)
+            reason = row.get("verifier_error")
+        else:
+            outcome = getattr(trial, "score_outcome", None)
+            reason = getattr(trial, "verifier_error", None)
         if outcome in ("passed", "failed"):
             counts[outcome] += 1
             if outcome == "failed" and _scored_zero_by_verifier(trial, job_dir):
@@ -993,23 +1000,23 @@ def _report_outcomes(
                     timed_out.append(name)
                 else:
                     zeroed.append(name)
-            continue
-        # No score: the scoring rule's class, the words `bench results` uses
-        # for the same trial (benchflow.scoring): unscored as a verifier
-        # error or a refusal, or errored, a trial with no verdict among them.
-        data = (
-            cast("Mapping[str, Any]", trial)
-            if isinstance(trial, Mapping)
-            else _read_result(trial)
-        )
-        kind = rule_outcome(data)
-        if kind in ("passed", "failed"):
-            # A record read apart from the Score line's: it had no score there.
-            kind = "errored" if outcome != "verifier_errored" else "verifier_errored"
-        counts[kind] += 1
-        # The Score line's buckets: a trial with no verdict is one of its
-        # errors, a refusal one of its verifier errors.
-        bucket = "errored" if kind in ("errored", "no_verdict") else "unscored"
+            if outcome != "failed" or not is_unusable_reward(reason):
+                continue
+            bucket = "failed"  # Include the reason for the missing grade below.
+        else:
+            data = (
+                cast("Mapping[str, Any]", trial)
+                if isinstance(trial, Mapping)
+                else _read_result(trial)
+            )
+            kind = rule_outcome(data)
+            if kind in ("passed", "failed"):
+                # The record read from disk disagrees with the score line.
+                kind = (
+                    "errored" if outcome != "verifier_errored" else "verifier_errored"
+                )
+            counts[kind] += 1
+            bucket = "errored" if kind in ("errored", "no_verdict") else "unscored"
         cause = cause_of(trial, job_dir=job_dir, task_dir=task_dir(name))
         if cause is not None:
             rollout = (
@@ -1092,7 +1099,7 @@ def _report_outcomes(
             "raise --token-budget or --turn-budget if the task needs more"
         )
     shown_codes: list[str] = []
-    for bucket in ("unscored", "errored"):
+    for bucket in ("failed", "unscored", "errored"):
         for (group_bucket, headline, key), members in groups.items():
             if group_bucket != bucket:
                 continue
@@ -1236,8 +1243,12 @@ def _apply_dotenv_to_process_env() -> None:
     import os
 
     from benchflow._dotenv import load_dotenv_env
+    from benchflow._secrets_file import runtime_parent
     from benchflow.task.compose_env import ALLOW_HOST_ACCESS_VAR
     from benchflow.task.env import ALLOW_TASK_ENV_VAR
+
+    if runtime_parent() is not None:
+        return
 
     for key, value in load_dotenv_env().items():
         if key in (ALLOW_TASK_ENV_VAR, ALLOW_HOST_ACCESS_VAR) or key.startswith(

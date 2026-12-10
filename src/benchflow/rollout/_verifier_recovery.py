@@ -24,14 +24,20 @@ from benchflow._utils.config_override import (
     apply_config_override,
     recorded_overlay,
 )
-from benchflow._utils.reachable_write import ReachablePath, replace_verifier_root
+from benchflow._utils.reachable_write import (
+    ReachablePath,
+    replace_verifier_root,
+)
 from benchflow._utils.scoring import (
     DISK_FULL,
+    NO_USABLE_REWARD,
     VERIFIER_INFRA,
     VERIFIER_TIMEOUT,
     classify_verifier_error,
     is_output_unwritable,
+    is_unusable_reward,
     plugin_guard_error_message,
+    verifier_status,
 )
 from benchflow._utils.task_authoring import task_digest
 from benchflow._utils.text import describe_exception
@@ -337,6 +343,7 @@ def _interrupted_solver_result_locked(rollout: Any, detail: str) -> Any:
             rewards=None,
             verifier_error=message,
             verifier_error_category=VERIFIER_INFRA,
+            verifier_status=result.verifier_status,
             export_error=result.export_error,
         )
         if not (root / "solver.json").exists():
@@ -369,7 +376,7 @@ def _recovery_failure(error: str) -> str:
     preserved-solver tag, so it is classified, persisted and never recovered
     again as one. Any other failure is the recovery's own.
     """
-    if plugin_guard_error_message(error) is not None:
+    if plugin_guard_error_message(error) is not None or is_unusable_reward(error):
         if error.startswith(PRESERVED_SOLVER):
             return error
         return f"{PRESERVED_SOLVER} {error}"
@@ -699,16 +706,13 @@ async def _recover_verifier(
             if paths.verifier_dir.is_dir():
                 paths.verifier_dir.copy_to(attempt / "verifier")
         except Exception as exc:
-            if verifier_infrastructure_failure(exc):
+            if verifier_infrastructure_failure(exc, publishing=True):
                 raise VerifierInfrastructureError(
                     "verifier output capture failed: " + verifier_failure_reason(exc)
                 ) from exc
-            # These entries remain writable by test.sh's user, including
-            # FIFOs and unreadable folders. They cannot discard a verdict.
             warning = "verifier output capture failed: " + describe_exception(exc)
             if error is None:
-                rewards = {"reward": 0.0}
-                warning = "Verifier scored 0: " + warning
+                rewards, error = None, f"{NO_USABLE_REWARD}{warning}"
             logger.warning(warning)
             vars(rollout).setdefault("_warnings", []).append(warning)
             record.setdefault("warnings", []).append(warning)
@@ -826,6 +830,9 @@ def verification_source(root: Path) -> dict:
                 f"{PRESERVED_SOLVER} verifier recovery {record['status']}: {error or 'no verdict'}"
             )
             source["verifier_error_category"] = VERIFIER_INFRA
+    source["verifier_status"] = verifier_status(
+        source["rewards"], source["verifier_error"]
+    )
     source["timing"] = dict(source.get("timing") or {})
     source["timing"]["verifier_recovery"] = (record.get("timing") or {}).get(
         "verifier", 0

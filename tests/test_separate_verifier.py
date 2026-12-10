@@ -841,12 +841,17 @@ async def test_the_clean_control_is_measured_before_the_agent_runs(
 
 
 @pytest.mark.asyncio
-async def test_the_solutions_refused_outputs_score_zero_without_a_verifier_error(
+async def test_the_solutions_refused_outputs_count_as_failure_without_retry(
     tmp_path: Path,
 ) -> None:
-    """End to end: reward 0, no verifier error (so the retry loop keeps the
-    0), no verifier sandbox, and the reason in verifier-sandbox.json."""
+    """A refusal has no grade and stays in the score after retries or resume."""
+    from benchflow._utils.scoring import (
+        NO_USABLE_REWARD,
+        score_summary_fields,
+        verifier_ending_is_final,
+    )
     from benchflow.evaluation import RetryConfig
+    from benchflow.models import RolloutResult
 
     trial, pristine = await _measured_trial(
         tmp_path, _link_declared_output, artifacts=["report.txt"]
@@ -860,16 +865,241 @@ async def test_the_solutions_refused_outputs_score_zero_without_a_verifier_error
         rollout, create_environment=lambda *a: created.append(a), verify=None
     )
 
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None
+    assert error.startswith(NO_USABLE_REWARD)
+    assert "verifier-sandbox/verifier-sandbox.json" in error
+    assert verifier_ending_is_final(error, classify_verifier_error(error))
+    assert not RetryConfig().reruns_verifier_error_on_resume(error)
+    result = RolloutResult("task", rewards=rewards, verifier_error=error)
+    assert result.verifier_status == "no_usable_reward"
+    rows = [
+        {"task_name": "pass", "rewards": {"reward": 1.0}},
+        {
+            "task_name": "task",
+            "rewards": rewards,
+            "verifier_error": error,
+            "error": "agent connection lost",
+        },
+        {
+            "task_name": "infra",
+            "rewards": None,
+            "verifier_error": "separate verifier transfer failed: permission denied",
+        },
+    ]
+    summary = score_summary_fields(rows)
+    assert summary["score_excl_errors_ratio"] == 0.5
+    assert summary["verifier_status_counts"] == {
+        "no_usable_reward": 1,
+        "infra_refused": 1,
+    }
+    assert summary["verifier_refusals"][0]["reason"] == error
+    from benchflow.failures import cause_of
+
+    assert cause_of(rows[1]).fault == "agent"
     assert not created
     assert not RetryConfig().should_retry_verifier_error(error)
     record = json.loads(
         (trial / "verifier-sandbox" / "verifier-sandbox.json").read_text()
     )
     assert record["status"] == "refused"
-    assert record["error"] is None
+    assert record["error"] == error
     assert "is a symlink" in record["refusal"]
     assert record["pristine"] == pristine
+
+
+@pytest.mark.parametrize("entries", [0, 1, None])
+def test_unreadable_log_requires_a_measured_empty_directory(entries):
+    """Guard #475: attribute an unreadable file only with a measured clean directory."""
+    from benchflow.rollout._separate_verifier import _collection_attributable
+
+    logs = "/logs/artifacts"
+    record = {"kind": "logs", "source": logs, "cause": "unreadable_mode"}
+    before = {"logs": logs, "paths": {logs: {"dir": True, "entries": entries}}}
+    assert _collection_attributable(record, {}, before) == (entries == 0)
+    assert not _collection_attributable(record, {}, None)
+
+
+@pytest.mark.parametrize(
+    ("mount", "counted"),
+    [
+        ({"empty": True, "mode": 0o755}, True),
+        ({"empty": True, "mode": 0o000}, False),
+        ({"empty": False, "mode": 0o755}, False),
+        (None, False),
+    ],
+)
+def test_locked_artifact_root_needs_a_clean_pre_turn_mode(mount, counted):
+    """Guard #475 against treating a pre-existing locked mount as the solution's failure."""
+    from benchflow.rollout._separate_verifier import _collection_attributable
+
+    logs = "/logs/artifacts"
+    before = {
+        "logs": logs,
+        "paths": {logs: {"dir": True, "entries": 0}},
+        "mounted_logs": mount,
+    }
+    record = {"kind": "logs", "cause": "unreadable_mode", "root_required_mode": 0o500}
+    assert _collection_attributable(record, {}, before) == counted
+
+
+@pytest.mark.parametrize("solution_refused", [False, True])
+async def test_missing_reward_keeps_concurrent_agent_retry(
+    job_factory, solution_refused
+):
+    """Guard #475 against suppressing a retry or resampling a proven solution refusal."""
+    from unittest.mock import AsyncMock
+
+    from benchflow._utils.scoring import NO_USABLE_REWARD, SOLUTION_TRANSFER_REFUSAL
+    from benchflow.models import RolloutResult
+
+    job, tasks = job_factory(n_tasks=1, max_retries=1)
+    reason = (
+        SOLUTION_TRANSFER_REFUSAL + "artifact" if solution_refused else "missing reward"
+    )
+    first = RolloutResult(
+        "task-0",
+        error="Agent idle for 600s with no new tool call, message, or thought",
+        verifier_error=NO_USABLE_REWARD + reason,
+    )
+    passed = RolloutResult("task-0", rewards={"reward": 1.0})
+    job._run_single_task = AsyncMock(side_effect=[first, passed])
+    kept = await job._run_task(tasks / "task-0")
+    assert kept is (first if solution_refused else passed)
+    assert job._run_single_task.await_count == (1 if solution_refused else 2)
+
+
+@pytest.mark.parametrize(
+    ("attribution", "failed", "verifier_errors", "unscored"),
+    [("solution", 1, 0, 0), ("task", 1, 1, 0), ("infra", 0, 1, 1)],
+)
+async def test_missing_reward_run_exit_depends_on_who_caused_it(
+    job_factory, attribution, failed, verifier_errors, unscored
+):
+    """PR #482: public reports agree on score failures, missing grades and exit."""
+    from unittest.mock import AsyncMock
+
+    import typer
+
+    from benchflow._utils.scoring import (
+        NO_USABLE_REWARD,
+        PROVENANCE_CHECK_FAILED,
+        SOLUTION_TRANSFER_REFUSAL,
+    )
+    from benchflow.cli._output.run_summary import score_cell, summary_document
+    from benchflow.cli.main import _finish_run
+    from benchflow.eval_plan import EvalCreateRequest
+    from benchflow.models import RolloutResult
+
+    errors = {
+        "solution": NO_USABLE_REWARD + SOLUTION_TRANSFER_REFUSAL + "clash",
+        "task": NO_USABLE_REWARD + "empty reward.txt",
+        "infra": PROVENANCE_CHECK_FAILED + "lost walker transport",
+    }
+    job, _ = job_factory()
+    job._run_single_task = AsyncMock(
+        return_value=RolloutResult("task-0", verifier_error=errors[attribution])
+    )
+    result = await job.run()
+    summary = json.loads((result.job_dir / "summary.json").read_text())
+    doc = summary_document(result, result.job_dir)
+    counts = doc["counts"]
+    card = json.loads((result.job_dir / "run-card.json").read_text())
+    for field in ("failed", "unscored", "verifier_errored"):
+        assert card["after_run"]["counts"][field] == counts[field]
+    assert counts["failed"] == result.failed == summary["failed"] == failed
+    assert (
+        counts["verifier_errored"]
+        == result.verifier_errored
+        == summary["verifier_errored"]
+        == verifier_errors
+    )
+    assert counts["unscored"] == summary["unscored"] == unscored
+    assert summary["mean_reward_scored_only_n"] == failed
+    assert ("1 unscored" in score_cell(result)) == bool(unscored)
+    assert ("1 verifier error" in score_cell(result)) == bool(verifier_errors)
+    assert doc["trials"][0]["outcome"] == ("unscored" if unscored else "failed")
+    assert doc["trials"][0]["reward"] is None
+    summary_out = result.job_dir / "export.json"
+    request = EvalCreateRequest(summary_out=summary_out)
+    if verifier_errors:
+        with pytest.raises(typer.Exit) as caught:
+            _finish_run(request, result, result.job_dir)
+        assert caught.value.exit_code == 1
+    else:
+        _finish_run(request, result, result.job_dir)
+    export = json.loads(summary_out.read_text())
+    assert export["failed"] == failed and export["verifier_errored"] == verifier_errors
+
+
+def test_unusable_reward_in_all_aggregate_scores(tmp_path):
+    """Guard #475: keep the same refusal denominator for job, batch, metrics, and seeded results."""
+    from benchflow._utils.scoring import NO_USABLE_REWARD, score_summary_fields
+    from benchflow.batch import Results
+    from benchflow.models import RolloutResult
+
+    rows = [
+        {"task_name": "pass", "rewards": {"reward": 1.0}},
+        {
+            "task_name": "solution",
+            "rewards": None,
+            "verifier_error": NO_USABLE_REWARD + "missing grade",
+        },
+        {
+            "task_name": "infra",
+            "rewards": None,
+            "verifier_error": "separate verifier transfer failed: host",
+        },
+    ]
+    summary = score_summary_fields(rows)
+    assert summary["failed"] == summary["fail"] == 1
+    assert summary["verifier_errored"] == 2
+    assert (
+        summary["score_excl_errors_ratio"] == summary["mean_reward_scored_only"] == 0.5
+    )
+    assert summary["mean_reward_scored_only_n"] == 2
+    results = Results([RolloutResult.from_dict(r) for r in rows])
+    assert results.mean_reward_scored_only == 0.5
+    d = results.denominators(include_controls=True)
+    assert d.pass_rate_scored == d.mean_reward_scored_only == 0.5
+    from benchflow.embodied.rollouts import seed_report
+
+    for seed, row in enumerate(rows):
+        folder = tmp_path / f"task--seed-{seed}__attempt"
+        folder.mkdir()
+        (folder / "result.json").write_text(
+            json.dumps({**row, "task_name": f"task--seed-{seed}"})
+        )
+    seeds = seed_report(tmp_path)["summary"]
+    assert seeds["scored"] == 2
+    assert seeds["mean_reward_scored_only"] == seeds["pass_rate_scored_only"] == 0.5
+    assert results[1].reward is None
+    assert d.outcomes["failed"] == d.outcomes["verifier_errored"] == 1
+    from benchflow._utils.evaluation_results import solve_rate_summary
+    from benchflow.batch import _as_trial
+    from benchflow.metrics import BenchmarkMetrics, TaskMetrics
+    from benchflow.pass_at_k import solve_rates
+
+    rates = solve_rate_summary({r["task_name"]: r for r in rows})["solve_rates"]
+    assert rates["solve_rate_scored_only"] == 0.5
+    at_zero = solve_rates(
+        [_as_trial(r).solve_sample() for r in results], solve_threshold=0
+    )
+    assert at_zero.solve_rate_scored_only == 0.5
+    metrics = BenchmarkMetrics(
+        "bench",
+        "agent",
+        "model",
+        [
+            TaskMetrics(
+                task_name=r.task_name, reward=r.reward, verifier_error=r.verifier_error
+            )
+            for r in results
+        ],
+    )
+    assert metrics.failed == summary["failed"] == 1
+    assert metrics.verifier_errored == summary["verifier_errored"] == 2
+    assert metrics.mean_reward_scored_only_n == 2
+    assert metrics.score_excl_errors == metrics.mean_reward_scored_only == 0.5
 
 
 # --- the verifier sandbox run -------------------------------------------------
@@ -1029,6 +1259,44 @@ async def test_rewards_come_from_the_verifier_sandbox_with_timing_and_record(
     assert record["status"] == "complete"
     assert record["transfer"]["files"] == 3
     assert record["sandbox_seconds"] >= 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["absent", "host"])
+async def test_unavailable_verifier_evidence_never_creates_a_zero(
+    tmp_path, monkeypatch, failure
+):
+    from benchflow.evaluation import RetryConfig
+    from benchflow.rollout import _separate_verifier as sv
+
+    _, workspace, trial = await _agent_trial(tmp_path)
+    task = _task_dir(tmp_path, '[verifier]\nenvironment_mode = "separate"\n')
+    rollout = _fake_rollout(tmp_path, trial, task, str(workspace))
+    box = FakeVerifierSandbox(tmp_path / "verifier-box")
+
+    async def verify(*args, **kwargs):
+        if failure == "absent":
+            return None, None
+        return {"reward": 1.0}, None
+
+    if failure == "host":
+
+        async def denied(*args):
+            raise PermissionError("host denied publication")
+
+        monkeypatch.setattr(sv, "_publish_off_loop", denied)
+
+    rewards, error = await run_separate_verifier(
+        rollout, create_environment=lambda *a: box, verify=verify
+    )
+    assert rewards is None
+    assert (
+        "host denied publication"
+        if failure == "host"
+        else "neither a reward nor a reason"
+    ) in error
+    assert "verifier-sandbox/verifier-sandbox.json" in error
+    assert RetryConfig().should_retry_verifier_error(error)
 
 
 @pytest.mark.asyncio

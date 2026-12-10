@@ -4,9 +4,8 @@ The gateway reads LiteLLM's installed price table (LITELLM_LOCAL_MODEL_COST_MAP)
 The pinned LiteLLM 1.103.3 table has half of these models, at these rates, and
 lacks the other half (Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, GPT-6.1 Sol
 and Terra, GPT-6 Luna, Gemini 4 Argon, MiMo v2.6 Pro and Flash): a route to
-one of those would record no cost. Every rate below was read on 2026-11-04 on
-the vendor's own pricing page and matches LiteLLM main's table at commit
-574f0659 (2026-11-04):
+one of those would record no cost. The original rates were checked on 2026-11-04
+against vendor pricing and LiteLLM main at commit 574f0659.
 
 - Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
   Cache writes are the 5-minute and 1-hour rates. Haiku 5.5 charges more for
@@ -15,9 +14,10 @@ the vendor's own pricing page and matches LiteLLM main's table at commit
   (cached input, 30-minute cache write). OpenAI also prices prompts over 272K
   tokens higher; that tier is not in this snapshot, so such a request is
   under-counted.
-- Google: https://ai.google.dev/gemini-api/docs/pricing, the paid tier.
-  Gemini 4 Argon's rates double on 2026-12-01 and Gemini 3.8 Flash's on
-  2027-01-01 (VALID_THROUGH).
+- Google: https://ai.google.dev/gemini-api/docs/pricing, Standard paid tier.
+  Argon and 3.8 Flash were checked on 2026-12-03. Argon uses the rates
+  effective 2026-12-01. Its alias routes to Carbon at Carbon rates starting
+  2026-12-15. Flash's rates double on 2027-01-01 (VALID_THROUGH).
 - DeepSeek: https://api-docs.deepseek.com/quick_start/pricing, at peak rates.
   Off-peak hours bill half, so a DeepSeek cost is an upper bound.
   ``deepseek-v4-flash`` is a retired name that DeepSeek bills as Flash.
@@ -32,8 +32,8 @@ from __future__ import annotations
 
 from datetime import date
 
-#: The day every rate below was read (the price table's date in a result).
-SNAPSHOT_DATE = "2026-11-04"
+#: The last revision of this price table, as recorded in results.
+SNAPSHOT_DATE = "2026-12-03"
 
 # Only exact vendor/model identities qualify. In particular, a private vLLM
 # deployment or a reseller of one of these models does not inherit vendor rates.
@@ -87,7 +87,7 @@ PRICES: dict[tuple[str, str], dict[str, float]] = {
     ("openai", "gpt-6.1-terra"): _rates(1e-6, 5e-6, 0.05e-6, 1.25e-6),
     ("openai", "gpt-6-luna"): _rates(0.1e-6, 0.5e-6, 0.01e-6, 0.125e-6),
     ("openai", "gpt-5.6-sol"): _rates(4e-6, 20e-6, 0.4e-6, 5e-6),
-    ("gemini", "gemini-4-argon"): _rates(2e-6, 10e-6, 0.1e-6),
+    ("gemini", "gemini-4-argon"): _rates(4e-6, 20e-6, 0.2e-6),
     ("gemini", "gemini-3.8-flash"): _rates(0.75e-6, 3.75e-6, 0.075e-6),
     ("gemini", "gemini-3.5-flash-lite"): _rates(0.3e-6, 2.5e-6, 0.03e-6),
     ("deepseek", "deepseek-flash"): _rates(0.3e-6, 1.2e-6, 0.006e-6),
@@ -99,7 +99,7 @@ PRICES: dict[tuple[str, str], dict[str, float]] = {
 
 # Rates the vendor has announced will change: refresh the entry by this date.
 VALID_THROUGH: dict[tuple[str, str], str] = {
-    ("gemini", "gemini-4-argon"): "2026-11-30",
+    ("gemini", "gemini-4-argon"): "2026-12-14",
     ("gemini", "gemini-3.8-flash"): "2026-12-31",
 }
 

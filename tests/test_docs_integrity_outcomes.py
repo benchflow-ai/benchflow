@@ -1,7 +1,7 @@
 """the guide, the help and errors.md say what the integrity rules do.
 
-``provenance_incomplete`` (an agent user's attempt scores 0 when a check of
-where its reward came from does not complete) and ``integrity_unavailable``
+``provenance_incomplete`` (a non-root agent's reward is withheld when its
+provenance check does not complete) and ``integrity_unavailable``
 (BenchFlow can't check at all: unscored) are named where a reader meets
 them, and no page says the reward never changes or that the image's tools
 are never used.
@@ -51,6 +51,8 @@ def test_each_provenance_fix_names_the_outcome(message):
     fix = _fixes()[_norm(message)]
     assert "`provenance_incomplete`" in fix, fix
     assert "unverifiable for this trial" not in fix, fix
+    if message == PROVENANCE_MESSAGES[0]:
+        assert "`infra_refused`" in fix and "`no_usable_reward`" in fix
 
 
 def test_the_link_walk_fixes_name_benchflow_s_own_gap():

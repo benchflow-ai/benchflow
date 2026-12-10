@@ -359,7 +359,10 @@ def _from_elsewhere(source: str, given: Mapping[str, str]) -> str:
     if source not in _ENV_SOURCES or source in given:
         return ""
     from benchflow._dotenv import load_dotenv_env
+    from benchflow._secrets_file import file_values
 
+    if file_values().get(source):
+        return " (from --secrets-file)"
     if load_dotenv_env().get(source):
         return " (from .env)"
     return " (from the host's environment)"

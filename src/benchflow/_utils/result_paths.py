@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -130,7 +130,9 @@ def is_job_summary(path: Path) -> bool:
     )
 
 
-def iter_task_result_paths(root: Path) -> list[Path]:
+def iter_task_result_paths(
+    root: Path, *, keep: Callable[[Path], bool] | None = None
+) -> list[Path]:
     """Return result files at trial boundaries, excluding reviewer children.
 
     A result below a trial's result or solver checkpoint is an artifact of that
@@ -140,13 +142,26 @@ def iter_task_result_paths(root: Path) -> list[Path]:
     (:data:`SET_ASIDE_DIR`) are not the job's. Corrupt task files are left to
     callers' existing error handling.
     """
+    if keep is None:
+        results = list(root.rglob("result.json"))
+        solvers = list(root.rglob("solver.json"))
+    else:
+        results, solvers = [], []
+        for folder, dirs, files in root.walk():
+            dirs[:] = [
+                name for name in dirs if name != SET_ASIDE_DIR and keep(folder / name)
+            ]
+            for name, found in (("result.json", results), ("solver.json", solvers)):
+                path = folder / name
+                if name in files and keep(path):
+                    found.append(path)
     paths = [
         p
-        for p in sorted(root.rglob("result.json"))
+        for p in sorted(results)
         if not is_set_aside(p, root) and not is_job_summary(p)
     ]
     trial_dirs = {path.parent for path in paths}
-    trial_dirs.update(path.parent for path in root.rglob("solver.json"))
+    trial_dirs.update(path.parent for path in solvers)
     selected: list[Path] = []
     for path in paths:
         if any(parent in trial_dirs for parent in path.parent.parents):

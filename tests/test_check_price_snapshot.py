@@ -17,15 +17,15 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
 
 def test_the_gate_passes_while_every_dated_rate_is_current(capsys):
-    assert main(["--today", "2026-11-30"]) == 0
+    assert main(["--today", "2026-12-14"]) == 0
     assert "current" in capsys.readouterr().out
 
 
 def test_the_gate_names_a_rate_past_its_change(capsys):
-    assert main(["--today", "2026-12-01"]) == 1
+    assert main(["--today", "2026-12-15"]) == 1
     err = capsys.readouterr().err
     assert "gemini/gemini-4-argon" in err
-    assert "2026-11-30" in err
+    assert "2026-12-14" in err
     assert "gemini-3.8-flash" not in err
 
 

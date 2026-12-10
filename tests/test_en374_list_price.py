@@ -18,6 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchflow.providers.pricing_snapshot import SNAPSHOT_DATE
+
 
 def _rollout(metrics: dict, **fields) -> SimpleNamespace:
     base = {
@@ -53,7 +55,7 @@ def test_current_models_have_dated_list_prices(model):
     rates = list_rates(model)
     assert rates is not None
     assert rates.table == SNAPSHOT_TABLE
-    assert rates.table_date == "2026-11-04"
+    assert rates.table_date == SNAPSHOT_DATE
     assert rates.input > 0 and rates.output > rates.input
 
 
@@ -97,7 +99,7 @@ def test_a_codex_login_trial_on_the_native_harness_is_priced():
     assert usage["cost_usd"] == pytest.approx(3.72802)
     assert usage["cost_source"] == "list_price_estimate"
     assert usage["price_source"] == "list_price"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
     assert usage["usage_details"]["cost_estimate"]["models"] == {
         "openai/gpt-6-astra": pytest.approx(3.72802)
     }
@@ -198,7 +200,7 @@ def test_a_mixed_trial_costs_its_proxied_and_login_parts_together():
     login = 1000 * 4e-6 + 100 * 20e-6
     assert usage["cost_usd"] == pytest.approx(0.25 + login)
     assert usage["cost_source"] == "list_price_estimate"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
     assert usage["usage_details"]["cost_estimate"]["provider_response_usd"] == 0.25
 
 
@@ -223,7 +225,7 @@ def test_a_mixed_trial_whose_proxied_part_has_no_price_stays_unpriced():
 @pytest.mark.parametrize(
     ("price_source", "model", "cost_source", "date"),
     [
-        ("litellm", "xiaomi/mimo-v2.6-flash", "list_price_estimate", "2026-11-04"),
+        ("litellm", "xiaomi/mimo-v2.6-flash", "list_price_estimate", SNAPSHOT_DATE),
         ("litellm", "openrouter/moonshotai/kimi-k3", "list_price_estimate", None),
         ("provider", "openrouter/moonshotai/kimi-k3", "provider", None),
     ],

@@ -98,3 +98,89 @@ async def test_a_downloaded_logs_folder_is_never_handed_back(tmp_path: Path) -> 
     await _collect(env, logs, workspace, trial, artifacts=["report.txt"], mounted=False)
     assert env.handed_back == []
     assert (trial / "artifacts" / "report.txt").read_text() == "r\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("owner", [(0, 0), (12345, 12346)])
+async def test_handoff_uses_the_host_owner_seen_by_the_container(owner):
+    """At e5d6aa3f1 the controller's numeric uid meant a subordinate uid on rootless Docker."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from benchflow.sandbox.docker import DockerSandbox
+    from benchflow.sandbox.protocol import ExecResult
+
+    sandbox = SimpleNamespace(
+        _services_are_kept=False,
+        _host_owner_in_sandbox=owner,
+        exec=AsyncMock(return_value=ExecResult(0, "", "")),
+    )
+    await DockerSandbox._chown_to_host_user(sandbox, "/logs/artifacts")
+    assert sandbox.exec.await_args.args == (
+        f"chown {owner[0]}:{owner[1]} /logs/artifacts",
+    )
+
+
+@pytest.mark.asyncio
+async def test_destination_access_error_is_a_transfer_failure(tmp_path, monkeypatch):
+    """A controller lookup error at e5d6aa3f1 blamed a declared source for being a link."""
+    from benchflow._utils.reachable_write import ReachablePath
+
+    logs, workspace, trial = _layout(tmp_path)
+    (workspace / "answer.txt").write_text("good")
+    exists = ReachablePath.exists
+
+    def denied(path):
+        if path.name == "answer.txt":
+            raise PermissionError(13, "cannot inspect destination")
+        return exists(path)
+
+    monkeypatch.setattr(ReachablePath, "exists", denied)
+    manifest = await _collect(
+        LocalTransport(), logs, workspace, trial, artifacts=["answer.txt"]
+    )
+    _, record = manifest["collections"]
+    assert record["status"] == "error"
+    assert "cannot inspect destination" in record["reason"]
+    assert "cause" not in record
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("remapped", [True, False])
+async def test_private_logs_without_declarations_are_handed_to_separate_verifier(
+    tmp_path,
+    remapped,
+):
+    """Guard #480: private logs need a handoff on either kind of bind mount."""
+    logs, workspace, trial = _layout(tmp_path)
+    env = _MountedSandbox(trial / "artifacts")
+    env.private_artifact_copies = remapped
+    await _collect(env, logs, workspace, trial, mounted=True, transfer_to_verifier=True)
+    assert env.handed_back == [(str(logs), True)]
+
+
+@pytest.mark.parametrize(
+    ("mode", "group", "kernel_allows", "refused"),
+    [
+        (0o640, 20, True, False),  # Supplementary controller group can read.
+        (0o604, 20, False, True),  # Group class wins over other-read.
+        (0o600, 30, True, False),  # A named ACL can admit the controller.
+        (0o600, 30, False, True),  # Writer's private leaf on either kind of mount.
+    ],
+)
+def test_foreign_artifact_uses_the_controllers_effective_access(
+    mode, group, kernel_allows, refused
+):
+    """Guard #475 against attributing a readable group or ACL-protected file to the solver."""
+    from unittest.mock import Mock
+
+    from benchflow.rollout._artifacts import _check_inventory_mode, _UnreadableOutput
+
+    info = os.stat_result((stat.S_IFREG | mode, 1, 1, 1, 101, group, 0, 0, 0, 0))
+    path = Mock()
+    path.permits_inventory.return_value = kernel_allows
+    if refused:
+        with pytest.raises(_UnreadableOutput):
+            _check_inventory_mode(path, "note", info, 100, {10, 20})
+    else:
+        _check_inventory_mode(path, "note", info, 100, {10, 20})

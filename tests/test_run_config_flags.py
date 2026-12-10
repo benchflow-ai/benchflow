@@ -61,6 +61,7 @@ SETTINGS: dict[str, list[str]] = {
     # The pin holds the calls to the run's effort, so it comes with one.
     "effort_pin": ["-e", "high", "--effort-pin"],
     "fresh_install": ["--fresh-install"],
+    "skip_agent_install": ["--skip-agent-install"],
     "allow_cloud_metadata": ["--allow-cloud-metadata"],
     "allow_cloud_credential_file": ["--allow-cloud-credential-file"],
     "allow_task_processes_with_credentials": [
@@ -153,6 +154,7 @@ NOT_SETTINGS: dict[str, str] = {
     "targets": "the task folder or repository (a source)",
     "agent": "the agent: _config_file_evaluation applies it with the file's",
     "config_file": "the run config itself",
+    "secrets_file": "a private credential source for the CLI and its workers",
     "tasks_dir": "a source",
     "source_repo": "a source",
     "source_path": "a source",

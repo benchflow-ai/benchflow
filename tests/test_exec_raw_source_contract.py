@@ -248,6 +248,7 @@ PRESENTATION_SINKS = {
     "TaskMdVerifierError",
 }
 PRESENTATION_PARAMETERS = {
+    ("acp/runtime.py", "TransportClosedDiagnostic"): {"stderr_snippet"},
     ("review/evidence.py", "_capture_workspace_with_tar"): {"python_error"},
 }
 

@@ -9,6 +9,7 @@ per-service build are checked on their own.
 
 import hashlib
 import importlib
+import importlib.metadata
 import json
 import os
 import shutil
@@ -78,6 +79,14 @@ class Tree:
             folder.mkdir(parents=True)
         for name in PYTEST_PACKAGES:
             _copy_package(name, self.site)
+        # Pluggy reads its version from the installed distribution during
+        # pytest startup. Keep that metadata with the copied package.
+        pluggy = importlib.metadata.distribution("pluggy")
+        info = self.site / f"pluggy-{pluggy.version}.dist-info"
+        info.mkdir()
+        metadata = pluggy.read_text("METADATA")
+        assert metadata is not None
+        (info / "METADATA").write_text(metadata)
         (self.site / "fakeplug_mod.py").write_text(PLUGIN)
         (self.site / "bf_dep_mod.py").write_text(DEPENDENCY)
         info = self.site / "fakeplug-1.0.dist-info"

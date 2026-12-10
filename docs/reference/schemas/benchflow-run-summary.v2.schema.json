@@ -169,6 +169,7 @@
       "type": "integer"
     },
     "verifier_errored": {
+      "description": "Ungraded verifier errors, including infra_refused and task-attributed no_usable_reward. The latter also count in failed. Solution refusals count only in failed.",
       "title": "Verifier Errored",
       "type": "integer"
     }

@@ -614,3 +614,29 @@ def test_tasks_overlap_reports_exact_overlap(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Task-id overlap: 1" in result.output
     assert "Digest overlap: 1" in result.output
+
+
+def test_published_mean_counts_an_unusable_grade(tmp_path):
+    """Guard #475: include the refusal in the published mean while keeping the missing grade visible."""
+    from benchflow._utils.scoring import NO_USABLE_REWARD
+    from benchflow.eval_artifacts import render_run_summary_markdown
+
+    for name, reward, error in (
+        ("good", 1, None),
+        ("refused", None, NO_USABLE_REWARD + "empty"),
+        ("infra", None, "separate verifier transfer failed: host"),
+    ):
+        path = tmp_path / name
+        path.mkdir()
+        (path / "result.json").write_text(
+            json.dumps(
+                {
+                    "task_name": name,
+                    "rewards": {"reward": reward} if reward is not None else None,
+                    "verifier_error": error,
+                }
+            )
+        )
+    report = render_run_summary_markdown(tmp_path)
+    assert "Mean reward, scored only: 0.500 (n = 2)" in report
+    assert "| refused | — |" in report

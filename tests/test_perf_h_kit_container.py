@@ -35,6 +35,11 @@ pytestmark = [
 IMAGE = "python:3.12-slim"
 # musl, busybox's find and cp, a Python the kit copies.
 MUSL_IMAGE = "python:3.12-alpine"
+# /dev is tmpfs in these containers. On fuse-overlayfs, following the same
+# overlong component in the image filesystem can report ENOENT instead.
+OVERLONG_PATH_LINK = (
+    """ln -s "/dev/$(printf 'x%.0s' $(seq 300))" /usr/local/bin/bf-long"""
+)
 KIT_FILES = (
     f"cd {KIT} && for f in RECORD MANIFEST IMAGE_ENV_OK IMAGE_PYTHON_PATHS.json "
     'IMAGE_PYTHON_PATHS.jsonl; do echo "== $f"; cat "$f" 2>/dev/null; done'
@@ -227,7 +232,7 @@ SCENARIOS = {
     ),
     # (perf-h-r2-review-claude-a.md L-1): a link in a PATH folder whose
     # target has a 300-byte name (ENAMETOOLONG): the image's find decides.
-    "a-link-with-a-too-long-name-in-a-path-folder": "ln -s $(printf 'x%.0s' $(seq 300)) /usr/local/bin/bf-long",
+    "a-link-with-a-too-long-name-in-a-path-folder": OVERLONG_PATH_LINK,
 }
 
 
@@ -304,7 +309,7 @@ MUSL_SCENARIOS = {
         "echo /srv/lib > /etc/bfinc/1.conf && echo /srv/lib > /etc/bfinc/x.conf && "
         "printf 'include /etc/bfinc/[y[:digit:]].conf\\n' >> /etc/ld.so.conf"
     ),
-    "a-link-with-a-too-long-name-in-a-path-folder": "ln -s $(printf 'x%.0s' $(seq 300)) /usr/local/bin/bf-long",
+    "a-link-with-a-too-long-name-in-a-path-folder": OVERLONG_PATH_LINK,
 }
 
 

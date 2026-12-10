@@ -332,7 +332,7 @@ def test_two_processes_build_a_cold_key_once(kind, tmp_path):
     assert len(builds) == 1, f"{len(builds)} builds of one {kind} key: {builds}"
     assert records["a"]["status"] == "miss"
     assert records["b"]["status"] == "hit"
-    assert records["b"]["key"] == records["a"]["key"]
+    assert records["b"]["digest"] == records["a"]["digest"]
     assert records["b"]["lock"] == "host"
     assert records["b"]["lock_wait_sec"] > 0
     assert records["a"]["lock"] == "host"

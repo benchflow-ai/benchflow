@@ -53,10 +53,14 @@ def observe(root, rewards, error, expected, cause=None):
             }
         )
     )
-    if expected == "unscored":
-        assert saved.rewards is None, "controller failure must not record a score"
+    if expected in ("unscored", "failed"):
+        assert saved.rewards is None, "a missing grade must retain a null reward"
         assert saved.reward is None and saved.verifier_error
-        assert saved.score_outcome == "verifier_errored"
+        assert saved.score_outcome == (
+            "failed" if expected == "failed" else "verifier_errored"
+        )
+        if expected == "failed":
+            assert saved.verifier_status == "no_usable_reward"
         if cause:
             assert cause in saved.verifier_error
     else:

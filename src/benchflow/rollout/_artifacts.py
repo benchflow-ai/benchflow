@@ -150,21 +150,58 @@ def _sha256(path: ReachablePath, max_bytes: int = DEFAULT_MAX_BYTES) -> str:
         ) from exc
 
 
+class _UnreadableOutput(EvidenceError):
+    """A mounted output whose permissions prevent the controller reading it."""
+
+    def __init__(self, relative: str, mode: int, required: int):
+        super().__init__(
+            f"{relative} has unreadable output mode {stat.S_IMODE(mode):04o}"
+        )
+        self.relative = relative
+        self.root_required = required if relative == "." else None
+
+
+def _check_inventory_mode(
+    path: ReachablePath, relative: str, info: os.stat_result, uid: int, groups: set[int]
+) -> None:
+    directory = stat.S_ISDIR(info.st_mode)
+    if not directory and not stat.S_ISREG(info.st_mode):
+        return
+    # IDs on the pinned bind mount are already in the controller's namespace.
+    # A leaf can still belong to the writer on either kind of Docker daemon.
+    shift = 6 if uid == info.st_uid else 3 if info.st_gid in groups else 0
+    required = (5 if directory else 4) << shift
+    if (
+        info.st_mode & required != required
+        and path.permits_inventory(directory=directory) is False
+    ):
+        # Check the kernel too: an ACL or the controller's capabilities can
+        # allow the inventory despite restrictive group/other bits.
+        raise _UnreadableOutput(relative, info.st_mode, required)
+
+
 def _scan_local(
     root: ReachablePath,
     index: int,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_files: int = DEFAULT_MAX_FILES,
+    transfer_to_verifier: bool = False,
 ) -> list[dict[str, Any]]:
     """Admit the bounded inventory before hashing through no-follow handles."""
     files: list[dict[str, Any]] = []
     size = 0
+    uid = os.geteuid() if transfer_to_verifier and hasattr(os, "geteuid") else None
+    groups = {os.getegid(), *os.getgroups()} if uid is not None else set()
+    if uid is not None:
+        _check_inventory_mode(root, ".", root.stat(), uid, groups)
     for count, path in enumerate(root.rglob("*"), start=1):
         if count > max_files:
             raise EvidenceLimitError("artifact entry limit exceeded")
         relative = path.relative_to(root).as_posix()
         info = path.stat()
+        if uid is not None:
+            _check_inventory_mode(path, relative, info, uid, groups)
         if stat.S_ISLNK(info.st_mode):
             files.append(
                 dict(
@@ -350,7 +387,9 @@ def _budget(files: list[dict[str, Any]]) -> tuple[int, int]:
     return sum(f["size"] for f in regular), len(files)
 
 
-async def _hand_back_mounted_logs(env: Any, logs_source: str) -> None:
+async def _hand_back_mounted_logs(
+    env: Any, logs_source: str, *, recursive: bool
+) -> None:
     """Give the mounted logs folder back to the host user before declared
     artifacts are placed in it.
 
@@ -358,15 +397,16 @@ async def _hand_back_mounted_logs(env: Any, logs_source: str) -> None:
     mount), and the agent's turn hands it to the sandbox user
     (``lockdown._log_dir_cmds``), so a controller with another uid could not
     place a declared artifact there. Collection runs
-    after the agent's turn, and only the folder itself changes owner, never
-    what the agent left in it. Looked up on the type, as the rollout does for
+    after the agent's turn. A separate verifier also needs the host to read private
+    files below the folder on both rootful and rootless mounts.
+    Looked up on the type, as the rollout does for
     optional sandbox hooks: test doubles grow any attribute.
     """
     chown = getattr(type(env), "_chown_to_host_user", None)
     if chown is None:
         return
     try:
-        await asyncio.wait_for(chown(env, logs_source), timeout=30)
+        await asyncio.wait_for(chown(env, logs_source, recursive=recursive), timeout=30)
     except Exception as exc:
         logger.warning(
             "Could not hand the mounted artifacts folder to the host user: %s", exc
@@ -381,6 +421,7 @@ async def collect_artifacts(
     artifacts_dir: ReachablePath,
     manifest_path: Path,
     mounted: bool,
+    transfer_to_verifier: bool = False,
     logs_source: str = LOGS_ARTIFACTS,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_files: int = DEFAULT_MAX_FILES,
@@ -399,10 +440,10 @@ async def collect_artifacts(
     def deadline(cap: int) -> int:
         return max(timeout_sec or 0, copy_out_deadline(cap))
 
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
     configs = [as_artifact_config(item) for item in artifacts]
-    if mounted and configs:
-        await _hand_back_mounted_logs(env, logs_source)
+    if mounted and (configs or transfer_to_verifier):
+        await _hand_back_mounted_logs(env, logs_source, recursive=transfer_to_verifier)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
     collections: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
 
@@ -444,6 +485,7 @@ async def collect_artifacts(
         return _budget(files)
 
     # 1. /logs/artifacts, collected into the root of artifacts/.
+    unreadable_path: PurePosixPath | None = None
     record: dict[str, Any] = {
         "kind": "logs",
         "source": logs_source,
@@ -457,6 +499,7 @@ async def collect_artifacts(
                 0,
                 max_bytes=max_bytes,
                 max_files=max_files,
+                transfer_to_verifier=transfer_to_verifier,
             )
             files.extend(scanned)
             record["status"] = "collected" if scanned else "empty"
@@ -467,7 +510,14 @@ async def collect_artifacts(
                 ]
         except Exception as exc:
             record.update(status="error", reason=_failure(exc))
-            if isinstance(exc, EvidenceLimitError):
+            if isinstance(exc, _UnreadableOutput):
+                unreadable_path = PurePosixPath(exc.relative)
+                record.update(
+                    status="refused", cause="unreadable_mode", path=exc.relative
+                )
+                if exc.root_required is not None:
+                    record["root_required_mode"] = exc.root_required
+            elif isinstance(exc, EvidenceLimitError):
                 record.update(
                     status="over_limit",
                     cause="limits",
@@ -543,10 +593,20 @@ async def collect_artifacts(
                 reason="declared source is a symlink; not followed",
             )
             continue
+        if unreadable_path is not None and destination.is_relative_to(unreadable_path):
+            # This lookup or copy would fail for the already-recorded output.
+            # Keep the original cause and continue checking independent sources.
+            record.update(
+                status="skipped",
+                reason="destination blocked by the unreadable logs artifact",
+            )
+            continue
         try:
             exists = target.exists()
         except OSError as exc:
-            record.update(status="refused", cause="symlink", reason=_failure(exc))
+            # The source passed the link probe. A failed controller lookup
+            # cannot attribute a transfer failure to the solution.
+            record.update(status="error", reason=_failure(exc))
             continue
         if exists:
             record.update(
@@ -657,10 +717,15 @@ async def _capture(
                 raise EvidenceError(f"artifacts/ already holds {clashes[:3]}")
             for child in children:
                 _publish(child, target / child.name)
-        elif single is not None:
-            _publish(tree / single, target)
         else:
-            _publish(tree, target)
+            payload = tree / single if single is not None else tree
+            if getattr(env, "private_artifact_copies", False) is True:
+                # Evidence extraction normalizes modes. Close the copy while
+                # it is still in private staging, before exposing its name.
+                mode = payload.lstat().st_mode
+                if stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+                    payload.chmod(mode & 0o700)
+            _publish(payload, target)
     return files, exclusions
 
 
@@ -670,6 +735,7 @@ async def collect_rollout_artifacts(rollout: Any) -> None:
         return
     rollout._artifacts_collected = True
     from benchflow.agents.credentials import credential_evidence_overrides
+    from benchflow.task.verifier_sandbox import separate_verifier_requested
 
     cfg = rollout._config
     paths = rollout._rollout_paths
@@ -692,6 +758,7 @@ async def collect_rollout_artifacts(rollout: Any) -> None:
             workspace=rollout._agent_cwd,
             artifacts_dir=paths.artifacts_dir,
             manifest_path=paths.rollout_dir / MANIFEST_NAME,
+            transfer_to_verifier=separate_verifier_requested(rollout._task.config),
             mounted=bool(getattr(rollout._env, "is_mounted", False)),
             excluded_paths=excluded,
         )

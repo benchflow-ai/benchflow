@@ -19,6 +19,8 @@ No flag sets a variable for the verifier; put it in the task. A task's settings 
 
 BenchFlow reads the usual credential variables from your shell and from `.env`: `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `XIAOMI_API_KEY` and the other providers' keys. `BENCHFLOW_DOTENV_PATH` names another `.env` file. [Agents and models](../evaluate/agents.md#log-in-or-set-a-key) lists which agent reads which. No isolation switch comes from a `.env`, since the folder you run from may belong to the benchmark: names starting `BENCHFLOW_ALLOW_` or `BENCHFLOW_METADATA_` there are skipped, so export them in your shell instead (0.10.1).
 
+Pass `--secrets-file PATH` to `bench run` or `bench branch` for file-only provider credentials. See `bench run --help-all` for the option. The file uses the same `KEY=value` syntax as `.env`. It must be a regular file you own with no group or other permissions, in a directory you own with mode 0700. Leave those variables unset in the shell. BenchFlow reads them into memory and supplies them privately to the host proxy. For local Docker on Linux, a private Unix socket connects the proxy to the trial's loopback. Routes that stage operator credentials in a sandbox require `--allow-task-processes-with-credentials`, plus `--allow-cloud-credential-file` for cloud credential files. The local daemon mode is incompatible with file-only credentials.
+
 What the agent then sees depends on how its calls go out:
 
 | The agent's calls go | The agent sees |
@@ -57,6 +59,7 @@ A `docker-compose.yaml` differs in one way: Compose runs with only the variables
 | `BENCHFLOW_ALLOW_TASK_HOST_ACCESS=1` | lets a task mount paths of your machine or run a hook on it before Compose starts; only for tasks you've read | off |
 | `BENCHFLOW_AGENTS_DIR` | a folder of agent manifests (`<agent>/manifest.toml`) to load besides BenchFlow's own ([Run your own agent](../evaluate/your-own-agent.md)) | none |
 | `BENCHFLOW_DAEMON` | `1`, `on` or `auto`: run through the runtime `bench daemon start` keeps loaded ([Sandboxes](../scale/sandboxes.md#what-benchflow-keeps-between-runs)) | off |
+| `BENCHFLOW_SECRETS_FILE` | private credential file path for run and branch | unset |
 | `BENCHFLOW_DOTENV_PATH` | the `.env` file to read | `.env` |
 | `BENCHFLOW_PROVIDER_BASE_URL`, `BENCHFLOW_PROVIDER_API_KEY` | pass with `--agent-env`: an OpenAI-compatible endpoint of your own ([A model you serve](../evaluate/agents.md#a-model-you-serve)) | none |
 | `BENCHFLOW_RESTRICTED_WEB_MODELS` | models you vouch for under a restricted network: ids, comma-separated, or `<provider>/*` ([Network and secrets](../tasks/network-and-secrets.md#keep-the-agent-off-the-web)) | none |

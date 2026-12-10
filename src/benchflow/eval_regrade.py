@@ -979,7 +979,12 @@ def _review_view(
         shutil.copyfile(attempt / RECORD_FILE, view / RECORD_DIR / RECORD_FILE)
     solver = _read_json(trial / "solver.json") or _read_json(trial / "result.json")
     solver.pop("scoring", None)
-    solver.update(rewards=rewards, verifier_error=None, task_digest=task_digest)
+    solver.update(
+        rewards=rewards,
+        verifier_error=None,
+        verifier_status=None,
+        task_digest=task_digest,
+    )
     if "verifier_error_category" in solver:
         solver["verifier_error_category"] = None
     write_json_atomic(view / "solver.json", solver)

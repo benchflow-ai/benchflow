@@ -22,8 +22,23 @@ def load_dotenv_env(path: str | Path | None = None) -> dict[str, str]:
     if not dotenv_path.exists() or not dotenv_path.is_file():
         return {}
 
+    parsed = parse_dotenv(dotenv_path.read_text())
+    from benchflow._secrets_file import file_values
+
+    private = file_values()
+    if not private:
+        return parsed
+    values = set(private.values())
+    return {
+        name: value
+        for name, value in parsed.items()
+        if name not in private and value not in values
+    }
+
+
+def parse_dotenv(text: str) -> dict[str, str]:
     parsed: dict[str, str] = {}
-    for raw_line in dotenv_path.read_text().splitlines():
+    for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue

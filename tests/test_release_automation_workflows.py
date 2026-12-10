@@ -7,7 +7,10 @@ publish waits on, and the rules that keep secrets away from pull requests.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -28,7 +31,8 @@ def _runs(job: dict) -> str:
 def _all() -> dict[str, dict]:
     return {
         p.name: yaml.load(p.read_text(), Loader=yaml.BaseLoader)
-        for p in sorted(WF.glob("*.yml"))
+        for p in sorted(WF.iterdir())
+        if p.suffix in {".yml", ".yaml"}
     }
 
 
@@ -160,6 +164,45 @@ def test_the_dry_run_does_everything_but_publish():
     assert "secrets." not in (WF / "release-dryrun.yml").read_text()
 
 
+@pytest.mark.parametrize(
+    ("version", "event", "valid"),
+    [
+        ("0.10.5.dev0", "pull_request", True),
+        ("0.10.5rc1.dev0", "pull_request", True),
+        ("0.10.5", "pull_request", True),
+        ("0.10.5rc1", "workflow_dispatch", True),
+        ("0.10.5.dev0", "workflow_dispatch", False),
+        ("0.10.5.dev1", "pull_request", False),
+        ("invalid.dev0", "pull_request", False),
+    ],
+)
+def test_dry_run_line_and_tag_versions(tmp_path, version, event, valid):
+    """A pull request on a line that carries its next .dev0 version reaches the build checks; a manual run
+    still needs a version a tag could carry."""
+    job = _load("release-dryrun.yml")["jobs"]["dryrun"]
+    step = next(step for step in job["steps"] if step.get("id") == "version")
+    (tmp_path / "tools").symlink_to(ROOT / "tools", target_is_directory=True)
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n')
+    output = tmp_path / "github-output"
+    # Use the test interpreter and its installed packaging, without fetching uv tools.
+    script = (
+        'uv() { while [[ $1 != python ]]; do shift; done; shift; "$PYTHON" "$@"; }\n'
+    )
+    result = subprocess.run(
+        ["bash", "-e", "-c", script + step["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_OUTPUT": str(output),
+            "PYTHON": sys.executable,
+        },
+    )
+    assert (result.returncode == 0) == valid
+    if valid:
+        assert f"version={version}" in output.read_text().splitlines()
+
+
 def test_the_leak_gate_preflight_refuses_without_its_environment():
     wf = _load("leak-gate-preflight.yml")
     assert "pull_request" not in wf["on"] and "pull_request_target" not in wf["on"]
@@ -223,19 +266,76 @@ def test_no_workflow_runs_pull_request_target():
         assert "pull_request_target" not in (wf.get("on") or {}), name
 
 
-@pytest.mark.parametrize("name", sorted(p.name for p in WF.glob("*.yml")))
-def test_a_pull_request_never_reaches_a_self_hosted_runner(name):
-    wf = _all()[name]
-    if "pull_request" not in (wf.get("on") or {}):
-        return
-    for job_name, job in wf["jobs"].items():
-        runs_on = str(job.get("runs-on", ""))
-        assert runs_on.startswith(("ubuntu-", "${{ matrix")) or not runs_on, (
-            name,
-            job_name,
-            runs_on,
-        )
-        assert "self-hosted" not in runs_on, (name, job_name)
+FORK_GUARD = (
+    "github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository"
+)
+
+
+def test_fork_pull_requests_run_on_hosted_runners():
+    for name, workflow in _all().items():
+        if "pull_request" not in workflow["on"]:
+            continue
+        for job_name, job in workflow["jobs"].items():
+            runs_on = job.get("runs-on", "")
+            if runs_on.startswith("ubuntu-") or not runs_on:
+                continue
+            assert f"({FORK_GUARD})" in runs_on, (name, job_name)
+            assert "github.event.repository.private" in runs_on, (name, job_name)
+            assert re.search(r"""\|\| '\["ubuntu-(latest|24\.04)"\]'""", runs_on)
+
+
+def test_light_runners_only_run_jobs_without_system_tools():
+    """Guard the runner split from PR #452 across release and CI workflows."""
+    tools = re.compile(r"\b(?:rustup|cargo|sudo|apt(?:-get)?|docker)\b", re.I)
+    misplaced = []
+    for name, workflow in _all().items():
+        for job_name, job in workflow["jobs"].items():
+            if not re.search(r"\bCI_RUNS_ON\b", str(job.get("runs-on", ""))):
+                continue
+            for step in job.get("steps", []):
+                # A planning job can name a sandbox in its environment without running it.
+                commands = yaml.safe_dump({k: v for k, v in step.items() if k != "env"})
+                if tools.search(commands):
+                    misplaced.append((name, job_name, step.get("name", commands)))
+                    break
+            if job.get("container") or job.get("services"):
+                misplaced.append((name, job_name, "job or service container"))
+    assert not misplaced, misplaced
+
+
+def test_jobs_that_read_secrets_skip_fork_pull_requests():
+    for name, workflow in _all().items():
+        for job_name, job in workflow["jobs"].items():
+            if re.search(r"\bsecrets\.", yaml.safe_dump(job)):
+                assert f"({FORK_GUARD})" in job.get("if", ""), (name, job_name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "docs.yml",
+        "fresh-resolve.yml",
+        "helper-fresh-build.yml",
+        "integration-final-review.yml",
+        "integration-light.yml",
+        "integration-scope.yml",
+        "manifest-parity.yml",
+        "secret-sweep.yml",
+        "test.yml",
+    ],
+)
+def test_new_code_runs_cancel_superseded_runs_for_the_same_ref(name):
+    concurrency = _load(name)["concurrency"]
+    assert concurrency["cancel-in-progress"] == "true"
+    assert "github.workflow" in concurrency["group"]
+    assert "ref" in concurrency["group"]
+    assert "sha" not in concurrency["group"].lower()
+
+
+def test_test_workflow_runs_branch_pushes_only_on_long_lived_refs():
+    branches = _load("test.yml")["on"]["push"]["branches"]
+    assert set(branches) == {"main", "en-[1-1]306-int", "rel-*", "release/**", "rc/**"}
 
 
 NODE24 = {

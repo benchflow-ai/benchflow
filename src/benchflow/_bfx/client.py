@@ -148,7 +148,10 @@ def parse_answer(output: bytes | str | None) -> dict[str, Any]:
     refused, :class:`BfxProtocolError` when the output is not an answer."""
     if isinstance(output, bytes):
         output = output.decode("utf-8", "replace")
-    lines = [line for line in (output or "").splitlines() if line.strip()]
+    # bfx ends each answer with LF and JSON escapes LF inside a string. A
+    # name the agent chose may hold other characters str.splitlines() breaks
+    # on (U+2028, U+0085, \x1c...), which JSON leaves as they are.
+    lines = [line for line in (output or "").split("\n") if line.strip()]
     if len(lines) != 1:
         raise BfxProtocolError(f"expected one answer line, got {len(lines)}")
     try:

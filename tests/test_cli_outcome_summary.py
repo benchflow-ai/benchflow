@@ -342,10 +342,7 @@ def test_no_usable_reward_is_a_verifier_error_that_counts_as_a_failure(
     monkeypatch.setattr(shared, "console", rec)
     shared._report_outcomes(SimpleResult(results), job)
     text = rec.file.getvalue()
-    assert (
-        "Outcomes: 1 scored (1 passed, 0 failed), 1 unscored (1 refused), 0 errored"
-        in text
-    )
+    assert "Outcomes: 2 scored (1 passed, 1 failed), 0 unscored, 0 errored" in text
     assert "the verifier wrote no usable reward (a failure in every score)" in text
     rows = [json.loads(p.read_text()) for p in sorted(job.glob("*/result.json"))]
     summary = score_summary_fields(rows)

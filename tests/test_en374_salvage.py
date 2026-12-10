@@ -23,6 +23,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from benchflow.providers.pricing_snapshot import SNAPSHOT_DATE
+
 FIXTURES = Path(__file__).parent / "fixtures" / "native_harness" / "claude-code-2.1.316"
 OPUS = "claude-opus-5-5"
 # Opus 5.5 at the 2026-11-04 snapshot: input, output, cache read, cache write.
@@ -232,7 +234,7 @@ async def test_a_native_claude_trial_killed_by_its_timeout_is_counted_and_priced
     assert usage["usage_source_legacy"] == "agent_native_acp"
     assert usage["cost_usd"] == pytest.approx(KILLED_USD)
     assert usage["cost_source"] == "list_price_estimate"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
     count = usage["usage_details"]["token_count"]
     assert count["source"] == "claude-code-stream"
     assert count["turns_without_report"] == 1
@@ -353,7 +355,7 @@ async def test_a_cancelled_acp_turn_is_counted_from_the_session_log(
     )
     assert usage["price_source"] == "agent_session_log"
     assert usage["cost_source"] == "list_price_estimate"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
 
 
 @pytest.mark.asyncio
@@ -432,7 +434,7 @@ async def test_a_codex_login_trial_cut_off_is_counted_and_priced(
         fresh * 2e-6 + cached * 0.1e-6 + output * 10e-6
     )
     assert usage["cost_source"] == "list_price_estimate"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
 
 
 @pytest.mark.asyncio

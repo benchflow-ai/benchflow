@@ -21,6 +21,7 @@ Does not own:
 import asyncio
 import contextlib
 import logging
+import re
 import shlex
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -821,6 +822,76 @@ async def _configure_acp_session(
     return None
 
 
+async def _check_preinstalled_acp_launcher(
+    env: Any,
+    agent: str,
+    agent_launch: str,
+    agent_env: dict[str, str],
+    sandbox_user: str | None,
+    agent_cwd: str,
+) -> str | None:
+    """Check the launcher with shell builtins before opening a live transport."""
+    config = AGENTS.get(agent)
+    check = ""
+    if config and agent_launch in (
+        config.launch_cmd,
+        config.launch_cmd + config.disallow_web_tools_launch_suffix,
+        config.launch_cmd + config.disallow_hosted_search_launch_suffix,
+    ):
+        check = config.acp_launch_check
+
+    wrapped = bool(check)
+    launcher_name = agent
+    if not wrapped:
+        # A custom shell program can construct its own command at runtime.
+        # Probe only a literal executable word here, without running the program.
+        literal = re.match(r"(?!-)[\w./+-]+(?=\s|$)", agent_launch.lstrip())
+        if literal is None:
+            return None
+        launcher_name = literal[0]
+        executable = shlex.quote(launcher_name)
+        check = f"command -v {executable}"
+        if "/" in launcher_name:
+            check = f"[ -x {executable} ] && [ ! -d {executable} ] && {check}"
+
+    probe_env = {}
+    if "PATH" in agent_env:
+        probe_env["BF_ACP_LOOKUP_PATH"] = agent_env["PATH"]
+    if sandbox_user:
+        probe_env["BF_ACP_LOOKUP_HOME"] = f"/home/{sandbox_user}"
+    elif "HOME" in agent_env:
+        probe_env["BF_ACP_LOOKUP_HOME"] = agent_env["HOME"]
+    missing = shlex.quote(f"{launcher_name}: ACP launcher not found")
+    result = await exec_raw(
+        env.exec,
+        '(PATH="${BF_ACP_LOOKUP_PATH-${_BENCHFLOW_IMAGE_PATH-$PATH}}"; '
+        'HOME="${BF_ACP_LOOKUP_HOME-$HOME}"; '
+        f"{{ {check}; }} || {{ printf '%s\\n' {missing} >&2; exit 127; }})",
+        cwd=agent_cwd,
+        env=probe_env or None,
+        timeout_sec=10,
+    )
+    exit_code = result.return_code
+    if exit_code == 127:
+        message = (
+            f"--skip-agent-install requires the ACP harness for {agent!r} "
+            "in the sandbox image (launcher not found). "
+            "Preinstall the harness in the image or omit --skip-agent-install."
+        )
+        raise TransportClosedError(
+            message,
+            TransportClosedDiagnostic(
+                raw_message=message[:500],
+                process_exit_code=exit_code,
+                transport_diagnosis="acp_launcher_not_found",
+                stderr_snippet=diagnostic_result(result).stderr.render().strip()[:500],
+            ),
+        )
+    if not wrapped and exit_code == 0:
+        return (result.stdout or "").strip() or None
+    return None
+
+
 async def connect_acp(
     env,
     agent: str,
@@ -834,6 +905,8 @@ async def connect_acp(
     reasoning_effort: str | None = None,
     mcp_servers: list[McpServerSpec] | None = None,
     resume_session_id: str | None = None,
+    *,
+    skip_agent_install: bool = False,
 ) -> tuple[ACPClient, object, ACPSessionAdapter, str]:
     """Create ACP transport, connect, init session, and configure model/effort.
 
@@ -863,6 +936,14 @@ async def connect_acp(
         from benchflow.agents.claude_connector_policy import MCP_REFUSAL
 
         raise RuntimeError(MCP_REFUSAL)
+    if skip_agent_install:
+        full_path = await _check_preinstalled_acp_launcher(
+            env, agent, agent_launch, agent_env, sandbox_user, agent_cwd
+        )
+        if environment != "docker" and full_path:
+            _, *args = agent_launch.lstrip().split(maxsplit=1)
+            agent_launch = " ".join([shlex.quote(full_path), *args])
+            logger.info(f"Resolved agent path: {agent_launch}")
     agent_env, launch_config_owns_model = apply_codex_launch_config(
         agent,
         agent_env,
@@ -884,7 +965,7 @@ async def connect_acp(
     # and a ``which`` on the image's PATH could be the agent's (C8). It is
     # root's plumbing, so PATH is pinned; the lookup itself (a builtin, which
     # runs nothing) reads the task's PATH, kept as _BENCHFLOW_IMAGE_PATH.
-    if environment != "docker":
+    if environment != "docker" and not skip_agent_install:
         which_result = await exec_raw(
             env.exec,
             '(PATH="${_BENCHFLOW_IMAGE_PATH-$PATH}"; command -v '
@@ -1026,6 +1107,17 @@ async def connect_acp(
                 with contextlib.suppress(Exception):
                     await acp_client.close()
                 acp_client = None
+            if (
+                skip_agent_install
+                and isinstance(e, TransportClosedError)
+                and e.diagnostic.process_exit_code == 127
+            ):
+                raise TransportClosedError(
+                    f"--skip-agent-install requires the ACP harness for {agent!r} "
+                    "in the sandbox image (agent launch exited 127). "
+                    "Preinstall the harness in the image or omit --skip-agent-install.",
+                    e.diagnostic,
+                ) from e
             if attempt == _ACP_CONNECT_MAX_RETRIES:
                 raise
             logger.warning(f"ACP connect failed (attempt {attempt + 1}): {e}")

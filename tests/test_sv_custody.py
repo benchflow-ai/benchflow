@@ -30,7 +30,11 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from benchflow._utils.scoring import VERIFIER_INFRA, classify_verifier_error
+from benchflow._utils.scoring import (
+    VERIFIER_INFRA,
+    classify_verifier_error,
+    is_unusable_reward,
+)
 from benchflow.rollout._separate_verifier import (
     build_transfer_payload,
     run_separate_verifier,
@@ -612,6 +616,7 @@ async def test_an_overlay_artifact_in_a_verifier_owned_folder_never_crosses(
     assert error == (
         f"separate verifier transfer failed: {sandbox_path} overlaps "
         f"verifier-owned {owned}"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert classify_verifier_error(error) == VERIFIER_INFRA
     assert _record(trial)["status"] == "transfer_failed"
@@ -648,6 +653,7 @@ async def test_a_logs_workspace_carrying_logs_agent_never_crosses(
     assert error == (
         "separate verifier transfer failed: /logs overlaps verifier-owned "
         "/logs/verifier"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -856,13 +862,13 @@ async def test_the_image_workdir_overlap_is_unscored_at_transfer_and_not_recover
 
 
 @pytest.mark.asyncio
-async def test_an_artifact_the_agent_pointed_into_tests_scores_zero(
+async def test_an_artifact_the_agent_pointed_into_tests_is_a_counted_refusal(
     tmp_path: Path,
 ) -> None:
     """Capture resolves a declared artifact in the agent's sandbox, so a
     symlink on its way (/app/out -> /tests) moved it into /tests, where the
     plant crossed. Resolved elsewhere before the agent ran, that is the
-    solution's doing: it scores 0 as refused. Without the clean control it is
+    solution's doing: it counts as a refusal. Without the clean control it is
     unscored."""
     trial, rollout, box = await _artifact_trial(tmp_path, "/tests/conftest.py")
     rollout._task.config.artifacts = ["/app/out/conftest.py"]
@@ -882,7 +888,7 @@ async def test_an_artifact_the_agent_pointed_into_tests_scores_zero(
     )
 
     assert not (box.root / "tests" / "conftest.py").exists()
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None and is_unusable_reward(error)
     record = _record(trial)
     assert record["status"] == "refused"
     assert "/app/out/conftest.py resolves to /tests/conftest.py" in record["refusal"]
@@ -898,6 +904,7 @@ async def test_an_artifact_the_agent_pointed_into_tests_scores_zero(
     assert error == (
         "separate verifier transfer failed: /tests/conftest.py overlaps "
         "verifier-owned /tests"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
 
 
@@ -986,7 +993,7 @@ async def _raced_trial(tmp_path: Path, declared: str, link_to: str | None):
 
 
 @pytest.mark.asyncio
-async def test_a_folder_swapped_into_tests_after_discovery_scores_zero(
+async def test_a_folder_swapped_into_tests_after_discovery_is_a_counted_refusal(
     tmp_path: Path,
 ) -> None:
     """Discovery resolved /out/helper.sh; a leftover root process then made
@@ -994,7 +1001,7 @@ async def test_a_folder_swapped_into_tests_after_discovery_scores_zero(
     became /tests. The overlap check saw only discovery's path and packed
     tests/helper.sh, a planted helper the trusted test.sh sources: a wrong
     answer could score 1. Each packed member is now checked, and the
-    declared path resolved elsewhere before the agent ran, so it scores 0."""
+    declared path resolved elsewhere before the agent ran, so the refusal counts as a failure."""
     trial, rollout, box = await _raced_trial(tmp_path, "/out/helper.sh", "/tests")
     manifest = json.loads((trial / "evidence" / "manifest.json").read_text())
     [artifact] = manifest["artifacts"]
@@ -1008,7 +1015,7 @@ async def test_a_folder_swapped_into_tests_after_discovery_scores_zero(
     )
 
     assert not (box.root / "tests" / "helper.sh").exists()
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None and is_unusable_reward(error)
     record = _record(trial)
     assert record["status"] == "refused"
     assert record["refusal"] == (
@@ -1035,6 +1042,7 @@ async def test_a_folder_swapped_after_discovery_without_a_clean_control_is_unsco
     assert error == (
         "separate verifier transfer failed: /tests/helper.sh overlaps "
         "verifier-owned /tests"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -1057,6 +1065,7 @@ async def test_a_folder_swapped_elsewhere_after_discovery_is_unscored(
     assert error == (
         "separate verifier transfer failed: declared artifact /out/helper.sh "
         "changed between discovery and capture (captured under /elsewhere)"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -1133,7 +1142,7 @@ async def _linked_trial(
 
 
 @pytest.mark.asyncio
-async def test_an_ancestor_the_agent_linked_to_usr_scores_zero(
+async def test_an_ancestor_the_agent_linked_to_usr_is_a_counted_refusal(
     tmp_path: Path,
 ) -> None:
     """The task declares the folder /out/bin. Before discovery the agent made
@@ -1141,7 +1150,7 @@ async def test_an_ancestor_the_agent_linked_to_usr_scores_zero(
     no verifier owns: the agent's /usr/bin was packed over the verifier
     image's, and the planted grader test.sh trusts ran (a wrong answer could
     score 1). A packed root must land where the task declared it; it
-    resolved there before the agent ran, so this scores 0."""
+    resolved there before the agent ran, so the refusal counts as a failure."""
     trial, rollout, box = await _linked_trial(
         tmp_path,
         "/out/bin",
@@ -1159,7 +1168,7 @@ async def test_an_ancestor_the_agent_linked_to_usr_scores_zero(
     )
 
     assert not (box.root / "usr" / "bin" / "sv-grade").exists()
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None and is_unusable_reward(error)
     record = _record(trial)
     assert record["status"] == "refused"
     assert record["refusal"] == (
@@ -1190,6 +1199,7 @@ async def test_an_ancestor_linked_to_usr_without_a_clean_control_is_unscored(
     assert error == (
         "separate verifier transfer failed: declared artifact /out/bin "
         "resolves to /usr/bin, not where it was declared"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -1218,13 +1228,14 @@ async def test_an_image_link_into_a_system_folder_is_unscored(
     assert error == (
         "separate verifier transfer failed: declared artifact /out/bin lands "
         "/usr/bin in system folder /usr/bin"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
     assert classify_verifier_error(error) == VERIFIER_INFRA
 
 
 @pytest.mark.asyncio
-async def test_a_workspace_the_agent_linked_to_a_system_folder_scores_zero(
+async def test_a_workspace_the_agent_linked_to_a_system_folder_is_a_counted_refusal(
     tmp_path: Path,
 ) -> None:
     """The workspace is captured where it resolves, too: /app made a link to
@@ -1250,7 +1261,7 @@ async def test_a_workspace_the_agent_linked_to_a_system_folder_scores_zero(
 
     assert trusted.read_text() == "#!/bin/sh\necho 0\n"
     assert not any("usr/local/bin" in c for c in box.commands)
-    assert (rewards, error) == ({"reward": 0.0}, None)
+    assert rewards is None and is_unusable_reward(error)
     assert _record(trial)["refusal"] == (
         "the solution's outputs cannot reach the verifier: workspace /app "
         "resolves to /usr/local/bin; before the agent ran it resolved to /app"
@@ -1280,6 +1291,7 @@ async def test_a_folder_the_task_declares_in_a_system_folder_is_unscored(
     assert error == (
         "separate verifier transfer failed: declared artifact /usr/local/bin "
         "lands /usr/local/bin in system folder /usr/local/bin"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert _record(trial)["status"] == "transfer_failed"
 
@@ -1845,6 +1857,7 @@ async def test_a_separate_regrade_without_the_runs_collection_is_unscored(
     assert error == (
         "separate verifier transfer failed: artifact collection manifest is "
         "missing or incomplete"
+        " (see verifier-sandbox/verifier-sandbox.json)"
     )
     assert not started and not contexts
     sandbox = json.loads((attempt / "verifier-sandbox.json").read_text())

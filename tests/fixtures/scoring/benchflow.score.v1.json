@@ -137,7 +137,7 @@
         },
         {
           "task": "zeta",
-          "outcome": "refused",
+          "outcome": "failed",
           "ending": null,
           "timed_out": false,
           "rate_limited": false,
@@ -174,8 +174,8 @@
         "ci_method": "wilson-clustered",
         "outcomes": {
           "passed": 3,
-          "failed": 3,
-          "refused": 2,
+          "failed": 4,
+          "refused": 1,
           "errored": 1,
           "verifier_errored": 1,
           "no_verdict": 1

@@ -208,7 +208,10 @@ async def test_recipe_carries_the_proxy_and_agent_layers_with_their_keys(
     record = json.loads((tmp_path / "trial-1" / "sandbox.json").read_text())
     layers = record["install_layers"]
     assert layers["mode"] == "layers"
-    assert layers["layers"]["proxy-litellm"]["key"] == keys["proxy-litellm"]
+    assert layers["layers"] == {
+        name: {"digest": f"sha256-128:{key}", "source": "image"}
+        for name, key in keys.items()
+    }
     assert layers["build_record"] == "new"
     assert layers["runner_id"] == "runner-a"
     assert layers["build_created_at"] and layers["sandbox_created_at"]

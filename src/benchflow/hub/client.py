@@ -361,6 +361,39 @@ class HubClient:
         )
         return answer
 
+    def upload_contribution(
+        self, archive: Path, manifest: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send a finished job for quarantine, scanning and digest matching."""
+        from benchflow.hub.contribution import mask_contribution_manifest
+
+        manifest = mask_contribution_manifest(manifest)
+        try:
+            _, answer = self.post_multipart(
+                "/api/v1/contributions",
+                {"manifest": json.dumps(manifest, allow_nan=False)},
+                [("file", "job.tar.gz", archive)],
+            )
+        except HubError as exc:
+            if exc.status != 404:
+                raise
+            raise HubError(
+                f"the Hub at {self.url} does not support contributions",
+                status=404,
+                hint="pass --hub <url> for a Hub with contribution uploads enabled",
+            ) from None
+        if (
+            not isinstance(answer, dict)
+            or not isinstance(answer.get("id"), str)
+            or not answer["id"]
+            or answer.get("state") != "quarantined"
+        ):
+            raise HubError(
+                "the Hub did not return a quarantined contribution receipt",
+                hint="check the Hub's contribution list before retrying",
+            )
+        return answer
+
 
 def _detail(exc: HTTPError) -> str:
     try:

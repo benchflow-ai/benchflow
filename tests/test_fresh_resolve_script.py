@@ -92,6 +92,9 @@ venv)
     cat > "$venv/bin/python" <<PY
 #!/bin/sh
 if [ "\$1" = -m ] && [ "\$2" = pytest ]; then
+    if [ "\${FAKE_WORKER_REFUSAL:-0}" = 1 ]; then
+        echo 'fresh_resolve: worker imported the source' > "\$BENCHFLOW_TEST_WHEEL_ERROR"
+    fi
     for a in "\$@"; do
         case "\$a" in --junitxml=*) cp "\$FAKE_JUNIT" "\${a#--junitxml=}" ;; esac
     done
@@ -128,13 +131,13 @@ def _run_with_fake_uv(tmp_path, *, work, known, junit=NO_FAILURES, extra_env=Non
     report = tmp_path / "report.xml"
     report.write_text(junit, encoding="utf-8")
     env = {
-        **os.environ,
+        "HOME": str(tmp_path),
+        "TMPDIR": str(tmp_path),
         "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
         "FRESH_RESOLVE_DIR": str(work),
         "FAKE_REAL_PYTHON": sys.executable,
         "FAKE_JUNIT": str(report),
     }
-    env.pop("PYTHONPATH", None)
     env.update(extra_env or {})
     bash = shutil.which("bash")
     assert bash, "bash is needed to run the script"
@@ -264,3 +267,154 @@ def test_distinct_case_spelling_outside_checkout_is_allowed(tmp_path):
     done = _run_with_fake_uv(tmp_path, work=work, known="# none\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "fresh_resolve: OK" in done.stdout
+
+
+def test_session_refuses_an_importable_source_tree(tmp_path):
+    """Guard the wheel run added in #455, including pytest's own path setup."""
+    error_file = tmp_path / "wheel-error"
+    env = {
+        **os.environ,
+        "BENCHFLOW_TEST_WHEEL_VENV": sys.prefix,
+        "BENCHFLOW_TEST_WHEEL_ERROR": str(error_file),
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-o",
+            "pythonpath=src",
+            "-o",
+            "addopts=",
+            "--basetemp",
+            str(tmp_path / "inner"),
+            "tests/test_fresh_resolve_script.py::test_script_is_executable_bash_that_parses",
+        ],
+        env=env,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR, (
+        result.stdout + result.stderr
+    )
+    assert "fresh_resolve: pytest can import benchflow from" in result.stderr
+    assert str(ROOT / "src/benchflow/__init__.py") in error_file.read_text()
+
+
+def test_venv_child_uses_the_wheel_even_from_the_source_directory(tmp_path):
+    """Guard #455 when a test starts Python with src/ first on its path."""
+    source = tmp_path / "checkout" / "src"
+    (source / "benchflow").mkdir(parents=True)
+    (source / "benchflow/__init__.py").write_text(
+        "raise AssertionError('source imported')\n"
+    )
+    work = tmp_path / "work"
+    result = _run_with_fake_uv(tmp_path, work=work, known="")
+    assert result.returncode == 0, result.stdout + result.stderr
+    copied = work / "tree/src"
+    assert (copied / "benchflow/__init__.py").read_bytes() == (
+        source / "benchflow/__init__.py"
+    ).read_bytes()
+    result = subprocess.run(
+        [work / "venv/bin/python", "-c", "import benchflow; print(benchflow.__file__)"],
+        cwd=copied,
+        env={**os.environ, "PYTHONPATH": str(copied)},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert Path(result.stdout.strip()).is_relative_to(work / "venv")
+
+
+def test_worker_refusal_survives_a_successful_pytest_exit(tmp_path):
+    """xdist can replace a worker that refused its imports and return success."""
+    result = _run_with_fake_uv(
+        tmp_path,
+        work=tmp_path / "work",
+        known="",
+        extra_env={"FAKE_WORKER_REFUSAL": "1"},
+    )
+    assert result.returncode != 0
+    assert "fresh_resolve: worker imported the source" in result.stderr
+
+
+def test_disk_guard_stops_a_running_shard_before_it_fills_the_runner(
+    tmp_path, monkeypatch, capsys
+):
+    """Guard #446's runner log when a shard consumes the remaining disk."""
+    from tools.ci import fresh_resolve_disk_guard as guard
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(guard, "_temp_roots", lambda: [tmp_path])
+    (tmp_path / "large-fixture").mkdir()
+    ready = tmp_path / "started"
+    child = (
+        "from pathlib import Path; import os,sys,time; "
+        "Path(os.environ['BENCHFLOW_TEST_WORKERS'], 'gw0').write_text('tests/test_x.py::test_busy'); "
+        "Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
+    monkeypatch.setattr(guard, "POLL_SECONDS", 0.02)
+    original = shutil.disk_usage
+
+    def space(path):
+        return original(path)._replace(
+            free=0 if ready.exists() else guard.RESERVE_BYTES + 1
+        )
+
+    monkeypatch.setattr(shutil, "disk_usage", space)
+    assert guard.run([sys.executable, "-c", child, str(ready)], [tmp_path]) == 2
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(ready.read_text()), 0)
+    error = capsys.readouterr().err
+    assert str(tmp_path) in error and "MiB free" in error
+    assert str(tmp_path / "large-fixture") in error
+    assert "gw0: tests/test_x.py::test_busy" in error
+
+
+def test_disk_guard_preserves_the_shards_exit_status(tmp_path, monkeypatch):
+    from tools.ci import fresh_resolve_disk_guard as guard
+
+    monkeypatch.setattr(guard, "RESERVE_BYTES", 0)
+    assert guard.run([sys.executable, "-c", "raise SystemExit(7)"], [tmp_path]) == 7
+
+
+def test_copy_keeps_bfx_and_omits_its_build_directories(tmp_path):
+    """The pinned build in #455 leaves Cargo's target and vendor trees behind."""
+    root = tmp_path / "checkout"
+    for name in ("bfx/target", "bfx/vendor", "bfx/src", "src/benchflow/_bfx/bin"):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "fixture").write_text(name)
+    work = tmp_path / "work"
+    result = _run_with_fake_uv(tmp_path, work=work, known="")
+    assert result.returncode == 0, result.stdout + result.stderr
+    tree = work / "tree"
+    assert (tree / "bfx/src/fixture").is_file()
+    assert (tree / "src/benchflow/_bfx/bin/fixture").is_file()
+    assert not (tree / "bfx/target").exists()
+    assert not (tree / "bfx/vendor").exists()
+
+
+def test_completed_tests_do_not_leave_mount_records_in_the_worker(tmp_path):
+    """Guard #457 when pytest removes a passed test's scratch directory."""
+    module = tmp_path / "test_fixture_scope.py"
+    module.write_text(
+        "from benchflow._utils import reachable_write as rw\n"
+        "def test_first():\n"
+        "    rw._DECLARED_MOUNTS.add((-1, -1))\n"
+        "    assert (-1, -1) in rw._DECLARED_MOUNTS\n"
+        "def test_second():\n"
+        "    assert (-1, -1) not in rw._DECLARED_MOUNTS\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "tests.conftest", str(module)],
+        cwd=ROOT,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

@@ -117,6 +117,7 @@ class EvalCreateRequest:
     # --accept-deviations: why the run differs from its run-reference.toml.
     accept_deviations: str | None = None
     fresh_install: bool = False
+    skip_agent_install: bool = False
     allow_cloud_metadata: bool = False
     allow_cloud_credential_file: bool = False
     allow_task_processes_with_credentials: bool = False
@@ -337,6 +338,7 @@ class EvalPlan:
             keep_sandbox=req.keep_sandbox or "never",
             accept_deviations=req.accept_deviations,
             fresh_install=req.fresh_install,
+            skip_agent_install=req.skip_agent_install,
             allow_cloud_metadata=req.allow_cloud_metadata,
             allow_cloud_credential_file=req.allow_cloud_credential_file,
             allow_task_processes_with_credentials=req.allow_task_processes_with_credentials,

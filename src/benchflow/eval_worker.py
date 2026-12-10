@@ -136,11 +136,8 @@ def _evaluation_config(raw: dict[str, Any]) -> EvaluationConfig:
     )
 
 
-def _usage(result) -> dict[str, Any]:
-    """The usage keys of the worker's own summary.json (its tokens, cost,
-    judge totals and every attempt's spend): the parent adds them up."""
-    from benchflow._utils.evaluation_results import USAGE_SUMMARY_KEYS
-
+def _worker_summary(result) -> dict[str, Any]:
+    """Read the worker's recorded usage and verifier refusal evidence."""
     job_dir = getattr(result, "job_dir", None)
     if job_dir is None:
         return {}
@@ -150,10 +147,13 @@ def _usage(result) -> dict[str, Any]:
         return {}
     if not isinstance(summary, dict):
         return {}
-    return {key: summary[key] for key in USAGE_SUMMARY_KEYS if key in summary}
+    return summary
 
 
 def _result_payload(result) -> dict[str, Any]:
+    from benchflow._utils.evaluation_results import USAGE_SUMMARY_KEYS
+
+    summary = _worker_summary(result)
     return {
         "job_name": result.job_name,
         "total": result.total,
@@ -161,6 +161,7 @@ def _result_payload(result) -> dict[str, Any]:
         "failed": result.failed,
         "errored": result.errored,
         "verifier_errored": result.verifier_errored,
+        "task_unusable_rewards": getattr(result, "task_unusable_rewards", 0),
         "guard_refused": getattr(result, "guard_refused", 0),
         "unusable_rewards": getattr(result, "unusable_rewards", 0),
         # Planned trials the worker never finished (a run check, a budget or
@@ -172,7 +173,12 @@ def _result_payload(result) -> dict[str, Any]:
         # The worker's run checks (benchflow.run_checks): the parent fails
         # the run when one failed.
         "run_checks": getattr(result, "run_checks", None),
-        "usage": _usage(result),
+        "usage": {key: summary[key] for key in USAGE_SUMMARY_KEYS if key in summary},
+        "verifier_refusals": summary.get("verifier_refusals", []),
+        "mean_reward": getattr(result, "mean_reward", None),
+        "mean_reward_n": getattr(result, "mean_reward_n", 0),
+        "mean_reward_scored_only": getattr(result, "mean_reward_scored_only", None),
+        "mean_reward_scored_only_n": getattr(result, "mean_reward_scored_only_n", 0),
     }
 
 
@@ -231,15 +237,22 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) != 1:
         print("Usage: python -m benchflow.eval_worker <payload.json>", file=sys.stderr)
         return 2
+    import os
+    from contextlib import nullcontext
+
+    from benchflow._secrets_file import SECRETS_FILE_ENV, secrets_file
+    from benchflow._utils.staged_secrets import mask_run
     from benchflow.cli._termination import run_until_terminated
 
     try:
         # SIGTERM (the parent stopping) and SIGHUP (the terminal closed, which
         # signals the workers too) remove the worker's sandboxes before it
         # exits 143 or 129; Ctrl-C does through asyncio.
-        result = run_until_terminated(run_worker(Path(args[0])), announce=False)
+        private = os.environ.get(SECRETS_FILE_ENV)
+        with secrets_file(Path(private)) if private else nullcontext():
+            result = run_until_terminated(run_worker(Path(args[0])), announce=False)
     except Exception as exc:
-        print(f"Worker failed: {exc}", file=sys.stderr)
+        print(mask_run(f"Worker failed: {exc}"), file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

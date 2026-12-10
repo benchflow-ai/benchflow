@@ -4,8 +4,8 @@ rows E, D, Y, B and Q7g; rulings Q1, Q2, Q6, Q7 of 02:38Z).
 ``final_outcome`` decides once (§2.4): an earlier ending is kept as it is,
 with its error, diagnostic, category and retry decision; otherwise a reward
 test.sh wrote is scored only when every provenance check completed and its
-action took effect. Where one did not, a non-root agent's attempt scores 0
-with the reason (``provenance_incomplete``, counted, never retried), a root
+action took effect. Where one did not, a non-root agent's reward is withheld
+with the reason (``provenance_incomplete``). A root
 agent's is scored and ``unverifiable``, and the oracle's is not marked.
 Every row asserts its precondition: the provenance record exists and says
 which check did not complete.
@@ -35,12 +35,6 @@ from benchflow.task import verifier_errors as errors
 pytestmark = pytest.mark.bfx_refusal
 
 # -- the lead's rulings (02:38Z) these rows rest on ----------------------------
-#: Q6: a non-root agent's check defeated during the run: reward 0, counted.
-Q6_INCOMPLETE = "zero"
-#: Q1: a non-root agent's link into the output folder after grading: the same 0.
-Q1_AFTER_GRADING_NONROOT = "zero"
-#: Q2: provenance_incomplete is its own category and never retried.
-Q2_RETRIED = False
 #: Q7: the verifies that score run final_outcome with their trial's agent;
 #: these are out of scope, named, and never publish a score.
 Q7_OUT_OF_SCOPE = {
@@ -187,20 +181,17 @@ async def _attempt(
     )
 
 
-def _assert_incomplete_zero(got, reason: str) -> None:
-    """Q6 / Q1: reward 0, counted, with the reason; its own category; never
-    retried."""
-    from benchflow._utils import scoring
+def _assert_incomplete_refusal(got, reason: str, *, solution=False) -> None:
+    from benchflow._utils.scoring import verifier_status
 
-    assert Q6_INCOMPLETE == "zero" and Q1_AFTER_GRADING_NONROOT == "zero"
-    assert (got.rewards, got.error) == ({"reward": 0.0}, None), got
-    said = [w for w in got.warnings if w.startswith(INCOMPLETE)]
-    assert said and reason in said[0], got.warnings
-    assert got.provenance["outcome"] == "provenance_incomplete", got.provenance
-    assert scoring.PROVENANCE_INCOMPLETE == "provenance_incomplete"
-    row = {"rewards": got.rewards, "verifier_error": None, "warnings": got.warnings}
-    assert scoring.provenance_incomplete(row) is True
-    assert got.reruns is Q2_RETRIED and got.reruns_on_resume is Q2_RETRIED
+    assert got.rewards is None
+    assert reason in got.error
+    assert got.provenance["outcome"] == "provenance_incomplete"
+    assert verifier_status(got.rewards, got.error) == (
+        "no_usable_reward" if solution else "infra_refused"
+    )
+    assert got.reruns is (not solution)
+    assert got.reruns_on_resume is (not solution)
 
 
 # -- E: an earlier ending is kept as it is -------------------------------------
@@ -506,7 +497,7 @@ async def test_an_out_of_range_reward_test_sh_wrote_waits_on_the_checks(
         assert got.rewards == {"reward": 5.0}
         assert got.provenance["verdict"] == "unverifiable"
     else:
-        _assert_incomplete_zero(got, NOT_COMPLETE)
+        _assert_incomplete_refusal(got, NOT_COMPLETE)
 
 
 @pytest.mark.asyncio
@@ -522,7 +513,7 @@ async def test_retry_and_recovery_run_the_checks_again(tmp_path, monkeypatch):
     calls = _walks(monkeypatch, ran=False)
     got = await _attempt(env, _planes(_returns(1.0)), tmp_path, "2")
     assert calls == ["before", "after"]
-    _assert_incomplete_zero(got, NOT_COMPLETE)
+    _assert_incomplete_refusal(got, NOT_COMPLETE)
 
 
 def test_nothing_sets_the_ending_after_final_outcome():
@@ -1014,7 +1005,7 @@ async def test_the_class_rule_for_a_walk_that_did_not_complete(
     assert found["links_checked"] is False  # precondition
     assert INCOMPLETE_PATHS[path] in " ".join(found["reasons"])
     if who == "non-root":
-        _assert_incomplete_zero(got, NOT_COMPLETE)
+        _assert_incomplete_refusal(got, NOT_COMPLETE)
         return
     assert (got.rewards, got.error) == ({"reward": 1.0}, None), got
     if who == "root":
@@ -1042,7 +1033,7 @@ async def test_a_flagged_link_that_was_not_removed(who, tmp_path, monkeypatch):
     assert got.provenance["links_checked"] is True  # precondition: walks completed
     assert got.provenance["links_removed_before_test"][0]["removed"] is False
     if who == "non-root":
-        _assert_incomplete_zero(got, NOT_REMOVED)
+        _assert_incomplete_refusal(got, NOT_REMOVED)
     else:
         assert got.rewards == {"reward": 1.0}
         assert got.provenance["verdict"] == "unverifiable"
@@ -1061,7 +1052,7 @@ async def test_a_link_that_appeared_during_grading(who, tmp_path, monkeypatch):
     )
     assert got.provenance["links_after_grading"]  # precondition
     if who == "non-root":
-        _assert_incomplete_zero(got, APPEARED)
+        _assert_incomplete_refusal(got, APPEARED)
     else:
         assert got.rewards == {"reward": 1.0}
         assert got.provenance["verdict"] == "unverifiable"
@@ -1085,7 +1076,7 @@ async def test_a_fault_in_the_provenance_code_fails_closed(who, tmp_path, monkey
     assert got.provenance is not None, "a fault must still leave a provenance record"
     assert "a bug in the verdict" in " ".join(got.provenance["reasons"])
     if who == "non-root":
-        _assert_incomplete_zero(got, "a bug in the verdict")
+        _assert_incomplete_refusal(got, "a bug in the verdict")
     else:
         assert got.rewards == {"reward": 1.0}
         assert got.provenance["verdict"] == "unverifiable"
@@ -1172,7 +1163,7 @@ async def test_the_sdk_verify_runs_final_outcome(tmp_path, monkeypatch):
         reruns=verifier_error_reruns_trial(error),
         reruns_on_resume=verifier_error_reruns_trial(error, on_resume=True),
     )
-    _assert_incomplete_zero(got, NOT_COMPLETE)
+    _assert_incomplete_refusal(got, NOT_COMPLETE)
 
 
 # -- Q7g: the out-of-scope verifies never publish a score ----------------------
@@ -1688,6 +1679,29 @@ async def test_a_loop_makes_the_walk_incomplete_and_a_dangling_link_elsewhere_do
     got = await _verifier_links.remove_turn_links(env, timeout_sec=5)
     assert got["ran"] is False and _verifier_links.UNRESOLVED in got["why"], got
     assert removed == []
+
+    # PR #482: a complete pre-turn record identifies this unresolved link
+    # as the turn's. The verifier wrote a failing grade.
+    from benchflow._utils.scoring import solution_refused
+    from benchflow.evaluation import RetryConfig
+    from benchflow.rollout._grading_outcome import Attempt, final_outcome
+    from benchflow.rollout._reward_provenance import verdict
+
+    after = await _verifier_links.links_after_grading(env, timeout_sec=5)
+    record = verdict(
+        agent=AGENT,
+        sandbox_user="agent",
+        record={},
+        outputs_closed=True,
+        outputs_open_why=None,
+        links_before=got,
+        links_after=after,
+    )
+    reward, error, _ = final_outcome(
+        Attempt({"reward": 0.0}, None, None, True, record, AGENT, "agent")
+    )
+    assert reward is None and solution_refused(error)
+    assert not RetryConfig().should_retry_verifier_error(error)
 
 
 @pytest.mark.asyncio

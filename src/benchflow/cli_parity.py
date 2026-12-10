@@ -104,9 +104,13 @@ EVAL_RUN: dict[str, Equivalent] = {
     "--keep-sandbox": _sdk(f"{_EC}.keep_sandbox"),
     "--accept-deviations": _sdk(f"{_EC}.accept_deviations"),
     "--fresh-install": _sdk(f"{_EC}.fresh_install"),
+    "--skip-agent-install": _sdk(f"{_EC}.skip_agent_install"),
     "--allow-cloud-metadata": _sdk(f"{_EC}.allow_cloud_metadata"),
     "--allow-cloud-credential-file": _sdk(f"{_EC}.allow_cloud_credential_file"),
     "--scoped-credential": _sdk(f"{_EC}.scoped_credentials", "a list of names"),
+    "--secrets-file": _cli(
+        "Private credential source for the command and its workers."
+    ),
     "--allow-task-processes-with-credentials": _sdk(
         f"{_EC}.allow_task_processes_with_credentials"
     ),
@@ -267,6 +271,9 @@ EVAL_BRANCH: dict[str, Equivalent] = {
     "--jobs-dir": _sdk(f"{_BR}(jobs_dir)"),
     "--job-name": _sdk(f"{_BR}(job_name)"),
     "--allow-cloud-credential-file": _sdk(f"{_BR}(allow_cloud_credential_file)"),
+    "--secrets-file": _cli(
+        "Private credential source for the command and its workers."
+    ),
     "--allow-task-processes-with-credentials": _sdk(
         f"{_BR}(allow_task_processes_with_credentials)"
     ),

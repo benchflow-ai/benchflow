@@ -156,7 +156,7 @@ mmmlu/mmmlu-ar-xy-00007	1.0
 mmmlu/mmmlu-bn-bd-00018	1.0
 mmmlu/mmmlu-pt-br-00115	1.0
 openthoughts-tblite/api-endpoint-permission-canonicalizer	1.0
-openthoughts-tblite/bloom-filter-cache-penetration-prevention	0.0
+openthoughts-tblite/bloom-filter-cache-penetration-prevention	1.0
 openthoughts-tblite/floor-plan-geometry	0.0
 otel-bench/go-microservices-traces	1.0
 otel-bench/php-distributed-context-propagation	0.0

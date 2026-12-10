@@ -1,5 +1,6 @@
 """Guard diagnostic confidentiality and attribution regressed at 6d8b546f72cd."""
 
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -7,9 +8,10 @@ import pytest
 
 from benchflow._diagnostics import render_text
 from benchflow.rollout import write_error_traceback
-from benchflow.sandbox import lockdown
+from benchflow.sandbox import docker, lockdown
 from benchflow.sandbox._base import ExecResult
 from benchflow.sandbox._exec_output import diagnostic_result, raw_output_requested
+from benchflow.sandbox._transport import END_MARK
 from benchflow.sandbox.protocol import ExecResult as PublicResult
 from tests._receipt_fakes import receipt_answer
 from tests.test_compose_raw_output import emit_process, transport
@@ -45,16 +47,36 @@ def protocol_env(answers):
 @pytest.mark.parametrize("route", ["container", "compose"])
 @pytest.mark.parametrize("checked", [False, True], ids=["outer", "payload"])
 @pytest.mark.parametrize("status", [1, 2, 127])
+@pytest.mark.parametrize("force_staged", [False, True], ids=["default", "staged"])
 async def test_public_exec_distinguishes_parser_from_checked_child(
-    tmp_path, monkeypatch, backend, route, checked, status
+    tmp_path, monkeypatch, backend, route, checked, status, force_staged
 ):
     """Guards 6d8b546f72cd through production exec result copying, not _read_exec mocks."""
+    if force_staged:
+        monkeypatch.setattr(docker, "fit", partial(docker.fit, bound=4096))
     env = transport(tmp_path, backend, "fixture-login")
     env._main_container = "fixture-container" if route == "container" else None
     env.kit_cache_lookup = AsyncMock(return_value=None)
     calls = []
+    stdin_data = None
+    run_process = env._run_docker_process
+
+    async def capture_stdin(*args, **kwargs):
+        nonlocal stdin_data
+        stdin_data = kwargs.get("stdin_data")
+        return await run_process(*args, **kwargs)
+
+    monkeypatch.setattr(env, "_run_docker_process", capture_stdin)
 
     def output(args):
+        command = args[-1]
+        if stdin_data is not None:
+            # The fake answers the command passed through the staged reader.
+            payload, marker, nonce = stdin_data.decode().rpartition(END_MARK)
+            assert marker and marker + nonce in command
+            command = payload
+        if force_staged and not calls:
+            assert stdin_data is not None
         calls.append(args)
         if len(calls) == 1:
             # Even a copied receipt-error string is not receipt provenance.
@@ -64,9 +86,9 @@ async def test_public_exec_distinguishes_parser_from_checked_child(
                 stderr=SYNTAX + "\nexec output receipt not printed (exec status 2)",
             )
             if checked:
-                result = receipt_answer(args[-1], result)
+                result = receipt_answer(command, result)
         else:
-            result = receipt_answer(args[-1], ExecResult(return_code=0, stdout=SHELL))
+            result = receipt_answer(command, ExecResult(return_code=0, stdout=SHELL))
         return result.stdout or "", result.stderr or "", result.return_code
 
     emit_process(monkeypatch, output)

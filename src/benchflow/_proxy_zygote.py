@@ -322,6 +322,16 @@ def _redraw_guardrail_token() -> None:
         cast("Any", guardrail)._PRE_CALL_EXECUTED_TOKEN = secrets.token_hex(16)
 
 
+def _redraw_bedrock_signature_key() -> None:
+    bedrock = sys.modules.get("openai.lib.bedrock")
+    if bedrock is not None:
+        if not hasattr(bedrock, "_LEGACY_SIGNATURE_KEY"):
+            raise RuntimeError(
+                "openai.lib.bedrock has no _LEGACY_SIGNATURE_KEY to redraw in the child"
+            )
+        cast("Any", bedrock)._LEGACY_SIGNATURE_KEY = os.urandom(32)
+
+
 def _redraw_multiprocessing_authkey() -> None:
     process = sys.modules.get("multiprocessing.process")
     if process is not None:
@@ -335,6 +345,8 @@ def _redraw_multiprocessing_authkey() -> None:
 IMPORT_RANDOMNESS: dict[str, Any] = {
     # LiteLLM's per-process marker against forged guardrail pre-call flags.
     "litellm.integrations.custom_guardrail": _redraw_guardrail_token,
+    # OpenAI keys the digest of a legacy Bedrock client's credentials per process.
+    "openai.lib.bedrock": _redraw_bedrock_signature_key,
     # The process's multiprocessing authkey.
     "multiprocessing.process": _redraw_multiprocessing_authkey,
     # Context key names (uuid4 suffixes): identifiers that must stay as the

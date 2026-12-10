@@ -173,6 +173,7 @@ def test_preview_publish_is_downstream_of_tested_main_live_gate() -> None:
     assert integration["on"]["workflow_run"] == {
         "workflows": ["test"],
         "types": ["completed"],
+        "branches": ["main"],
     }
     assert preview["on"]["workflow_run"] == {
         "workflows": ["integration-light"],
@@ -247,8 +248,8 @@ def test_preview_publish_is_downstream_of_tested_main_live_gate() -> None:
         "${{ steps.artifact.outputs.available }}"
     )
     assert preview["jobs"]["publish"]["needs"] == "provenance"
-    assert preview["jobs"]["publish"]["if"] == (
-        "needs.provenance.outputs.available == 'true'"
+    assert preview["jobs"]["publish"]["if"].endswith(
+        "&& needs.provenance.outputs.available == 'true'"
     )
     download_step = next(
         step
@@ -299,11 +300,12 @@ def test_pr_integration_is_not_cancelled_by_test_workflow_completion() -> None:
     """Guards PR #944 against cross-event integration concurrency cancellation."""
     integration = _workflow("integration-light.yml")
 
-    assert integration["concurrency"]["group"] == (
-        "integration-light-${{ github.event_name }}-"
-        "${{ github.event.pull_request.head.sha || "
-        "github.event.workflow_run.head_sha || github.ref }}"
-    )
+    group = integration["concurrency"]["group"]
+    assert "github.event_name == 'workflow_run'" in group
+    assert "github.event.workflow_run.head_repository.full_name" in group
+    assert "github.event.workflow_run.head_branch" in group
+    assert "|| github.ref" in group
+    assert "head_sha" not in group
 
 
 def test_failed_main_unit_run_makes_integration_gate_red(tmp_path: Path) -> None:

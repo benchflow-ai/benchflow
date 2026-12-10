@@ -574,10 +574,10 @@ def test_eval_job_summary(eval_job):
     # a verifier that wrote no reward is a verifier error, never a silent 0.
     assert counts == {
         "passed": 2,
-        "failed": 1,
+        "failed": 2,
         "errored": 1,
         "verifier_errored": 1,
-        "unscored": 0,
+        "unscored": 1,
     }
     assert summary["error_categories"] == {"acp_error": 1, "timeout": 1}
     assert summary["verifier_error_categories"] == {"verifier_failure": 1}
@@ -713,9 +713,11 @@ def test_a_verifier_that_rewrites_the_session_log_changes_no_cost(
 def test_a_verifier_exit_without_rewards_is_a_verifier_error(eval_job):
     trial = eval_job.trial("verifier-error")
     facts = _check_trial(trial, "eval-verifier-error")
+    # A task verifier that leaves no reward is a counted failure: scored,
+    # with no reward (no_usable_reward).
     assert facts["outcome"] == {
         "execution": "completed",
-        "assessment": "error",
+        "assessment": "scored",
         "reward": None,
     }
     assert facts["result"]["rewards"] is None
@@ -1359,10 +1361,10 @@ def test_native_eval_job_summary_matches_acp(native_eval_job):
     }
     assert counts == {
         "passed": 2,
-        "failed": 1,
+        "failed": 2,
         "errored": 1,
         "verifier_errored": 1,
-        "unscored": 0,
+        "unscored": 1,
     }
     assert summary["error_categories"] == {"acp_error": 1, "timeout": 1}
     assert summary["verifier_error_categories"] == {"verifier_failure": 1}
@@ -3012,3 +3014,37 @@ def test_an_unpinned_effort_is_counted_not_rewritten(override_jobs):
     assert used.get("low", 0) >= asked_low and used.get(OVERRIDE_EFFORT, 0) >= 1, calls
     squashed = re.sub(r"[\s─│╭╮╯╰]", "", job.output)
     assert "Efforts:requestswentupstreamat" in squashed, job.output[-4000:]
+
+
+@needs_sandbox
+def test_retry_lineage_with_scripted_provider(det_root):
+    """The fake agent crash retries once and both receipts reach the job archive."""
+    run = _run(
+        det_root,
+        "retry-lineage",
+        ["eval", "run"],
+        [EVAL_VARIANTS["agent-crash"]],
+        None,
+        route="native",
+        extra=["--retry-attempts", "1"],
+    )
+    trials = run.trial_dirs()
+    assert len(trials) == 2, run.output[-4000:]
+    (job,) = run.job_dirs()
+    from tests.test_job_lineage import packed
+
+    doc = packed(job)
+    first, second = sorted(doc["rows"], key=lambda row: row["attempt"])
+    assert (first["attempt"], first["start_reason"], first["valid"]) == (
+        1,
+        "first",
+        False,
+    )
+    assert (second["attempt"], second["parent"], second["start_reason"]) == (
+        2,
+        first["id"],
+        "acp_error",
+    )
+    assert all(
+        h.read_json(t / "result.json")["error_category"] == "acp_error" for t in trials
+    )

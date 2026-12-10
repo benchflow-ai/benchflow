@@ -1,6 +1,33 @@
 {
-  "stable": "0.10.4",
+  "stable": "0.10.5",
   "sections": [
+    {
+      "id": "quickstarts",
+      "title": "Quickstarts",
+      "pages": [
+        {
+          "path": "quickstarts/evaluate-coding-agents",
+          "title": "Evaluate a coding agent on Terminal-Bench",
+          "job": "Run Claude Code, Codex, Gemini CLI or your own command-line agent on the same Terminal-Bench tasks in Docker sandboxes, score each attempt and keep every rollout.",
+          "since": null,
+          "kind": "tutorial"
+        },
+        {
+          "path": "quickstarts/rl-environments",
+          "title": "Turn benchmark tasks into RL environments",
+          "job": "Collect groups of rollouts with rewards from a model you serve at an OpenAI-compatible endpoint, from the shell or a Python script, and hand them to a trainer.",
+          "since": null,
+          "kind": "tutorial"
+        },
+        {
+          "path": "quickstarts/graded-task",
+          "title": "Write a graded benchmark task",
+          "job": "Turn a problem into a task with an instruction, a Docker image, a test that writes the reward and a reference solution, then score Claude Code and Codex on it.",
+          "since": null,
+          "kind": "tutorial"
+        }
+      ]
+    },
     {
       "id": "start",
       "title": "Start",
@@ -296,6 +323,13 @@
           "kind": "guide"
         },
         {
+          "path": "scale/branching",
+          "title": "Checkpoints and branches",
+          "job": "Keep a snapshot of the sandbox after each prompt, start labelled children from one, read what each earned, and see what resume does with a stopped run.",
+          "since": "0.10",
+          "kind": "tutorial"
+        },
+        {
           "path": "scale/configs",
           "title": "Configs and variables",
           "job": "Keep a whole run in a YAML file, and send each environment variable where it's needed.",
@@ -351,7 +385,7 @@
         },
         {
           "path": "versions/0.10",
-          "title": "What's in 0.10.4",
+          "title": "What's in 0.10.5",
           "job": "What 0.10 adds, how to install it, and the changes that can move a score.",
           "since": "0.10",
           "kind": "guide"

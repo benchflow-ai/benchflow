@@ -184,9 +184,17 @@ def verdict(
     reasons: list[str] = []
 
     def check(
-        name: str, ran: bool, passed: bool, why: str | None, reason: str | None
+        name: str,
+        ran: bool,
+        passed: bool,
+        why: str | None,
+        reason: str | None,
+        *,
+        walk: dict[str, Any] | None = None,
     ) -> None:
         checks.append({"check": name, "ran": ran, "passed": ran and passed, "why": why})
+        if walk and walk.get("input_limit"):
+            checks[-1]["input_limit"] = walk["input_limit"]
         if not ran:
             reasons.append(_cannot(name, why))
         elif not passed and reason:
@@ -228,6 +236,7 @@ def verdict(
         before_why,
         "a link the agent made into /logs/verifier could not be removed before "
         "test.sh; BenchFlow can't confirm test.sh wrote this reward",
+        walk=links_before,
     )
     after_ran, after_why, made = _link_check(links_after)
     from benchflow.sandbox._verifier_links import made_during_grading_reason
@@ -238,6 +247,7 @@ def verdict(
         not made,
         after_why,
         made_during_grading_reason(made) if made else None,
+        walk=links_after,
     )
     root_agent = sandbox_user is None and agent not in (None, "oracle")
     oracle = agent == "oracle"

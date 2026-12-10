@@ -9,6 +9,7 @@ Each task's oracle reward is compared with Harbor's (``harbor-ref-0.26.0.tsv``).
   refused for ``integrity_unavailable`` on Docker with the pinned bfx, or a walker other than bfx read the links;
 - ``MUST_SHOW`` (blocks): a must-show rule of ``ledger/mustshow.toml`` broken (algotune never 0, sldbench equal to
   Harbor including its -1, the refused task refused before its turn);
+- ``INFRA_NO_DISK``: the isolated retry also exhausted the disk; more than one such task blocks;
 - ``REFERENCE_NO_SCORE``: Harbor has no score; context only;
 - ``ACCEPTED_UNSCORED``: unscored where Harbor scores, for a reason ``ledger/accepted.toml`` names;
 - ``MATCH``; ``FLAKE``: a re-run alone matched (``ledger/flaky.toml`` names tasks that get more re-runs);
@@ -48,6 +49,8 @@ ROW_FIELDS = (
     "secs",
 )
 CAP_SHARE = 0.95
+DISK_ERROR = re.compile(r"\b(?:ENOSPC|no space left on device|errno\s+28)\b", re.I)
+INFRA_NO_DISK = "INFRA_NO_DISK"
 
 #: The row end ``run.py`` writes for a task bigger than the runner (not run).
 RUNNER_CAPACITY = "RUNNER_CAPACITY"
@@ -66,6 +69,12 @@ class Row:
     verifier_secs: float | None = None
     verifier_cap: float | None = None
     secs: float | None = None
+
+    @property
+    def disk_full(self) -> bool:
+        return self.end in {"UNSCORED", "NO-RESULT"} and bool(
+            DISK_ERROR.search(self.why)
+        )
 
     @property
     def value(self) -> float | None:
@@ -188,6 +197,16 @@ def classify(
     if count:
         return Verdict(key, "COUNT", True, count)
     harbor = ref.get(key)
+    retried_disk = row.disk_full and bool(reruns)
+    if retried_disk:
+        # Apply the ordinary checks to the trial that actually ran alone.
+        row, *reruns = reruns
+        if count := _counts(row):
+            return Verdict(key, "COUNT", True, count)
+        if row.disk_full:
+            return Verdict(
+                key, INFRA_NO_DISK, False, f"out of disk running alone: {row.why}"
+            )
     if key in ledger.mustshow:
         broken = _must_show(row, harbor, ledger.mustshow[key][0], reruns)
         if broken:
@@ -205,6 +224,10 @@ def classify(
             f"unscored where Harbor scores {harbor}: {row.why[:160]}",
         )
     if _eq(row.value, harbor):
+        if retried_disk:
+            return Verdict(
+                key, "FLAKE", False, f"out of disk in the run, {row.reward} alone"
+            )
         return Verdict(key, "MATCH", False)
     if any(_eq(r.value, harbor) for r in reruns):
         return Verdict(key, "FLAKE", False, f"{row.reward} in the run, {harbor} alone")
@@ -263,7 +286,13 @@ def tally(
     by_key: dict[str, list[Row]] = {}
     for r in reruns:
         by_key.setdefault(r.key, []).append(r)
-    return [classify(r, ref, ledger, by_key.get(r.key, []), mode) for r in rows]
+    verdicts = [classify(r, ref, ledger, by_key.get(r.key, []), mode) for r in rows]
+    disk_tasks = {v.key for v in verdicts if v.cls == INFRA_NO_DISK}
+    if len(disk_tasks) > 1:
+        for verdict in verdicts:
+            if verdict.cls == INFRA_NO_DISK:
+                verdict.blocking = True
+    return verdicts
 
 
 def exit_code(verdicts: list[Verdict]) -> int:

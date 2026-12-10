@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "version": "0.10.5",
+  "status": "accepted",
+  "source_commit": "1d7cf3a6ebba27c126935edaa58fe5a7a70ed9d8",
+  "acceptance_receipt_sha256": "4da75f91d89dc61448ed7c0ef89fa25dcc1d1406a8925f687263279389f64ddc",
+  "artifacts": {
+    "benchflow-0.10.5-py3-none-any.whl": "c1c58d1f833e4b11ecb81d34470d3ab8bc86ce876a1f8726dc588bc7eea595dc",
+    "benchflow-0.10.5.tar.gz": "0758ef519b74f5096eacd589467eb29c15d12865620050ac9c8f89e4f57a3c5a"
+  },
+  "gates": {
+    "release-dryrun": {
+      "repo": "benchflow-ai/benchflow-private",
+      "run_id": 47653893911,
+      "head_sha": "1d7cf3a6ebba27c126935edaa58fe5a7a70ed9d8"
+    },
+    "secret-sweep": {
+      "repo": "benchflow-ai/benchflow-private",
+      "run_id": 47653896999,
+      "head_sha": "1d7cf3a6ebba27c126935edaa58fe5a7a70ed9d8"
+    }
+  }
+}

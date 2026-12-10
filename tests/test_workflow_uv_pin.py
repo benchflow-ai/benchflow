@@ -95,13 +95,12 @@ def test_every_workflow_installs_the_uv_benchflow_pins() -> None:
             "in benchflow._uv_pin.UV_SHA256"
         )
         runner = str(job.get("runs-on"))
-        # A gate runner chosen by a repository variable (nightly.yml) falls back
-        # to GitHub's Ubuntu runner; the runner it names must be Linux x86_64
-        # too, since the checksum is that one.
-        chosen = re.fullmatch(
-            r"\$\{\{ vars\.[A-Z_]+ \|\| '(ubuntu-[\w.-]+)' \}\}", runner
-        )
-        runner = chosen.group(1) if chosen else runner
+        # Both variable-selected pools must be Linux x86_64. Check the
+        # hosted fallback, which can be a label or a JSON list of labels.
+        if runner.startswith("${{"):
+            chosen = re.search(r"""\|\| '(?:\[")?(ubuntu-[\w.-]+)(?:"\])?'""", runner)
+            assert chosen, f"{where}: missing hosted Ubuntu fallback in {runner!r}"
+            runner = chosen.group(1)
         assert runner.startswith("ubuntu-") and "arm" not in runner, (
             f"{where}: runs on {runner!r}; the checksum is the {RUNNER_TARGET} one"
         )
@@ -148,7 +147,9 @@ def test_unit_job_runs_pytest_under_xdist() -> None:
     pytest_steps = [s for s in steps if "pytest" in str(s.get("run", ""))]
     # The shard's run under xdist, then only the ceiling checks, alone (-n 0).
     (pytest_step,) = [s for s in pytest_steps if "--splits" in s["run"]]
-    assert re.search(r"\s-n auto\b", pytest_step["run"]), pytest_step["run"]
+    plan, workers = pytest_step["run"].split('--write-shard-args "$plan"')
+    assert "pytest tests/ --collect-only" in plan and "--splits 4" in plan
+    assert workers.strip() == 'uv run python -m pytest -n auto "@$plan"'
     others = [s["run"] for s in pytest_steps if s is not pytest_step]
     assert all("-m ceiling" in run and "-n 0" in run for run in others), others
     setup = next(s for s in steps if _is_setup_uv(s))
@@ -161,6 +162,37 @@ def test_fresh_resolve_job_runs_the_script() -> None:
     assert len(runs) == 1
     assert runs[0]["env"]["FRESH_RESOLVE_PYTHON"] == "${{ matrix.python-version }}"
     assert (ROOT / "tools" / "ci" / "fresh_resolve.sh").is_file()
+
+
+def test_fresh_resolve_spreads_the_suite_across_hosted_runners() -> None:
+    """Guard against the hosted runner disk exhaustion seen in PR #446."""
+    job = _workflows()["fresh-resolve.yml"]["jobs"]["fresh-resolve"]
+    shards = job["strategy"]["matrix"]["shard"]
+    assert shards == [1, 2, 3, 4]
+    steps = job["steps"]
+    cleanup = next(
+        i
+        for i, step in enumerate(steps)
+        if step.get("name") == "Free the runner's disk"
+    )
+    install = next(i for i, step in enumerate(steps) if _is_setup_uv(step))
+    assert cleanup < install
+
+    (suite,) = [step for step in steps if "fresh_resolve.sh" in step.get("run", "")]
+    assert f"--splits {len(shards)}" in suite["run"]
+    assert suite["env"]["FRESH_RESOLVE_SHARD"] == "${{ matrix.shard }}"
+    assert '--group "$FRESH_RESOLVE_SHARD"' in suite["run"]
+    assert (
+        suite["env"]["BENCHFLOW_TEST_RELEASE_SCRATCH"]
+        == "${{ matrix.shard == 4 && '1' || '0' }}"
+    )
+    assert "tmp_path_retention_policy" not in suite["run"]
+
+    (artifact,) = [
+        step for step in steps if step.get("name") == "Upload the resolved versions"
+    ]
+    assert "${{ matrix.python-version }}" in artifact["with"]["name"]
+    assert "${{ matrix.shard }}" in artifact["with"]["name"]
 
 
 def _check_name(job_id: str, job: dict[str, Any]) -> str:
@@ -193,7 +225,7 @@ def test_the_required_test_check_is_still_reported() -> None:
     # Without always() a failed leg skips the gate, and a skipped required
     # check counts as passed.
     assert gate["if"] == "always()"
-    assert set(matrix_jobs) <= set(needs), (matrix_jobs, needs)
+    assert set(matrix_jobs) - set(needs) == {"unit-latest-os"}, (matrix_jobs, needs)
 
 
 @pytest.mark.parametrize(
@@ -300,34 +332,17 @@ def test_the_newest_os_leg_stays_out_of_the_release_call() -> None:
     assert set(others.values()) <= {None, "always()"}, others
 
 
-def test_the_newest_os_leg_cleanup_survives_a_file_the_runner_does_not_own(
-    tmp_path: Path,
-) -> None:
-    """Guards PR #190 (review round 2, L2): the step runs under ``bash -e``,
-    and ``chmod -R`` exits 1 when the tests' folder holds a file the runner
-    does not own, which ended the step after the first quarter. The cleanup
-    line now goes on to remove the folder. A stub chmod exits 1 here."""
-    (step,) = [
-        s
-        for s in _workflows()["test.yml"]["jobs"]["unit-latest-os"]["steps"]
-        if s.get("name") == "Test"
-    ]
-    lines = [ln.strip() for ln in step["run"].splitlines() if '"$BASETEMP_ROOT"' in ln]
-    cleanup = [ln for ln in lines if ln.startswith("chmod")]
-    assert len(cleanup) == 1, lines
-    stubs = tmp_path / "stubs"
-    stubs.mkdir()
-    (stubs / "chmod").write_text("#!/bin/sh\nexit 1\n")
-    (stubs / "chmod").chmod(0o755)
-    basetemp = tmp_path / "pytest-of-runner"
-    (basetemp / "pytest-0").mkdir(parents=True)
-    (basetemp / "pytest-0" / "kept.txt").write_text("x")
-    done = subprocess.run(
-        ["bash", "-e", "-c", f"{cleanup[0]}\necho continued"],
-        env={"PATH": f"{stubs}:/usr/bin:/bin", "BASETEMP_ROOT": str(basetemp)},
-        capture_output=True,
-        text=True,
+def test_the_newest_os_runs_each_quarter_in_its_own_job() -> None:
+    """PR #446 timed out while running all four quarters on one runner."""
+    job = _workflows()["test.yml"]["jobs"]["unit-latest-os"]
+    assert job["strategy"]["matrix"] == {"shard": [1, 2, 3, 4]}
+    assert job["strategy"]["fail-fast"] is False
+    assert job["name"] == "unit (3.13, ubuntu-latest, ${{ matrix.shard }}/4)"
+    steps = {step.get("name"): step for step in job["steps"]}
+    assert steps["Test"]["env"]["BENCHFLOW_TEST_RELEASE_SCRATCH"] == (
+        "${{ matrix.shard == 4 && '1' || '0' }}"
     )
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == "continued"
-    assert not basetemp.exists()
+    assert steps["Test"]["run"] == (
+        "uv run python -m pytest tests/ -n auto --splits 4 --group ${{ matrix.shard }}"
+    )
+    assert steps["Ceiling checks, alone"]["if"] == "matrix.shard == 1"

@@ -116,6 +116,7 @@ _SHIM_ONLY = frozenset(
         "acp_effort_needs_variants",
         "acp_subagent_transcript",  # Producer-specific, verified shim capability.
         "acp_typed_failures",  # Likewise: checked against the pinned adapter.
+        "acp_launch_check",  # Probe for the core launch command.
         "disallow_web_tools_setup_cmd",
         "disallow_web_tools_owned_paths",
         "disallow_web_tools_launch_suffix",
@@ -153,6 +154,8 @@ def _merge_core_shim_only(
     # manifest's own install_cmd it has no recipe to replace and is dropped.
     if manifest_config.install_cmd != core_config.install_cmd:
         merged = replace(merged, requirements_files=())
+    if manifest_config.launch_cmd != core_config.launch_cmd:
+        merged = replace(merged, acp_launch_check="")
     return merged
 
 

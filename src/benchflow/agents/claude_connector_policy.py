@@ -93,7 +93,8 @@ async def enforce_claude_connector_policy(
         )
     _, pin = pinned_npm_package("claude-code")
     command = (
-        runtime_custody_check(NODE_RUNTIME_PATHS, "managed Node runtime")
+        f"[ -x {CLAUDE_CODE_EXECUTABLE_PATH} ] || exit 127; "
+        + runtime_custody_check(NODE_RUNTIME_PATHS, "managed Node runtime")
         + f' && uid="$(/usr/bin/id -u {shlex.quote(sandbox_user)})" && [ "$uid" -gt 0 ]'
         + f' && [ "$(env -u NODE_OPTIONS -u NODE_PATH {CLAUDE_CODE_EXECUTABLE_PATH} --version)" = {shlex.quote(pin + " (Claude Code)")} ]'
         + f" && env -u NODE_OPTIONS -u NODE_PATH {_BENCHFLOW_NODE_PREFIX}/bin/node -e "
@@ -102,6 +103,11 @@ async def enforce_claude_connector_policy(
         + shlex.quote(json.dumps(CLAUDE_CONNECTOR_SETTINGS))
     )
     result = await exec_raw(env.exec, command, user="root", timeout_sec=timeout_sec)
+    if result.return_code == 127:
+        raise RuntimeError(
+            f"The sandbox image needs Claude Code {pin} at {CLAUDE_CODE_EXECUTABLE_PATH} "
+            "and BenchFlow's managed Node runtime to verify the connector restriction."
+        )
     if (
         result.return_code != 0
         or (result.stdout or "").strip() != "connector-policy-installed"

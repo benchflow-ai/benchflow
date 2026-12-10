@@ -414,7 +414,7 @@ _UNSCORED: dict[str, tuple[str, CauseFault, str]] = {
 # (cause_of returns None for it), with a page of its own.
 _SCORED_ZERO: dict[str, tuple[str, CauseFault, str]] = {
     "provenance_incomplete": (
-        "scored 0: a check of where the reward came from did not complete for "
+        "scored 0 in an older run: a check of where the reward came from did not complete for "
         "an agent that runs as its own user",
         "agent",
         "the reason follows `Verifier scored 0: provenance incomplete:` in the "
@@ -454,6 +454,11 @@ _SPECIAL: dict[str, tuple[str, CauseFault, str]] = {
         "agent",
         "the agent's log (agent/<agent>.txt) has its last words; "
         "`bench eval resume {job}` reruns it",
+    ),
+    "acp_launcher_not_found": (
+        "the ACP launcher was not found in the sandbox image",
+        "setup",
+        "preinstall the ACP harness in the image or omit --skip-agent-install",
     ),
     "provider_unavailable": (
         "the model provider failed with a server error",
@@ -529,6 +534,11 @@ _SPECIAL: dict[str, tuple[str, CauseFault, str]] = {
         "uid; until BenchFlow leaves that file to the test command, "
         'run the verifier as root ([verifier] user = "root" in task.toml)',
     ),
+    "solution_outputs_refused": (
+        "the solution prevented verification of its outputs (a failure in every score)",
+        "agent",
+        "see the trial's verifier_error for the refused output or provenance check",
+    ),
     "verifier_no_usable_reward": (
         "the verifier wrote no usable reward (a failure in every score)",
         "task",
@@ -579,6 +589,7 @@ def unscored_keys() -> tuple[str, ...]:
         "verifier_plugin_unlisted",
         "verifier_plugin_refused",
         "verifier_output_unwritable",
+        "solution_outputs_refused",
         "verifier_no_usable_reward",
         "no_verdict",
     )
@@ -603,6 +614,7 @@ def cause_keys() -> tuple[str, ...]:
                 *(_integration_key(why) for why in (*_INTEGRATION, None)),
                 "usage_limit",
                 "pipe_closed:exit",
+                "acp_launcher_not_found",
                 "provider_unavailable",
                 "kept_service_freezer:engine",
                 "kept_service_freezer:host_uid",
@@ -680,6 +692,7 @@ def cause_of(
         plugin_guard_error_message,
         refusal_kind,
         reward_less_verdict,
+        solution_refused,
     )
 
     data = _read_result(result)
@@ -702,6 +715,8 @@ def cause_of(
         if verdict == "unscored" and is_output_unwritable(verifier_error):
             # BenchFlow's own file: unscored, never the task's.
             return _special("verifier_output_unwritable", job, task)
+        if solution_refused(verifier_error):
+            return _special("solution_outputs_refused", job, task)
         if refusal_kind(verifier_error) == "unusable":
             return _special("verifier_no_usable_reward", job, task)
         # Only the guard's own opening words decide the kind: the rest of its
@@ -777,6 +792,11 @@ def _errored_cause(
         )
     if category == "pipe_closed":
         info = data.get("transport_error_info")
+        if (
+            isinstance(info, Mapping)
+            and info.get("transport_diagnosis") == "acp_launcher_not_found"
+        ):
+            return _special("acp_launcher_not_found", job, task)
         code = info.get("process_exit_code") if isinstance(info, Mapping) else None
         if isinstance(code, int) and not isinstance(code, bool):
             # A memory kill is named only with the cgroup's word for it, never

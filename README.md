@@ -202,6 +202,10 @@ bench export tasks/my-task out/            # write the split layout, with a loss
 
 BenchFlow also runs older split tasks (`task.toml`, `instruction.md`, `solution/`, `tests/`), [task.md draft 2](docs/tasks/task-format.md) packages, and any [task format](./docs/tasks/task-format.md) a benchmark registers. See [task.md authoring](docs/tasks/task-format.md) and the [task standard](docs/tasks/task-format.md).
 
+## Research
+
+The agentic evaluations in [Feynman-0 Flash: First Steps Toward Scalable RL on Science Tasks](https://arxiv.org/abs/2612.07814) all ran through BenchFlow. Feynman-0 Flash is an agentic model for science trained with RL on physicist-written physics research tasks, rewarded only by programmatic tests; the [model is on Hugging Face](https://huggingface.co/benchflow/Feynman-0-Flash). For more on agentic RL for science and scaling RL on science, see [RL for science](https://www.benchflow.ai/research/rl-for-science).
+
 ## Contributing
 
 For a source build, prepare the pinned `bfx` binaries first; see [Build from a checkout](./docs/start/install.md). Without them, a model agent's Docker trial is refused before its turn (`integrity_unavailable`); the oracle and script agents still run.

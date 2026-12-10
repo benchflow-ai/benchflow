@@ -182,7 +182,7 @@ def test_the_health_poll_makes_one_client(monkeypatch):
     process = MagicMock()
     process.process = MagicMock(spec=ProxyProcess)
     process.process.poll.return_value = None
-    process.endpoint.local_base_url = "http://127.0.0.1:9"
+    process.endpoint = rt.LiteLLMEndpoint("http://127.0.0.1:9", "http://127.0.0.1:9")
     asyncio.run(rt._poll_host_health(process, deadline_s=30.0))
     assert made == 1
 

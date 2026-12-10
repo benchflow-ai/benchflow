@@ -5,14 +5,70 @@ import os
 import sys
 from collections.abc import Iterator
 from datetime import datetime
+from importlib.machinery import PathFinder
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
 SRC_ROOT = REPO_ROOT / "src"
-if str(SRC_ROOT) not in sys.path:
+WHEEL_VENV = os.environ.get("BENCHFLOW_TEST_WHEEL_VENV")
+if not WHEEL_VENV and str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
+
+
+class _DiskGuardWorker:
+    def __init__(self, path):
+        self.path = path
+        self.record("collecting")
+
+    def record(self, status):
+        pending = self.path.with_suffix(".new")
+        pending.write_text(status)
+        pending.replace(self.path)
+
+    def pytest_runtest_logstart(self, nodeid, location):
+        self.record(nodeid)
+
+    def pytest_runtest_logfinish(self, nodeid, location):
+        self.record("idle")
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    # A nested pytester session inherits the outer worker's environment.
+    # Only the shard controller assigns status files to its workers.
+    workers = os.environ.get("BENCHFLOW_TEST_WORKERS")
+    if WHEEL_VENV and workers and "PYTEST_XDIST_WORKER" not in os.environ:
+        node.workerinput["fresh_resolve_workers"] = workers
+
+
+def pytest_sessionstart(session):
+    """Check the controller and each worker after pytest configures sys.path."""
+    if WHEEL_VENV:
+        error_file = os.environ.get("BENCHFLOW_TEST_WHEEL_ERROR")
+        if not error_file:
+            raise pytest.UsageError(
+                "fresh_resolve: set BENCHFLOW_TEST_WHEEL_ERROR when checking the wheel"
+            )
+        worker = getattr(session.config, "workerinput", {})
+        if workers := worker.get("fresh_resolve_workers"):
+            session.config.pluginmanager.register(
+                _DiskGuardWorker(Path(workers) / worker["workerid"])
+            )
+        import benchflow
+
+        spec = PathFinder.find_spec("benchflow")
+        for origin in (spec.origin if spec else None, benchflow.__file__):
+            if not origin or not Path(origin).resolve().is_relative_to(WHEEL_VENV):
+                message = (
+                    f"fresh_resolve: pytest can import benchflow from {origin}, "
+                    f"expected the wheel in {WHEEL_VENV}"
+                )
+                # xdist may replace this worker and still return success.
+                Path(error_file).write_text(message + "\n")
+                raise pytest.UsageError(message)
+
 
 # Unless LITELLM_MODE is PRODUCTION, importing litellm runs load_dotenv(),
 # which walks ancestor directories and injects any developer `.env` (real API
@@ -108,24 +164,37 @@ def _group_tests_by_session_job(items: list[pytest.Item]) -> None:
 
 
 @pytest.hookimpl(tryfirst=True)
+def pytest_collection_finish(session: pytest.Session):
+    # xdist 3.8 stores its loadgroup suffix on _nodeid. Pytest 9.2 reads
+    # nodeid from a structured ID instead. Carry the suffix across before
+    # the worker sends its collection to the scheduler.
+    if hasattr(session.config, "workerinput") and session.config.getoption("loadgroup"):
+        for item in session.items:
+            grouped = getattr(item, "_nodeid", None)
+            if grouped and grouped.startswith(item.nodeid + "@"):
+                item._id = type(item.id).parse(grouped)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]):
     # The CPU-time ceiling checks never run beside xdist neighbours (the lead's
     # ruling, 2026-11-18): an xdist worker leaves them out, and CI runs them
     # with -n 0 (`-m ceiling`); tests/_timing.py's within_ceiling fails under
     # xdist if one is ever left in.
-    if hasattr(config, "workerinput"):
+    planning_shard = config.getoption("write_shard_args", default=None) is not None
+    if hasattr(config, "workerinput") or planning_shard:
         alone = [item for item in items if item.get_closest_marker("ceiling")]
         if alone:
             config.hook.pytest_deselected(items=alone)
             items[:] = [
                 item for item in items if not item.get_closest_marker("ceiling")
             ]
-    # Only in an xdist worker under loadgroup (xdist reads the marks after
-    # this hook, as it collects; a worker sees `dist` as "no" and the mode
-    # as `loadgroup`); `-n 0` and a serial run keep the file order.
-    if not hasattr(config, "workerinput") or not config.getoption("loadgroup"):
+    # Workers group cases that share a job. The planner needs the same
+    # deterministic-first ordering before pytest-split chooses its slice.
+    if hasattr(config, "workerinput") and config.getoption("loadgroup"):
+        _group_tests_by_session_job(items)
+    elif not planning_shard:
         return
-    _group_tests_by_session_job(items)
     items.sort(key=lambda item: item.get_closest_marker("deterministic") is None)
 
 
@@ -167,6 +236,20 @@ def keep_process_umask() -> Iterator[None]:
 def isolate_local_dotenv(monkeypatch, tmp_path) -> None:
     """Keep developer-machine `.env` secrets out of unit tests."""
     monkeypatch.setenv("BENCHFLOW_DOTENV_PATH", str(tmp_path / ".env"))
+
+
+@pytest.fixture(autouse=True)
+def isolate_harness_mount_records(monkeypatch) -> None:
+    """Keep mount identities declared by a test scoped to its fixtures.
+
+    A removed fixture directory's inode can be assigned to unrelated scratch
+    later in the same worker. Keep declarations from session setup available.
+    """
+    from benchflow._utils import reachable_write
+
+    monkeypatch.setattr(
+        reachable_write, "_DECLARED_MOUNTS", reachable_write._DECLARED_MOUNTS.copy()
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -315,7 +398,53 @@ def skip_eval_preflight(monkeypatch) -> None:
     monkeypatch.setenv("BENCHFLOW_SKIP_PREFLIGHT", "1")
 
 
+class _ReleasePassedScratch:
+    """Keep pytest's numbered directories, but reclaim passed cases' disk space."""
+
+    directory = pytest.StashKey[tuple[Path, int]]()
+    passed = pytest.StashKey[bool]()
+
+    @pytest.fixture
+    def tmp_path(self, tmp_path, request):
+        # Save pytest's own directory even if a module wraps tmp_path and
+        # returns another path. Hold its identity through fixture teardown.
+        fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        request.node.stash[self.directory] = tmp_path, fd
+        return tmp_path
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_runtest_makereport(self, item, call):
+        report = yield
+        if report.when == "call":
+            item.stash[self.passed] = report.passed
+        return report
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_runtest_teardown(self, item):
+        scratch = item.stash.get(self.directory, None)
+        try:
+            # Fixture finalizers can still write evidence or fail the test.
+            yield
+            if scratch is not None and item.stash.get(self.passed, False):
+                from benchflow._utils.reachable_write import _remove_beneath
+
+                path, fd = scratch
+                info = os.fstat(fd)
+                if not os.path.samestat(info, path.lstat()):
+                    raise OSError(f"pytest scratch directory was replaced: {path}")
+                if info.st_mode & 0o700 != 0o700:
+                    os.fchmod(fd, info.st_mode | 0o700)
+                for name in os.listdir(fd):
+                    _remove_beneath(fd, name, where=path / name)
+        finally:
+            if scratch is not None:
+                os.close(scratch[1])
+                del item.stash[self.directory]
+
+
 def pytest_configure(config) -> None:
+    if os.environ.get("BENCHFLOW_TEST_RELEASE_SCRATCH") == "1":
+        config.pluginmanager.register(_ReleasePassedScratch())
     config.addinivalue_line(
         "markers",
         "verifier_runtime: run hardening's real protected-verifier-runtime check",

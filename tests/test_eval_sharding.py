@@ -211,6 +211,67 @@ def test_worker_sharded_summary_includes_numeric_score_ratios(tmp_path) -> None:
     assert advertised_summary == summary
 
 
+def test_worker_counts_a_refusal_once_and_pools_scored_means(tmp_path):
+    """Guard #475: include refusals in the pooled job exactly once."""
+    from benchflow.eval_worker import _result_payload
+    from benchflow.evaluation import EvaluationResult
+
+    config = EvaluationConfig()
+    shards = []
+    for worker, passed, failed, infra in (("a", 1, 0, 0), ("b", 0, 1, 1)):
+        folder = tmp_path / worker
+        folder.mkdir()
+        refusals = (
+            [
+                {"status": "no_usable_reward", "task_name": "missing"},
+                {"status": "infra_refused", "task_name": "host"},
+            ]
+            if failed
+            else []
+        )
+        (folder / "summary.json").write_text(
+            json.dumps({"verifier_refusals": refusals})
+        )
+        shards.append(
+            _result_payload(
+                EvaluationResult(
+                    job_name=worker,
+                    config=config,
+                    job_dir=folder,
+                    total=passed + failed + infra,
+                    passed=passed,
+                    failed=failed,
+                    verifier_errored=infra,
+                    unusable_rewards=failed,
+                    mean_reward=float(passed),
+                    mean_reward_n=passed + failed + infra,
+                    mean_reward_scored_only=float(passed),
+                    mean_reward_scored_only_n=passed + failed,
+                )
+            )
+        )
+    result = _aggregate_result(
+        jobs_dir=tmp_path,
+        config=config,
+        elapsed_sec=0,
+        plan=plan_eval_shards(
+            ["t1", "t2", "t3"], total_concurrency=2, worker_concurrency=1
+        ),
+        shard_results=shards,
+    )
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert result.failed == 1
+    assert summary["failed"] == 1 and summary["verifier_errored"] == 1
+    assert (
+        summary["score_excl_errors_ratio"] == summary["mean_reward_scored_only"] == 0.5
+    )
+    assert summary["mean_reward_scored_only_n"] == 2
+    assert summary["verifier_status_counts"] == {
+        "infra_refused": 1,
+        "no_usable_reward": 1,
+    }
+
+
 def test_a_run_check_that_failed_in_a_worker_fails_the_sharded_run(tmp_path) -> None:
     """A worker's run checks reach the parent: one that failed fails the run."""
     from types import SimpleNamespace
@@ -346,3 +407,37 @@ async def test_a_sharded_run_reports_the_trials_a_worker_did_not_start(tmp_path)
         "(100.0%), at or above 50%"
     ]
     assert checks["reason"].startswith("shard-000: 5 of 5 trials")
+
+
+def test_matrix_scored_mean_uses_each_jobs_scored_count(tmp_path):
+    """Guard #475: weight job means by the number of counted scores."""
+    from benchflow.cli.eval_artifacts import _matrix_result, _TrialJob
+    from benchflow.evaluation import EvaluationResult
+
+    runs = [
+        EvaluationResult(
+            job_name="a",
+            config=EvaluationConfig(),
+            total=2,
+            passed=1,
+            verifier_errored=1,
+            mean_reward=0.5,
+            mean_reward_scored_only=1.0,
+            mean_reward_scored_only_n=1,
+        ),
+        EvaluationResult(
+            job_name="b",
+            config=EvaluationConfig(),
+            total=2,
+            failed=2,
+            unusable_rewards=2,
+            mean_reward=0.0,
+            mean_reward_scored_only=0.0,
+            mean_reward_scored_only_n=2,
+        ),
+    ]
+    jobs = [
+        _TrialJob("agent", i, result, "agent", None) for i, result in enumerate(runs)
+    ]
+    result = _matrix_result(tmp_path, jobs, [])
+    assert result.mean_reward_scored_only == pytest.approx(1 / 3)

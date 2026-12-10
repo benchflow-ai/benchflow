@@ -110,11 +110,12 @@ def default_ks(min_trials: int) -> list[int]:
 class Sample:
     """One trial: its task, its reward (None = unscored) and, when known,
     the pass verdict (the review gate's, which wins over the reward under
-    the default pass rule)."""
+    the default pass rule). A counted verifier failure has no reward and fails at every threshold."""
 
     task: str
     reward: float | None
     passed: bool | None = None
+    counted_failure: bool = False  # Refused without a grade; fails at every threshold.
 
 
 @dataclass(frozen=True)
@@ -380,6 +381,9 @@ def solve_rates(
     nonbinary_failed = 0
     for s in samples:
         reward = _finite(s.reward)
+        if reward is None and s.counted_failure:
+            per_task.setdefault(s.task, []).append(False)
+            continue
         if reward is None:
             unscored += 1
             per_task.setdefault(s.task, []).append(None)

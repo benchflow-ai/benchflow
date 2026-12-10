@@ -6,6 +6,7 @@ import json
 import logging
 import posixpath
 import shlex
+import stat
 from contextlib import nullcontext
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -159,6 +160,17 @@ async def mark_agent_phase_start(rollout: Rollout) -> None:
     """
     if not _lists_outside_writes(rollout):
         return
+    pristine = getattr(rollout, "_pristine_outputs", None)
+    if pristine and getattr(rollout._env, "is_mounted", False) is True:
+        # Lockdown has given the mount to the agent. Record its state after
+        # setup, before its turn, using the controller's pinned directory.
+        root = rollout._rollout_paths.artifacts_dir
+        try:
+            mode = stat.S_IMODE(root.stat().st_mode)
+            empty = next(root.iterdir(), None) is None
+            pristine["mounted_logs"] = {"mode": mode, "empty": empty}
+        except OSError:
+            pristine["mounted_logs"] = None
     try:
         # date first, then root's protected Python (_CLOCK_COMMAND).
         result = await exec_raw(
