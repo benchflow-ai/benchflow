@@ -63,10 +63,10 @@ on:
   pull_request:
     types: [labeled]
 
-# One final review per PR at a time; do NOT cancel an in-flight rollout.
+# Manual dispatch and label events for the same PR share its merge ref.
 concurrency:
-  group: integration-final-review-${{ github.event.inputs.pr_number || github.event.pull_request.number }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ format('refs/pull/{0}/merge', inputs.pr_number || github.event.pull_request.number) }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -81,14 +81,20 @@ jobs:
   # planner's exit-2 hard-ceiling overflow.
   # ----------------------------------------------------------------------------
   plan:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     # Manual dispatch (any PR) OR the `ready-to-merge` auto-label trigger. Any
     # OTHER label added to a PR is a no-op: this job — and the run-matrix /
     # review-pack jobs that depend on its outputs — are skipped, so an unrelated
     # label never spins up a rollout and the workflow stays green.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.event.label.name == 'ready-to-merge')
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && github.event.label.name == 'ready-to-merge'))
     # Run under the same env that run-matrix uses so the credential filter
     # below can see the real provider secrets (DEEPSEEK/GEMINI/OPENAI/Bedrock).
     environment: pypi-internal-preview
@@ -255,7 +261,9 @@ jobs:
   # ----------------------------------------------------------------------------
   run-matrix:
     needs: plan
-    if: needs.plan.outputs.has_cells == 'true'
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      needs.plan.outputs.has_cells == 'true'
     runs-on: ubuntu-latest
     environment: pypi-internal-preview
     permissions:
@@ -414,8 +422,15 @@ jobs:
   # ----------------------------------------------------------------------------
   review-pack:
     needs: [plan, run-matrix]
-    if: always() && needs.plan.outputs.has_cells == 'true'
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      always() && needs.plan.outputs.has_cells == 'true'
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     environment: pypi-internal-preview
     permissions:
       contents: read

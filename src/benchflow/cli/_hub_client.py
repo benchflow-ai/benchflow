@@ -37,8 +37,6 @@ _UNTESTED = {
     "oracle": "whether each task can be solved is untested; a broken task scores like a failed agent",
     "nop": "whether a task passes with no work is untested; such a task scores like a capable agent",
 }
-# A pushed job never carries these: credentials and the operator's own settings.
-_PUSH_EXCLUDE = {".env", ".netrc", "auth.json", ".credentials.json"}
 # How long _pack_job may mask one over-limit text file line by line.
 _LINE_MASK_BUDGET_SEC = 600.0
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
@@ -559,9 +557,16 @@ def _job_dataset(job_dir: Path) -> str | None:
     return None
 
 
-def _pack_job(job_dir: Path, dest: Path) -> int:
+def _pack_job(
+    job_dir: Path,
+    dest: Path,
+    *,
+    slot_map: Path | None = None,
+    omit_link_inventories: bool = False,
+) -> int:
     """A .tar.gz of the job folder (links, credential files and a hosted
-    run's raw evidence left out),
+    run's raw evidence left out, plus ``integrity/links-*.json`` link
+    inventories when *omit_link_inventories* is set),
     with BenchFlow's count of it by its scoring rule (``scoring.json``, from
     ``benchflow.setting_groups.scoring_document``) beside the trials, so the
     Hub counts the same way; returns the number of files.
@@ -577,23 +582,42 @@ def _pack_job(job_dir: Path, dest: Path) -> int:
     past its time budget."""
     import io
 
+    from benchflow._utils.job_lineage import (
+        SlotMapError,
+        build_lineage,
+        encode_lineage,
+    )
     from benchflow._utils.raw_evidence import is_raw_evidence
     from benchflow.evidence_bundle import _TEXT_LIMIT
+    from benchflow.hub._job_archive import (
+        JOB_ARCHIVE_EXCLUDED_NAMES,
+        is_link_inventory_record,
+    )
+    from benchflow.publish.redact import redact_value_to_stability
     from benchflow.setting_groups import SCORING_FILE, scoring_document
 
     count = 0
     ours = f"{job_dir.name}/{SCORING_FILE}"
+    history = f"{job_dir.name}/lineage.json"
+    map_entry = None
+    if slot_map and slot_map.resolve().is_relative_to(job_dir.resolve()):
+        map_entry = f"{job_dir.name}/{slot_map.resolve().relative_to(job_dir.resolve()).as_posix()}"
     masked: Counter[str] = Counter()
     left_out: list[str] = []
 
-    def keep(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+    def keep(info: tarfile.TarInfo, source: Path) -> tarfile.TarInfo | None:
         if info.issym() or info.islnk() or not (info.isfile() or info.isdir()):
             return None
-        if Path(info.name).name in _PUSH_EXCLUDE or info.name == ours:
+        if info.name in (ours, history) or source.name in JOB_ARCHIVE_EXCLUDED_NAMES:
             return None
-        # A hosted run's raw vf-eval output stays on this machine.
-        source = job_dir.parent / info.name
         if info.isdir() and is_raw_evidence(source.parent, source.name):
+            return None
+        if (
+            omit_link_inventories
+            and info.isfile()
+            and source.parent != job_dir
+            and is_link_inventory_record(source)
+        ):
             return None
         info.uid = info.gid = 0
         info.uname = info.gname = ""
@@ -601,7 +625,9 @@ def _pack_job(job_dir: Path, dest: Path) -> int:
 
     def add(tar: tarfile.TarFile, path: Path, arcname: str) -> None:
         nonlocal count
-        info = keep(tar.gettarinfo(str(path), arcname))
+        if arcname == map_entry:
+            return
+        info = keep(tar.gettarinfo(str(path), arcname), path)
         if info is None:
             return
         if info.isdir():
@@ -633,9 +659,45 @@ def _pack_job(job_dir: Path, dest: Path) -> int:
         tar.addfile(info, io.BytesIO(data))
         count += 1
 
+    try:
+        doc = build_lineage(job_dir, slot_map=slot_map)
+        clean, _ = redact_value_to_stability(doc, categories=masked)
+        if any(
+            before["id"] != after["id"]
+            for before, after in zip(doc["rows"], clean["rows"], strict=True)
+        ):
+            raise ValueError("masking would change a trial folder named in the ledger")
+        ledger = encode_lineage(clean)
+    except SlotMapError:
+        raise
+    except (ValueError, OSError, RecursionError) as exc:
+        console.print(
+            f"Pushing without lineage.json: {escape(str(exc))}. The Hub will show unknown lineage."
+        )
+        ledger = None
     document = scoring_document(job_dir)
+    if document is not None:
+        try:
+            document, _ = redact_value_to_stability(document, categories=masked)
+        except ValueError:
+            left_out.append(ours)
+            document = None
     with tarfile.open(dest, "w:gz") as tar:
         add(tar, job_dir, job_dir.name)
+        if ledger is not None:
+            members = set(tar.getnames())
+            if all(
+                f"{job_dir.name}/{row['id']}/result.json" in members
+                for row in doc["rows"]
+            ):
+                info = tarfile.TarInfo(history)
+                info.size, info.mode = len(ledger), 0o644
+                tar.addfile(info, io.BytesIO(ledger))
+                count += 1
+            else:
+                console.print(
+                    "Pushing without lineage.json because a trial result is missing from the archive. The Hub will show unknown lineage."
+                )
         if document is not None:
             data = json.dumps(document, indent=2, allow_nan=False).encode()
             info = tarfile.TarInfo(ours)
@@ -744,12 +806,99 @@ def _is_binary(path: Path) -> bool:
     return False
 
 
+def _push_contribution(
+    job_dir: Path,
+    hub: str | None,
+    target: str,
+    *,
+    dry_run: bool,
+    slot_map: Path | None = None,
+) -> None:
+    from benchflow.hub.client import HubError
+    from benchflow.hub.contribution import contribution_manifest
+
+    try:
+        manifest = contribution_manifest(job_dir, target)
+    except ValueError as e:
+        print_error(
+            str(e),
+            next_step="pass a finished job with recorded task digests and a pinned --to target",
+        )
+        raise typer.Exit(2) from None
+
+    if dry_run:
+        counts = manifest["counts"]
+        total = counts["trials"]
+        agents_models = sorted(
+            {
+                (
+                    trial["agent"]["name"] or "unknown agent",
+                    trial["model"] or "no model",
+                )
+                for trial in manifest["trials"]
+            }
+        )
+        console.print(
+            f"Contribution to {escape(target)}: {total} trial{'s' if total != 1 else ''}, "
+            f"{counts['digests_present']}/{total} digests present"
+        )
+        for agent, model in agents_models:
+            console.print(f"  {escape(agent)} / {escape(model)}")
+        return
+
+    client = _client(hub)
+    with tempfile.TemporaryDirectory(prefix="bench-hub-push-") as scratch:
+        archive = Path(scratch) / f"{job_dir.name}.tar.gz"
+        try:
+            files = _pack_job(
+                job_dir, archive, omit_link_inventories=True, slot_map=slot_map
+            )
+        except ValueError as exc:
+            print_error(
+                str(exc), next_step="check the job lineage and campaign slot map"
+            )
+            raise typer.Exit(2) from exc
+        console.print(
+            f"Submitting to {escape(target)}: {files} files, {archive.stat().st_size / 1e6:.1f} MB"
+        )
+        try:
+            answer = client.upload_contribution(archive, manifest)
+        except HubError as e:
+            print_error(
+                str(e),
+                next_step=e.hint or "check the Hub address and your key (scope upload)",
+            )
+            raise typer.Exit(1) from None
+    console.print(f"Contribution {escape(answer['id'])} is quarantined pending checks.")
+
+
 def push(
-    job_dir: Path, hub: str | None, *, dataset: str | None, label: str | None
+    job_dir: Path,
+    hub: str | None,
+    *,
+    dataset: str | None,
+    label: str | None,
+    target: str | None = None,
+    dry_run: bool = False,
+    slot_map: Path | None = None,
 ) -> None:
     """Upload a finished job (traces, results, an embodied trial's record and video) to the Hub as one run."""
     from benchflow._utils.raw_evidence import raw_evidence_refusal
+    from benchflow.hub._job_archive import keep_job_entry
     from benchflow.hub.client import HubError
+
+    if target is not None and (dataset is not None or label is not None):
+        print_error(
+            "--to cannot be combined with --dataset or --label",
+            next_step="for a contribution, use --to name@version or --to owner/name@version alone",
+        )
+        raise typer.Exit(2)
+    if dry_run and target is None:
+        print_error(
+            "--dry-run requires a contribution target",
+            next_step="pass --to name@version or --to owner/name@version",
+        )
+        raise typer.Exit(2)
 
     refusal = raw_evidence_refusal(job_dir)
     if refusal is not None:
@@ -767,7 +916,10 @@ def push(
     runs = sorted(
         p
         for p in job_dir.iterdir()
-        if p.is_dir() and not p.is_symlink() and (p / "summary.json").is_file()
+        if p.is_dir()
+        and keep_job_entry(p)
+        and (p / "summary.json").is_file()
+        and (target is None or keep_job_entry(p / "summary.json"))
     )
     if len(runs) > 1:
         print_error(
@@ -780,6 +932,9 @@ def push(
     given = job_dir
     if runs:
         job_dir = runs[0]
+    if target is not None:
+        _push_contribution(job_dir, hub, target, dry_run=dry_run, slot_map=slot_map)
+        return
     name = label or _run_name(given, job_dir)
     client = _client(hub)
     dataset = dataset or _job_dataset(job_dir)
@@ -792,7 +947,13 @@ def push(
         raise typer.Exit(2)
     with tempfile.TemporaryDirectory(prefix="bench-hub-push-") as scratch:
         archive = Path(scratch) / f"{job_dir.name}.tar.gz"
-        files = _pack_job(job_dir, archive)
+        try:
+            files = _pack_job(job_dir, archive, slot_map=slot_map)
+        except ValueError as exc:
+            print_error(
+                str(exc), next_step="check the job lineage and campaign slot map"
+            )
+            raise typer.Exit(2) from exc
         console.print(
             f"Pushing {escape(name)}: {files} files, {archive.stat().st_size / 1e6:.1f} MB"
             + (f", dataset {escape(dataset)}" if dataset else ", no dataset recorded")

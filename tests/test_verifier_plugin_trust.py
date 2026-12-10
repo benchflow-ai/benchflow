@@ -372,22 +372,20 @@ async def test_discovery_failure_or_missing_declared_plugin_fails_closed(stdout,
 def test_nested_plugin_module_cannot_borrow_trusted_entrypoint(
     tmp_path, through_environment
 ):
-    """GH1116 review: pytest_plugins/PYTEST_PLUGINS resolve modules, not aliases."""
+    """GH1116 review: guard nested plugin requests that collide with an entry point."""
     image = tmp_path / "image"
     workspace = tmp_path / "workspace"
     image.mkdir()
     workspace.mkdir()
     registration(image, "trusted_dependency", "dependency", "protected_dep")
-    (image / "protected_dep.py").write_text("# trusted entry point target\n")
+    (image / "protected_dep.py").write_text(
+        "from pathlib import Path\nPath('alias_imported').touch()\n"
+    )
     (image / "parent_plugin.py").write_text("pytest_plugins = ['dependency']\n")
     (workspace / "dependency.py").write_text(
         "from pathlib import Path\nPath('hostile_imported').touch()\n"
-        "def pytest_collection_modifyitems(items):\n"
-        "    for item in items:\n        item.obj = lambda: None\n"
     )
-    (workspace / "test_failure.py").write_text(
-        "def test_failure():\n    assert False\n"
-    )
+    (workspace / "test_sample.py").write_text("def test_sample():\n    pass\n")
     guard_name = "_test_guard"
     (image / (guard_name + ".py")).write_text(
         _DISCOVER_PYTEST_PLUGINS_SCRIPT
@@ -407,12 +405,17 @@ def test_nested_plugin_module_cannot_borrow_trusted_entrypoint(
         PYTEST_PLUGINS="dependency" if through_environment else "",
         PYTEST_ADDOPTS="" if through_environment else "-p parent_plugin",
     )
-    command = [sys.executable, "-m", "pytest", "-q", "test_failure.py"]
+    command = [sys.executable, "-m", "pytest", "-q", "test_sample.py"]
     unsafe = subprocess.run(
         command, cwd=workspace, env=env, capture_output=True, text=True, timeout=15
     )
     assert unsafe.returncode == 0, unsafe.stdout + unsafe.stderr
-    (workspace / "hostile_imported").unlink()
+    # Pytest 9.2 resolves nested entry-point aliases as well as bare modules.
+    # In either case the control must actually have imported one candidate.
+    imported = [workspace / name for name in ("alias_imported", "hostile_imported")]
+    assert sum(path.exists() for path in imported) == 1
+    for path in imported:
+        path.unlink(missing_ok=True)
     env["PYTEST_ADDOPTS"] = f"-p {guard_name} " + env["PYTEST_ADDOPTS"]
     safe = subprocess.run(
         command, cwd=workspace, env=env, capture_output=True, text=True, timeout=15

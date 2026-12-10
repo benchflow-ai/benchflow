@@ -25,6 +25,7 @@ import asyncio
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -487,7 +488,20 @@ async def test_daytona_exec_result(case):
         }
     except Exception as exc:
         outcome = {"raised": type(exc).__name__, "message": str(exc)}
-    check_golden(f"daytona-{case}", outcome)
+    if case == "negative_budget":
+        # timeout's diagnostic is forwarded verbatim. GNU coreutils and
+        # uutils use different wording for the same rejected invocation.
+        rejected = subprocess.run(
+            ["/usr/bin/timeout", str(budget), "/bin/sh", "-c", command],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert rejected.returncode == 125
+        assert rejected.stderr
+        assert outcome == {"return_code": 125, "stdout": "", "stderr": rejected.stderr}
+    else:
+        check_golden(f"daytona-{case}", outcome)
 
 
 def test_golden_files_are_valid_json():

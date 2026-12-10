@@ -1240,6 +1240,11 @@ def truncation_text(truncated: int, known: int, retried: int = 0) -> str:
 def after_run_lines(summary: Mapping[str, Any]) -> list[str]:
     """The run card's lines after the run, from summary.json's ``run_checks``."""
     lines = ["Run card, after the run:"]
+    counts = summary.get("counts")
+    if isinstance(counts, Mapping) and counts.get("verifier_errored"):
+        lines.append(
+            f"  Outcomes:  {counts['failed']} failed, {counts['unscored']} unscored, verifier-errors={counts['verifier_errored']}"
+        )
     refused = summary.get("verifier_network_refusals")
     if isinstance(refused, int) and refused > 0:
         lines.append(

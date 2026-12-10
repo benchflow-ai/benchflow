@@ -89,7 +89,14 @@ def _next_sequence(job_dir: Path, task: str) -> int:
     return highest + 1
 
 
-def record_decision(trial_dir: Path, decision: str, *, task: str, attempt: int) -> None:
+def record_decision(
+    trial_dir: Path,
+    decision: str,
+    *,
+    task: str,
+    attempt: int,
+    lineage: dict | None = None,
+) -> None:
     """Write the run's *decision* (``final`` or ``retried``) for the attempt
     in *trial_dir*. ``attempt`` counts this run's tries of the task from 1;
     ``sequence`` orders every decision the job ever made for the task."""
@@ -97,7 +104,7 @@ def record_decision(trial_dir: Path, decision: str, *, task: str, attempt: int) 
 
     if decision not in (FINAL, RETRIED):
         raise ValueError(f"not an attempt decision: {decision!r}")
-    record = {
+    record: dict[str, Any] = {
         "schema_version": 1,
         "decision": decision,
         "task": task,
@@ -105,6 +112,8 @@ def record_decision(trial_dir: Path, decision: str, *, task: str, attempt: int) 
         "sequence": _next_sequence(trial_dir.parent, task),
         "decided_at": datetime.now(UTC).isoformat(),
     }
+    if lineage is not None:
+        record["lineage"] = lineage
     write_text_atomic(trial_dir / DECISION_FILE, json.dumps(record, indent=2) + "\n")
 
 

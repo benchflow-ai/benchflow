@@ -22,6 +22,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchflow.acp.session import ACPSession
+from benchflow.providers.pricing_snapshot import SNAPSHOT_DATE
 from benchflow.trajectories.model_calls import CODEX_SESSIONS
 
 CONTEXT_WINDOW = 400000
@@ -378,7 +379,7 @@ async def test_rc3_s_timed_out_codex_login_trial_counts_every_call(
         10350 * 10e-6 + 41344 * 1e-6 + 199 * 50e-6
     )
     assert usage["cost_source"] == "list_price_estimate"
-    assert usage["price_table_date"] == "2026-11-04"
+    assert usage["price_table_date"] == SNAPSHOT_DATE
     summary = json.loads((trial / "model-calls.json").read_text())
     assert summary["calls"] == 3
     assert summary["models_served"] == {"gpt-6-astra": 3}

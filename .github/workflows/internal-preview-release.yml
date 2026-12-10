@@ -16,11 +16,17 @@ jobs:
     name: Find tested release provenance
     if: >-
       ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'workflow_run' &&
         github.event.workflow_run.head_branch == 'main'
       }}
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     outputs:
       available: ${{ steps.artifact.outputs.available }}
 
@@ -51,8 +57,15 @@ jobs:
   publish:
     name: Publish internal preview to PyPI
     needs: provenance
-    if: needs.provenance.outputs.available == 'true'
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      needs.provenance.outputs.available == 'true'
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-latest"]'
+      ) }}
     environment: pypi-internal-preview
 
     steps:

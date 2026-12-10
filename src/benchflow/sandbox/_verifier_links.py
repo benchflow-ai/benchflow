@@ -69,7 +69,7 @@ CATEGORY = "verifier-output-link"
 SKIP = ("/proc", "/sys", OUTPUTS)
 #: Where the record from before the turn is kept on the sandbox object.
 INVENTORY = "_benchflow_link_inventory"
-#: bfx scan fails past this many names (a flood): the links-only walk follows.
+#: Maximum entries in the baseline scan and the subsequent link walks.
 SCAN_MAX_ENTRIES = 4_000_000
 _HOPS = 40
 
@@ -93,6 +93,9 @@ class Walked:
     # Folders that vanished while the walk read them (a live process): no
     # error, recorded.
     vanished: list[str] = field(default_factory=list)
+
+    # A completed scan of the baseline fit the same entry limit.
+    entry_limit_reached: bool = False
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -516,17 +519,29 @@ async def _walk_bfx(env: Any, timeout_sec: int) -> Walked | None:
     mount as its own root. A name that vanished mid-walk is no error before
     the turn; after it, any one makes the walk incomplete. None where bfx is
     not there to run."""
+    from benchflow._bfx.client import BfxError
     from benchflow._bfx.locate import BfxUnavailable
 
     if not callable(getattr(env, "bfx_call", None)):
         return None
+
     after_turn = _after_turn(env)
     try:
         table = await _bfx_read(
             env, "scan", {"mounts": True, "acl": False}, timeout_sec
         )
         roots, unnamed = _mount_roots(table)
-        answer = await _bfx_scan(env, roots, timeout_sec)
+        try:
+            answer = await _bfx_scan(env, roots, timeout_sec)
+        except BfxError as exc:
+            if after_turn and not unnamed and exc.kind == "too-many":
+                return Walked(
+                    "bfx",
+                    complete=False,
+                    why=f"{_WALK_FAILED}{exc}",
+                    entry_limit_reached=True,
+                )
+            raise
     except BfxUnavailable:
         return None
     except Exception as exc:
@@ -905,6 +920,7 @@ async def _paused(
     found["pause"] = held.to_json()
     if not held.ok():
         why = held.why or _walk_pause.NOT_PAUSED
+        found.pop("input_limit", None)
         found["ran"] = False
         found["why"] = why if found.get("why") is None else f"{found['why']}; {why}"
     return found
@@ -950,12 +966,8 @@ async def _walk_and_remove(
 ) -> dict[str, Any]:
     now = await walk(env, roots=None, timeout_sec=timeout_sec)
     now = await _with_kernel(env, before, now, timeout_sec)
-    rows = turn_links(before, now)
-    unresolved = _unresolved(rows)
-    if unresolved:
-        now.complete = False
-        now.why = unresolved if now.why is None else f"{now.why}; {unresolved}"
-    rows = [r for r in rows if r.get("class") != UNRESOLVED]
+    record = _link_walk_record(before, now)
+    rows = record["links"]
     if rows:
         # Each link goes through its own mount, from the kernel's mount table.
         mounts = await _mount_points(env, timeout_sec) or now.roots
@@ -965,12 +977,7 @@ async def _walk_and_remove(
             )
             if error:
                 row["error"] = error
-    return {
-        "ran": now.complete,
-        "why": None if now.complete else now.why,
-        "engine": now.engine,
-        "links": rows,
-    }
+    return record
 
 
 async def _confirm_removals(
@@ -989,6 +996,7 @@ async def _confirm_removals(
             row["removed"], row["error"] = False, why
         elif row["path"] in left:
             row["removed"] = False
+            row["still_present"] = True
             row["error"] = "the link is still there after its removal"
 
 
@@ -1023,13 +1031,21 @@ async def links_after_grading(
 async def _walk_now(env: Any, before: Walked, timeout_sec: int) -> dict[str, Any]:
     now = await walk(env, roots=None, timeout_sec=timeout_sec)
     now = await _with_kernel(env, before, now, timeout_sec)
+    return _link_walk_record(before, now)
+
+
+def _link_walk_record(before: Walked, now: Walked) -> dict[str, Any]:
     rows = turn_links(before, now)
     unresolved = _unresolved(rows)
+    input_limit = "entry_limit" if now.entry_limit_reached else None
+    if unresolved and now.complete:
+        input_limit = "unresolved_link"
     if unresolved:
         now.complete = False
         now.why = unresolved if now.why is None else f"{now.why}; {unresolved}"
     rows = [r for r in rows if r.get("class") != UNRESOLVED]
     return {
+        **({"input_limit": input_limit} if input_limit else {}),
         "ran": now.complete,
         "why": None if now.complete else now.why,
         "engine": now.engine,

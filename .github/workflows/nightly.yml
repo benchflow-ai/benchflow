@@ -38,7 +38,12 @@ env:
 jobs:
   gate-runners-missing:
     if: vars.BF_GATE_RUNNER == ''
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 5
     steps:
       - name: The gate runners aren't set up
@@ -291,7 +296,9 @@ jobs:
           BENCHFLOW_WINDOW_RUNS: "5"
 
   dogfood:
-    if: vars.DOGFOOD_READY == '1'
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      vars.DOGFOOD_READY == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: dogfood-models
@@ -359,7 +366,12 @@ jobs:
 
   build-nightly:
     needs: [g1-public, window-full]
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 30
     outputs:
       publish: ${{ steps.version.outputs.publish }}
@@ -411,7 +423,12 @@ jobs:
   publish-nightly:
     needs: [build-nightly]
     if: needs.build-nightly.outputs.publish == 'true' && vars.NIGHTLY_PUBLISH == 'pypi' && github.repository == 'benchflow-ai/benchflow'
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 15
     environment: pypi-nightly
     permissions:

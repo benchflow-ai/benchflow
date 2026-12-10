@@ -812,6 +812,7 @@ def _build_rollout_result(
         "error_category": result.error_category,
         "verifier_error": _masked(result.verifier_error),
         "verifier_error_category": result.verifier_error_category,
+        "verifier_status": result.verifier_status,
         "export_error": _masked(result.export_error),
         **diagnostics.to_result_fields(),
         "partial_trajectory": result.partial_trajectory,

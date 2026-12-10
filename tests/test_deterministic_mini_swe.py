@@ -182,7 +182,7 @@ def test_the_pinned_mini_swe_install_comes_from_its_cached_layer(tmp_path):
     # the proxy layer). The same base must reuse the layer.
     if second["base"] == first["base"]:
         assert second["status"] == "hit", (first, second)
-        assert second["key"] == first["key"]
+        assert second["digest"] == first["digest"]
 
 
 @pytest.mark.integration
@@ -278,4 +278,4 @@ PY
     assert layers[1]["status"] == "miss", layers
     assert layers[2]["status"] == "hit", layers
     assert layers[1]["base"] == layers[2]["base"], layers
-    assert layers[1]["key"] == layers[2]["key"], layers
+    assert layers[1]["digest"] == layers[2]["digest"], layers

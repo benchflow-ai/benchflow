@@ -34,7 +34,12 @@ permissions:
 jobs:
   not-set-up:
     if: vars.RELEASE_LEAK_GATE_READY != '1'
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON || '["ubuntu-latest"]'
+      ) }}
     timeout-minutes: 5
     steps:
       - name: The leak gate's environment isn't set up
@@ -42,8 +47,15 @@ jobs:
           echo "::warning::leak gate NOT run: the protected release-leak-gate environment is not set up. An admin creates it (deployment branches next, rc/*, v*; secrets RELEASE_LEAK_PATTERNS and RELEASE_LEAK_ALLOWLIST; variable RELEASE_LEAK_GATE_ENV=protected), then sets the repository variable RELEASE_LEAK_GATE_READY=1."
 
   leak-gate:
-    if: vars.RELEASE_LEAK_GATE_READY == '1'
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      vars.RELEASE_LEAK_GATE_READY == '1'
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-latest"]'
+      ) }}
     timeout-minutes: 30
     environment: release-leak-gate
     steps:

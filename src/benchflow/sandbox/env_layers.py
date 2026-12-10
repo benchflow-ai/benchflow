@@ -389,7 +389,7 @@ class LayerResult:
         """The trial's ``layers`` entry for this layer (``config.json``)."""
         out: dict[str, Any] = {
             "status": self.status,
-            "key": self.key,
+            "digest": f"sha256:{self.key}",
             "image": self.tag,
             "base": self.base.digest,
             "libc": self.base.libc,
@@ -401,6 +401,15 @@ class LayerResult:
         if self.build_sec is not None:
             out["build_sec"] = round(self.build_sec, 3)
         return out
+
+
+def layer_artifact_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Copy a layer record from a sandbox, accepting the legacy Docker field."""
+    out = dict(record)
+    legacy = out.pop("key", None)
+    if isinstance(legacy, str) and _KEY_RE.fullmatch(legacy):
+        out.setdefault("digest", f"sha256:{legacy}")
+    return out
 
 
 def fresh_record(status: str, reason: str) -> dict[str, Any]:

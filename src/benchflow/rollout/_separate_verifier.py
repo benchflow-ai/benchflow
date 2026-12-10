@@ -33,11 +33,11 @@ Any failure before the verifier produces a reward — no frozen workspace, a
 manifest mismatch, a failed artifact collection, an image that does not
 build, an upload that does not unpack — is an assessment error: ``rewards``
 stays ``None`` and ``verifier_error`` starts with ``separate verifier``. It
-is never scored 0, with one exception: when the solution's own files are why
+does not receive a numeric score. When the solution's own files are why
 its outputs cannot cross (the workspace or ``/logs/artifacts`` over the
 capture limits, a declared artifact that is a symlink, a ``/logs/artifacts``
 file taking a declared artifact's place) and the same paths were within
-bounds before the agent ran, the trial scores 0 and the record says why
+bounds before the agent ran, the refusal counts as a failure without a reward
 (status ``refused``). The measurement before the agent is the clean control:
 a failure it would also have hit stays unscored.
 
@@ -91,6 +91,7 @@ from benchflow._utils.reachable_write import (
     snapshot_file,
     snapshot_tree,
 )
+from benchflow._utils.scoring import NO_USABLE_REWARD, SOLUTION_TRANSFER_REFUSAL
 from benchflow._utils.text import describe_exception
 from benchflow._utils.trial_warnings import (
     keep_trial_warnings,
@@ -104,9 +105,11 @@ from benchflow.review.evidence import (
 from benchflow.rollout._artifact_links import plain_link_targets
 from benchflow.rollout._collect_hooks import install_sidecar_artifacts
 from benchflow.sandbox import policy_reproof
+from benchflow.sandbox._download import drain
 from benchflow.sandbox._exec_output import diagnostic_result, exec_raw
 from benchflow.sandbox._exec_receipt import receipt_exec
 from benchflow.task._document_parse import converted_from_task_toml
+from benchflow.task.build_modes import apply_build_modes, portable_file_mode
 from benchflow.task.paths import RolloutPaths
 from benchflow.task.verifier_errors import (
     NetworkPolicyBreachedError,
@@ -149,6 +152,7 @@ __all__ = [
 ERROR_PREFIX = "separate verifier"
 RECORD_DIR = "verifier-sandbox"
 RECORD_FILE = "verifier-sandbox.json"
+RECORD_NOTE = f"(see {RECORD_DIR}/{RECORD_FILE})"
 # Where publish moves whatever the agent's run left in the trial's verifier/.
 AGENT_VERIFIER_DIR = "agent-verifier-dir"
 # The install script's report on the in-sandbox checksum.
@@ -232,7 +236,7 @@ _STOP_TIMEOUT_SEC = 120
 
 
 class SolutionTransferRefused(SeparateVerifierError):
-    """The solution's own files keep its outputs from the verifier; scored 0."""
+    """The clean control attributes this transfer refusal to the solution."""
 
 
 # --- before the agent: the clean control -------------------------------------
@@ -259,6 +263,14 @@ for path in json.loads(sys.argv[1]):
                     continue
                 if stat.S_ISREG(item.st_mode):
                     info["bytes"] += item.st_size
+        if info["entries"] == 0:
+            # os.walk ignores a failed listing. Require a successful read to prove emptiness.
+            try:
+                with os.scandir(path) as listing:
+                    if next(listing, None) is not None:
+                        info["entries"] = None
+            except OSError:
+                info["entries"] = None
     elif os.path.isfile(path):
         info["entries"], info["bytes"] = 1, os.stat(path).st_size
     out[path] = info
@@ -280,6 +292,9 @@ for p in "$@"; do
     d=1
     if command -v find >/dev/null 2>&1 && command -v stat >/dev/null 2>&1; then
       n=$(find "$p/" -mindepth 1 | wc -l | tr -d ' ')
+      if [ "$n" = 0 ]; then
+        first=$(find "$p/" -maxdepth 1 -mindepth 1 -print -quit) && [ -z "$first" ] || n='?'
+      fi
       b=$(find "$p/" -type f -exec stat -c %s {} + | awk '{s += $1} END {printf "%.0f", s}')
     else
       n='?'; b='?'
@@ -467,6 +482,22 @@ def _collection_attributable(
     if cause == "symlink":
         before = pristine["paths"].get(record.get("source"))
         return before is not None and not before["link"]
+    if cause == "unreadable_mode":
+        logs = pristine["paths"].get(pristine["logs"])
+        if not (
+            record.get("kind") == "logs"
+            and logs
+            and logs["dir"]
+            and logs["entries"] == 0
+        ):
+            return False
+        mount = pristine.get("mounted_logs")
+        if "mounted_logs" in pristine and not (mount and mount["empty"]):
+            return False
+        # All descendants of this empty mount are new output. The root itself
+        # existed: charge its mode only if it previously allowed this access.
+        required = record.get("root_required_mode")
+        return required is None or bool(mount and mount["mode"] & required == required)
     if cause == "clash":
         logs = pristine["paths"].get(pristine["logs"])
         return logs is not None and logs["entries"] == 0
@@ -957,6 +988,8 @@ def _add_bundle(
     bundle: Path,
     manifest: Any,
     only: Sequence[PurePosixPath] | None = None,
+    *,
+    artifact_roots: set[PurePosixPath],
 ) -> None:
     """Pack *bundle*'s frozen tree; with *only*, just the entries at or under
     those paths (relative to its workspace)."""
@@ -971,6 +1004,7 @@ def _add_bundle(
     # mode, and the install script creates a missing workspace. Files and
     # directories get the permission bits the solver left, as a regrade
     # restores them (older manifests without modes keep the executable bit).
+    artifact_parents = {p for path in artifact_roots for p in path.parents}
     for entry in entries:
         relative = _safe_relative(entry.path)
         if only is not None and not any(
@@ -979,9 +1013,18 @@ def _add_bundle(
             continue
         target = root / relative
         mode = None if entry.mode is None else entry.mode & 0o777
+        # Only declared artifacts and their copied parents need to be readable
+        # by a different uid. Preserve modes elsewhere in the frozen workspace.
+        artifact = target in artifact_roots or not artifact_roots.isdisjoint(
+            target.parents
+        )
         if entry.kind == "directory":
+            if artifact or target in artifact_parents:
+                mode = 0o755
             payload.directory(target, mode)
         elif entry.kind == "file":
+            if artifact and mode is not None:
+                mode = portable_file_mode(mode)
             payload.file(target, tree / entry.path, mode)
         elif entry.link_target is not None:
             payload.symlink(target, entry.link_target)
@@ -1118,7 +1161,10 @@ def build_transfer_payload(
             if not _collection_attributable(record, limits, pristine)
         ]
         if blocking:
-            raise SeparateVerifierError(_collection_error(blocking[0]))
+            reason = _collection_error(blocking[0])
+            if blocking[0].get("cause") == "unreadable_mode":
+                reason += "; the pre-turn inventory did not establish a clean, accessible artifact directory"
+            raise SeparateVerifierError(reason)
         raise SolutionTransferRefused(
             "; ".join(_collection_error(record) for record in failed)
         )
@@ -1139,9 +1185,14 @@ def build_transfer_payload(
     try:
         with tarfile.open(dest, "x", format=tarfile.PAX_FORMAT) as archive:
             payload = _Payload(archive)
-            _add_bundle(payload, bundle, manifest, only=kept)
+            artifact_roots = {
+                _absolute(a.source) for a in manifest.artifacts if a.status != "missing"
+            }
+            _add_bundle(
+                payload, bundle, manifest, only=kept, artifact_roots=artifact_roots
+            )
             for sub, sub_manifest in subs:
-                _add_bundle(payload, sub, sub_manifest)
+                _add_bundle(payload, sub, sub_manifest, artifact_roots=artifact_roots)
             logs_root = PurePosixPath(LOGS_ARTIFACTS)
             payload.root = LOGS_ARTIFACTS
             for index, item in enumerate(logs_entries):
@@ -1885,6 +1936,7 @@ def _stage_context(
     environment = context / "environment"
     if plan.context_dir is not None:
         shutil.copytree(plan.context_dir, environment, symlinks=False)
+        apply_build_modes(plan.context_dir, environment)
     else:
         environment.mkdir(parents=True)
     if plan.source == "environment/Dockerfile":
@@ -2303,12 +2355,12 @@ def _use_verifier_layer(
 def _verifier_layer_record(
     env: Any, planned: dict[str, Any] | None
 ) -> dict[str, Any] | None:
-    """The verifier sandbox's layer record: hit or miss, key, seconds, seed."""
-    from benchflow.sandbox.env_layers import VERIFIER
+    """The verifier sandbox's layer record, including reuse and timing."""
+    from benchflow.sandbox.env_layers import VERIFIER, layer_artifact_record
 
     records = getattr(env, "layer_records", None)
     if isinstance(records, dict) and isinstance(records.get(VERIFIER), dict):
-        return dict(records[VERIFIER])
+        return layer_artifact_record(records[VERIFIER])
     return planned
 
 
@@ -2664,14 +2716,18 @@ class VerifierSandboxRun:
         paths.mkdir()
         self.paths = paths
         self.vtask = _verifier_task(task, self.plan)
-        context = await asyncio.to_thread(
-            _stage_context,
-            self.root,
-            task.name,
-            self.plan,
-            planes=getattr(rollout, "_planes", None),
-            context_root=getattr(rollout._config, "context_root", None),
-            base_image_override=getattr(rollout._config, "base_image_override", None),
+        context = await drain(
+            asyncio.to_thread(
+                _stage_context,
+                self.root,
+                task.name,
+                self.plan,
+                planes=getattr(rollout, "_planes", None),
+                context_root=getattr(rollout._config, "context_root", None),
+                base_image_override=getattr(
+                    rollout._config, "base_image_override", None
+                ),
+            )
         )
         create = self._create or _default_create(rollout)
         if not self._warm:
@@ -2765,26 +2821,30 @@ class VerifierSandboxRun:
                 check_declared_transfer(
                     getattr(rollout, "_agent_cwd", None), task.config.artifacts
                 )
-                summary = await asyncio.to_thread(
-                    build_transfer_payload,
-                    self.source_dir,
-                    archive,
-                    pristine=record["pristine"],
-                    capture_over_limit=getattr(rollout, "_capture_over_limit", False),
-                    artifacts=_capture_declarations(rollout),
-                    workspace=str(rollout._agent_cwd)
-                    if getattr(rollout, "_agent_cwd", None)
-                    else None,
-                    # A task that declares no artifacts gets its workspace,
-                    # as BenchFlow always sent it: the format's verifier
-                    # would get nothing from the agent.
-                    artifacts_only=self.plan is not None
-                    and _format_verifier(task, self.plan)
-                    and bool(task.config.artifacts),
+                summary = await drain(
+                    asyncio.to_thread(
+                        build_transfer_payload,
+                        self.source_dir,
+                        archive,
+                        pristine=record["pristine"],
+                        capture_over_limit=getattr(
+                            rollout, "_capture_over_limit", False
+                        ),
+                        artifacts=_capture_declarations(rollout),
+                        workspace=str(rollout._agent_cwd)
+                        if getattr(rollout, "_agent_cwd", None)
+                        else None,
+                        # A task that declares no artifacts gets its workspace,
+                        # as BenchFlow always sent it: the format's verifier
+                        # would get nothing from the agent.
+                        artifacts_only=self.plan is not None
+                        and _format_verifier(task, self.plan)
+                        and bool(task.config.artifacts),
+                    )
                 )
             except SolutionTransferRefused:
                 raise
-            except SeparateVerifierError as exc:
+            except (SeparateVerifierError, OSError) as exc:
                 capture = getattr(rollout, "_export_error", None)
                 detail = f" ({capture})" if capture else ""
                 raise SeparateVerifierError(f"transfer failed: {exc}{detail}") from exc
@@ -2864,39 +2924,37 @@ class VerifierSandboxRun:
                 workspace=summary["workspace"],
                 agent_paths=tuple(summary["agent_paths"]),
             )
+            if rewards is None and error is None:
+                raise SeparateVerifierError(
+                    "verifier returned neither a reward nor a reason"
+                )
             custody["trajectory"] = _trajectory_record(rollout, paths)
             published = True
             try:
                 await _publish_off_loop(paths.verifier_dir, self.rollout_dir, record)
             except Exception as exc:
-                if verifier_infrastructure_failure(exc):
+                if verifier_infrastructure_failure(exc, publishing=True):
                     raise SeparateVerifierError(
                         "verifier output publication failed: "
                         + verifier_failure_reason(exc)
                     ) from exc
-                # The verifier user can plant a FIFO, unreadable folder or
-                # changing tree here. Publication cannot discard its score.
                 warning = "verifier output publication failed: " + describe_exception(
                     exc
                 )
-                if error is None:
-                    warning = "Verifier scored 0: " + warning
                 logger.warning(warning)
                 vars(rollout).setdefault("_warnings", []).append(warning)
                 record["publication_warning"] = warning
                 if error is None:
-                    rewards = {"reward": 0.0}
+                    # A verifier-controlled output tree can prevent publication.
+                    # Count the failure without fabricating a reward file.
+                    rewards, error = None, f"{NO_USABLE_REWARD}{warning}"
             _forget_verifier_folder(rollout)
             record["status"] = "complete" if error is None else "verifier_failed"
         except SolutionTransferRefused as exc:
-            # The solution's own files: its result, not a failure to assess it.
-            # No verifier error, so the retry loop cannot resample it away.
-            rewards, error = {"reward": 0.0}, None
             record["status"] = "refused"
-            record["refusal"] = (
-                f"the solution's outputs cannot reach the verifier: {exc}"
-            )
-            logger.warning("%s; scored 0", record["refusal"])
+            record["refusal"] = f"{SOLUTION_TRANSFER_REFUSAL}{exc}"
+            rewards, error = None, f"{NO_USABLE_REWARD}{record['refusal']}"
+            logger.warning("%s", error)
         except SeparateVerifierError as exc:
             rewards, error = None, f"{ERROR_PREFIX} {exc}"
             if record["status"] == "pending":
@@ -2929,6 +2987,8 @@ class VerifierSandboxRun:
         finally:
             # Publication and settling the prestart are part of custody too:
             # a cancellation at either await must still drain the one deletion.
+            if error and rewards is None:
+                error = f"{error} {RECORD_NOTE}"
             work = asyncio.create_task(self._finalize(published, archive, error))
             try:
                 await asyncio.shield(work)

@@ -470,7 +470,11 @@ version = 'python%d.%d' % sys.version_info[:2]
 libdirs = [getattr(sys, 'platlibdir', 'lib')]
 if libdirs[0] != 'lib':
     libdirs.append('lib')
-stdlib = [sysconfig.get_path('stdlib'), sysconfig.get_path('platstdlib')]
+# Python 3.14 sets sys.prefix to the venv even with -S. Its platstdlib
+# scheme then points at the parent of site-packages, which Python does not
+# search for imports. The standard library still comes from the base Python.
+base = {'base': sys.base_prefix, 'platbase': sys.base_exec_prefix}
+stdlib = [sysconfig.get_path(name, vars=base) for name in ('stdlib', 'platstdlib')]
 if venv is None:
     sites = list(getattr(site, 'getsitepackages', list)())
 else:

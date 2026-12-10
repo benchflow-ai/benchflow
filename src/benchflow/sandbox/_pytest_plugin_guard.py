@@ -108,20 +108,94 @@ def _stdlib_dir():
 
 
 _STDLIB = _stdlib_dir()
+_STDLIB_ZIP = (
+    f"{sys.base_prefix}/lib/python{sys.version_info[0]}{sys.version_info[1]}.zip"
+)
+_STDLIB_PATH = [_STDLIB_ZIP, _STDLIB, _STDLIB + "/lib-dynload"]
 # compile()'s mode for a whole module (the guard runs no container exec).
 _MODULE = "exec"
+
+
+def _standard_origin(module):
+    spec = getattr(module, "__spec__", None)
+    origin = getattr(spec, "origin", None) or getattr(module, "__file__", None)
+    if origin in (None, "built-in", "frozen"):
+        return True
+    origin = str(origin)
+    inside = origin.startswith(_STDLIB + "/") or origin.startswith(_STDLIB_ZIP + "/")
+    return inside and not _in_site_folder(origin)
+
+
+def _in_site_folder(path):
+    return any("/" + part + "/" in path for part in ("site-packages", "dist-packages"))
+
+
+def _origin(module):
+    """The file *module* was loaded from, as its spec or ``__file__`` spells
+    it; "" when it has none (built-in, frozen) or says nothing usable."""
+    try:
+        spec = getattr(module, "__spec__", None)
+        origin = getattr(spec, "origin", None) or getattr(module, "__file__", None)
+    except Exception:
+        return ""
+    if not isinstance(origin, str) or origin in ("built-in", "frozen"):
+        return ""
+    return origin
+
+
+def _standard_name(name):
+    """Whether top-level *name* is a module of this Python's standard library
+    or a startup hook ``site`` imports, looked up without importing it."""
+    if name in ("sitecustomize", "usercustomize"):
+        return True
+    if name in ("__main__", "__mp_main__"):
+        return False
+    names = getattr(sys, "stdlib_module_names", None)
+    if names is not None:
+        return name in names
+    # Before Python 3.10: a module built into this Python, or one the
+    # standard library's folders hold.
+    if name in sys.builtin_module_names:
+        return True
+    finder = sys.modules["_frozen_importlib_external"].PathFinder
+    try:
+        spec = finder.find_spec(name, _STDLIB_PATH)
+    except Exception:
+        return False
+    return spec is not None and str(spec.origin or "").startswith("/")
+
+
+def _shadowed_standard_modules():
+    """The modules imported so far under a standard-library name from a file
+    outside this Python's standard library, by name."""
+    shadowed = {}
+    for name, module in list(sys.modules.items()):
+        if module is None:
+            continue
+        try:
+            standard = _standard_origin(module)
+        except Exception:
+            standard = False
+        if not standard and _standard_name(name.partition(".")[0]):
+            shadowed[name] = module
+    return shadowed
+
+
 # What the guard imports, from the standard library alone (V2-REDESIGN-R3-2):
 # pytest imports it with test.sh's sys.path, which can start with the
 # workspace, where a hashlib.py the agent left would otherwise run first.
 # Each name is imported with sys.path narrowed to the standard library's
-# folders (not its site-packages), and every one, imported here or before,
-# must come from there; anything else stops pytest before any plugin loads.
+# folders (not its site-packages), and every one must come from there;
+# anything else stops pytest before any plugin loads. A standard-library name
+# pytest imported from elsewhere before it loaded the guard (pytest 9.2
+# imports hashlib itself) is set aside while the guard imports its own copy,
+# then put back for the rest of the process, and the guard refuses the run
+# once pytest registers it (_refuse_untrusted_standard_library).
+_SHADOWED = _shadowed_standard_modules()
 _SAVED_PATH = sys.path[:]
-sys.path[:] = [
-    f"{sys.base_prefix}/lib/python{sys.version_info[0]}{sys.version_info[1]}.zip",
-    _STDLIB,
-    _STDLIB + "/lib-dynload",
-]
+for _name in _SHADOWED:
+    del sys.modules[_name]
+sys.path[:] = _STDLIB_PATH
 try:
     import contextlib
     import hashlib
@@ -144,49 +218,38 @@ try:
         import importlib.metadata  # novermin
     with contextlib.suppress(ImportError):
         import ctypes
+    _OWN = {
+        name: sys.modules.get(name)
+        for name in (
+            "contextlib",
+            "hashlib",
+            "hmac",
+            "importlib",
+            "importlib.machinery",
+            "importlib.util",
+            "importlib.metadata",
+            "json",
+            "marshal",
+            "os",
+            "re",
+            "shlex",
+            "stat",
+            "struct",
+            "time",
+            "traceback",
+            "ctypes",
+            "zipfile",
+            "email",
+            "csv",
+            "pathlib",
+            "encodings",
+        )
+    }
 finally:
     sys.path[:] = _SAVED_PATH
+    sys.modules.update(_SHADOWED)
 
-
-def _standard_origin(module):
-    spec = getattr(module, "__spec__", None)
-    origin = getattr(spec, "origin", None) or getattr(module, "__file__", None)
-    if origin in (None, "built-in", "frozen"):
-        return True
-    origin = str(origin)
-    inside = origin.startswith(_STDLIB + "/") or origin.startswith(
-        f"{sys.base_prefix}/lib/python{sys.version_info[0]}{sys.version_info[1]}.zip/"
-    )
-    return inside and not any(
-        "/" + part + "/" in origin for part in ("site-packages", "dist-packages")
-    )
-
-
-for _name in (
-    "contextlib",
-    "hashlib",
-    "hmac",
-    "importlib",
-    "importlib.machinery",
-    "importlib.util",
-    "importlib.metadata",
-    "json",
-    "marshal",
-    "os",
-    "re",
-    "shlex",
-    "stat",
-    "struct",
-    "time",
-    "traceback",
-    "ctypes",
-    "zipfile",
-    "email",
-    "csv",
-    "pathlib",
-    "encodings",
-):
-    _module = sys.modules.get(_name)
+for _name, _module in _OWN.items():
     if _module is not None and not _standard_origin(_module):
         raise ImportError(
             "the pytest plugin guard refuses to run: "
@@ -195,6 +258,17 @@ for _name in (
             + str(getattr(_module, "__file__", "?"))
             + ", not this Python's standard library"
         )
+
+# Every module loaded so far from the standard library's folders, the guard's
+# own copies included, by file. The armed guard judges each file once pytest
+# registers it (_refuse_untrusted_standard_library): one that resolves out of
+# the standard library, or lies in the agent's trees, must pass the checks any
+# file does.
+_STANDARD_LOADED = {}
+for _name, _module in list(sys.modules.items()) + list(_OWN.items()):
+    _file = _origin(_module) if _module is not None else ""
+    if _file and _standard_origin(_module):
+        _STANDARD_LOADED.setdefault(_file, _name)
 
 suppress = contextlib.suppress
 PathFinder = importlib.machinery.PathFinder
@@ -2169,9 +2243,100 @@ def _keep_byte_code_out():
     sys.pycache_prefix = folder  # novermin
 
 
+def _archive_member(path):
+    """``(archive, member)`` when *path* names a file inside a ZIP archive, as
+    zipimport spells the origin of a module it loaded (``/x/lib.zip/pkg/m.py``),
+    else ``(path, "")``. The archive is the leading part of *path* that is a
+    regular file: what Python read the module from, so what is judged."""
+    head, member = path, ""
+    while head.startswith("/") and head != "/":
+        try:
+            st = os.stat(head)
+        except OSError:
+            head, base = os.path.split(head)
+            member = base + "/" + member if member else base
+            continue
+        if member and stat.S_ISREG(st.st_mode):
+            return head, member
+        break
+    return path, ""
+
+
+def _standard_file(path, blocked):
+    """Whether *path*, which the armed guard found a module loaded from inside
+    the standard library's folders, is the standard library's own by where it
+    is: it resolves inside them too, not into a site folder, and neither its
+    spelling nor the file it resolves to is in the agent's trees. Who owns it
+    and who may write it are not judged here. Anything else is judged as any
+    other file (:func:`untrusted_reason`), as is Debian's sitecustomize.py, a
+    link into /etc."""
+    real = os.path.realpath(path)
+    roots = [os.path.realpath(root) for root in (_STDLIB, _STDLIB_ZIP)]
+    if not any(under(real, root) for root in roots) or _in_site_folder(real):
+        return False
+    return not any(under(each, prefix) for each in (path, real) for prefix in blocked)
+
+
+# How many refused files a refusal names and records.
+_REFUSALS_SHOWN = 10
+
+
+def _refuse_untrusted_standard_library():
+    """Refuse when a module loaded under a standard-library name before the
+    guard's checks came from a file the guard does not trust: that code ran in
+    this pytest where the guard could not stop it. These are the names pytest
+    imported from outside the standard library's folders before it loaded the
+    guard (:data:`_SHADOWED`) and, in the armed guard, every module loaded from
+    inside them (:data:`_STANDARD_LOADED`), whose file must lie in the standard
+    library (:func:`_standard_file`) or pass the checks any file does. A
+    module zipimport loaded is judged by its archive, and named by its member."""
+    loaded = [(_origin(module), name, False) for name, module in _SHADOWED.items()]
+    if _BENCHFLOW_ARMED:
+        loaded += [(origin, name, True) for origin, name in _STANDARD_LOADED.items()]
+    if not loaded:
+        return
+    blocked = tuple(
+        candidate
+        for path in _BENCHFLOW_BLOCKED
+        for candidate in (os.path.abspath(path), os.path.realpath(path))
+    )
+    refused = []
+    for origin, name, inside in sorted(loaded, key=lambda each: each[1]):
+        path, member = _archive_member(origin) if origin else ("", "")
+        try:
+            if inside and _standard_file(path, blocked):
+                continue
+        except (NotImplementedError, *_CONTENT_ERRORS):
+            pass
+        except Exception as exc:
+            raise _guard_error(exc, path) from exc
+        why = untrusted_reason(path, blocked)
+        if why and member:
+            why = member + " is in the archive " + path + ": " + why
+        if why:
+            refused.append((name, origin, path, why))
+    if not refused:
+        return
+    shown = refused[:_REFUSALS_SHOWN]
+    more = len(refused) - len(shown)
+    message = (
+        "Verifier plugin trust rejected: the standard library's "
+        + ", ".join(
+            name + " came from " + (origin or "no file") for name, origin, _, _ in shown
+        )
+        + (" and " + str(more) + " more" if more else "")
+        + ", which ran in this pytest before the guard could check it ("
+        + "; ".join(why for _, _, _, why in shown)
+        + ")"
+    )
+    _record_verdicts([path for _, _, path, _ in shown if path], message)
+    raise Rejected(message)
+
+
 def pytest_addhooks(pluginmanager):
     """Validate actual invocation -p imports before pytest visits later aliases."""
     try:
+        _refuse_untrusted_standard_library()
         if _BENCHFLOW_ARMED:
             _keep_byte_code_out()
         # pytest reads this after the -p plugins, the guard first among them:

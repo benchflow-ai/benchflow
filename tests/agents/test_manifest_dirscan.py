@@ -111,7 +111,14 @@ def test_register_fails_loud_on_alias_collision(tmp_path: Path):
         register_manifest_agents(load_agents_from_dir(tmp_path), **m)
 
 
-def test_merge_shim_only_keeps_core_shim_fields(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("core_launch", "expected_check"),
+    [("echo launch", "command -v echo"), ("CORE-LAUNCH", "")],
+)
+def test_merge_shim_only_keeps_core_shim_fields(
+    tmp_path: Path, core_launch: str, expected_check: str
+):
+    """PR #419 retains the launcher probe when the manifest agrees with core."""
     # Additive/compatible: a manifest reproducing an existing core agent overrides
     # it, taking DATA fields from the manifest but the host-side _SHIM_ONLY fields
     # (which the data-only manifest can't carry) from the existing core entry — so
@@ -123,7 +130,8 @@ def test_merge_shim_only_keeps_core_shim_fields(tmp_path: Path):
     m["agents"]["demo"] = AgentConfig(
         name="demo",
         install_cmd="CORE-INSTALL",
-        launch_cmd="CORE-LAUNCH",
+        launch_cmd=core_launch,
+        acp_launch_check="command -v echo",
         acp_model_config_id="model",  # a _SHIM_ONLY field core owns
     )
     m["aliases"]["demo-code"] = "demo"
@@ -131,6 +139,7 @@ def test_merge_shim_only_keeps_core_shim_fields(tmp_path: Path):
     merged = m["agents"]["demo"]
     assert merged.install_cmd == "echo install"  # DATA field comes from the manifest
     assert merged.acp_model_config_id == "model"  # _SHIM_ONLY preserved from core
+    assert merged.acp_launch_check == expected_check
     assert m["installers"]["demo"] == "echo install"
     assert m["aliases"]["demo-code"] == "demo"
 

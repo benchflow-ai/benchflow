@@ -291,6 +291,7 @@ _RECORD_FIELDS = [
     "integration_failure_info",
     "verifier_error",
     "verifier_error_category",
+    "verifier_status",
     "n_tool_calls",
     "n_prompts",
     "n_input_tokens",
@@ -314,7 +315,13 @@ def _as_trial(result: RolloutResult) -> Any:
     recorded (the category and the finding), never judged again."""
     from benchflow.jobs import Trial
 
-    raw: dict[str, Any] = {"error_category": result.error_category}
+    raw: dict[str, Any] = {
+        "error_category": result.error_category,
+        "error": result.error,
+        "rewards": result.rewards,
+        "verifier_error": result.verifier_error,
+        "scoring": result.scoring.to_dict() if result.scoring is not None else None,
+    }
     if result.integration_failure_info is not None:
         raw["integration_failure_info"] = result.integration_failure_info
     return Trial(path=result.rollout_dir or Path("."), result=result, raw=raw)
@@ -378,7 +385,7 @@ class Results(list[RolloutResult]):
 
     @property
     def n_scored(self) -> int:
-        """How many results have a reward."""
+        """How many results carry a score, including counted verifier failures."""
         return self.denominators(include_controls=True).scored
 
     @property
@@ -408,17 +415,13 @@ class Results(list[RolloutResult]):
     def mean_reward_scored_only(self) -> float | None:
         """Mean ``reward`` over scored results only (BenchFlow 0.7's mean);
         None when nothing was scored."""
-        rewards = [r.reward for r in self if r.reward is not None]
-        return sum(rewards) / len(rewards) if rewards else None
+        return self.denominators(include_controls=True).mean_reward_scored_only
 
     @property
     def mean_reward_caveat(self) -> str | None:
         """Set when a reward is below 0 and some result is unscored: the
         every-trial :attr:`mean_reward` then counts an error above it."""
-        from benchflow._utils.scoring import below_zero_caveat
-
-        rewards = [r.reward for r in self if r.reward is not None]
-        return below_zero_caveat(rewards, unscored=len(self) - len(rewards))
+        return self.denominators(include_controls=True).mean_reward_caveat
 
     def to_records(self) -> list[dict[str, Any]]:
         """One flat, JSON-safe dict per result, e.g. for ``pandas.DataFrame(...)``."""

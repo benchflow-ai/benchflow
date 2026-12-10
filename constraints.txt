@@ -58,7 +58,7 @@ expression==5.6.0
 fastapi==0.136.3
 fastapi-sso==0.21.0
 fastuuid==0.14.0
-filelock==4.2.4
+filelock==4.3.0
 filetype==1.2.0
 frozenlist==1.8.0
 fsspec==2026.6.0

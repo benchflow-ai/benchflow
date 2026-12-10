@@ -36,6 +36,7 @@ from benchflow._utils.reachable_write import ReachablePath
 from benchflow.review.persistence import write_json_atomic
 from benchflow.sandbox._exec_output import exec_raw
 from benchflow.sandbox._task_route import as_task_command
+from benchflow.task.build_modes import portable_file_mode
 from benchflow.task.config import MAIN_SERVICE, ArtifactConfig, VerifierCollectConfig
 
 logger = logging.getLogger(__name__)
@@ -274,7 +275,7 @@ async def install_sidecar_artifacts(
                 continue
             await exec_raw(
                 env.exec,
-                f"mkdir -p {shlex.quote(str(path.parent))}",
+                f"umask 022 && mkdir -p {shlex.quote(str(path.parent))}",
                 user="root",
                 timeout_sec=30,
             )
@@ -285,7 +286,7 @@ async def install_sidecar_artifacts(
             )
             await exec_raw(
                 env.exec,
-                f"chmod {item['mode'] & 0o777:o} {shlex.quote(str(path))}",
+                f"chmod {portable_file_mode(item['mode']):o} {shlex.quote(str(path))}",
                 user="root",
                 timeout_sec=30,
             )

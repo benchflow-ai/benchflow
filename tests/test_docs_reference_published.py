@@ -29,14 +29,47 @@ def _version() -> str:
 
 
 def test_the_candidate_is_the_newest_published_one():
+    """Only a pre-release newer than the release is a candidate: with 0.10.4 recorded, 0.10.0rc5 is still the
+    newest pre-release, and regenerating the pages called it the current release candidate of a line past
+    0.10.4."""
     current = Version(_version())
+    release = max(
+        Version(v) for v in RECORD["releases"] if not Version(v).is_prerelease
+    )
     published = [
         Version(v)
         for v in RECORD["releases"]
-        if Version(v).is_prerelease and Version(v) <= current
+        if Version(v).is_prerelease and release < Version(v) <= current
     ]
-    assert str(max(published)) == D.PRE_RELEASE
+    assert str(max(published, default=release)) == D.PRE_RELEASE
+    assert D.CANDIDATE is bool(published)
     assert _version() == D.CURRENT
+
+
+def test_a_release_after_the_last_candidate_leaves_none(monkeypatch):
+    record: dict[str, dict[str, str]] = {"0.9.3": {}, "0.10.0rc5": {}}
+    monkeypatch.setattr(D, "published_releases", lambda: record)
+    assert D.released_baselines("0.10.0rc6.dev0") == ("0.9.3", "0.10.0rc5")
+    record["0.10.4"] = {}
+    assert D.released_baselines("0.10.5.dev0") == ("0.10.4", "0.10.4")
+    record["0.10.5rc1"] = {}
+    assert D.released_baselines("0.10.5rc2.dev0") == ("0.10.4", "0.10.5rc1")
+
+
+def test_with_no_candidate_the_pages_name_none():
+    """Between a release and the next candidate, the changelog names the release alone and what it lacks is
+    labelled (unreleased)."""
+    if D.CANDIDATE or D.RELEASING:
+        return
+    changelog = (ROOT / "docs" / "versions" / "changelog.md").read_text()
+    assert f"{D.BASELINE_RELEASE} is the current release." in changelog
+    assert "release candidate" not in changelog.split("<!--", 1)[0]
+    commands = (ROOT / "docs" / "reference" / "commands.md").read_text()
+    assert (
+        f"new since {D.BASELINE_RELEASE} has `(unreleased)` after its name;" in commands
+    )
+    for name in ("commands.md", "python.md", "cli-python.md", "files.md", "errors.md"):
+        assert "(0.10)" not in (ROOT / "docs" / "reference" / name).read_text(), name
 
 
 def test_the_baselines_are_that_releases_pinned_by_hash():
@@ -89,14 +122,20 @@ def test_the_release_is_the_newest_published_final_one():
 def test_the_error_page_compares_with_the_same_releases():
     """errors.md labelled its messages against 0.9.2 and 0.10.0rc3, set by hand, after rc5 shipped."""
     paths = E.baseline_paths()
-    assert list(paths) == [D.BASELINE_RELEASE, D.PRE_RELEASE]
+    assert list(paths) == list(dict.fromkeys([D.BASELINE_RELEASE, D.PRE_RELEASE]))
     for version, path in paths.items():
         assert _sha256(path) == RECORD["releases"][version]["errors_baseline_sha256"], (
             path
         )
     page = (ROOT / "docs" / "reference" / "errors.md").read_text()
-    head = f"A message {D.BASELINE_RELEASE} doesn't print has `(0.10)` after it"
-    assert head + ("." if D.RELEASING else f" when {D.PRE_RELEASE} prints it") in page
+    head = f"A message {D.BASELINE_RELEASE} doesn't print has "
+    if D.RELEASING:
+        head += "`(0.10)` after it."
+    elif D.CANDIDATE:
+        head += f"`(0.10)` after it when {D.PRE_RELEASE} prints it"
+    else:
+        head += "`(unreleased)` after it."
+    assert head in page
 
 
 def test_the_notes_on_the_release_were_checked_on_it():

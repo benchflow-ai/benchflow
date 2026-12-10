@@ -29,8 +29,14 @@ each baseline made from it). A version that was tagged but never published
 (0.10.0rc4) is not released. The labels compare with two of them:
 
 - ``BASELINE_RELEASE``, the newest final release in the record;
-- ``PRE_RELEASE``, the newest pre-release in the record no newer than this
-  tree's own version (``CURRENT``, read from ``pyproject.toml``).
+- ``PRE_RELEASE``, the newest pre-release in the record newer than that
+  release and no newer than this tree's own version (``CURRENT``, read from
+  ``pyproject.toml``): the current release candidate.
+
+Once a final release ships after the line's last candidate (0.10.4 after
+0.10.0rc5), there is no current candidate (``CANDIDATE`` is false):
+``PRE_RELEASE`` is ``BASELINE_RELEASE`` itself, and what that release lacks
+is labelled ``(unreleased)``.
 
 At a release's cut the tree is a final version newer than every final one in
 the record (``RELEASING``): it is the release. What ``BASELINE_RELEASE`` lacks
@@ -130,13 +136,14 @@ def published_releases() -> dict[str, dict[str, str]]:
 
 def released_baselines(current: str) -> tuple[str, str]:
     """``(BASELINE_RELEASE, PRE_RELEASE)``: the newest published final release,
-    and the newest published pre-release no newer than ``current``."""
+    and the newest published pre-release newer than it and no newer than
+    ``current``, or that final release again when there is none."""
     from packaging.version import Version
 
     versions = [Version(v) for v in published_releases()]
-    finals = [v for v in versions if not v.is_prerelease]
-    pres = [v for v in versions if v.is_prerelease and v <= Version(current)]
-    return str(max(finals)), str(max(pres))
+    release = max(v for v in versions if not v.is_prerelease)
+    pres = [v for v in versions if v.is_prerelease and release < v <= Version(current)]
+    return str(release), str(max(pres, default=release))
 
 
 def newer_on_pypi(
@@ -177,20 +184,24 @@ def releasing(current: str) -> bool:
 CURRENT = _project_version()
 BASELINE_RELEASE, PRE_RELEASE = released_baselines(CURRENT)
 RELEASING = releasing(CURRENT)
-# What a label's sentence adds after "has `(0.10)` after it".
-_WHEN = (
-    ""
-    if RELEASING
-    else f" when {PRE_RELEASE} has it, or `(unreleased)` when no release has it yet"
-)
+# Whether a published pre-release newer than the release is the current candidate.
+CANDIDATE = PRE_RELEASE != BASELINE_RELEASE
 NEW_LABEL = "0.10"
 NEXT_LABEL = "unreleased"
+# The label the pages' sentences give what BASELINE_RELEASE lacks, and what the
+# sentence adds after "has `(0.10)` after it" while there is a candidate.
+_LABEL = NEW_LABEL if RELEASING or CANDIDATE else NEXT_LABEL
+_WHEN = (
+    f" when {PRE_RELEASE} has it, or `(unreleased)` when no release has it yet"
+    if CANDIDATE and not RELEASING
+    else ""
+)
 # The release the hand-written notes on what it does differently were checked
 # on (_CHANGED_SINCE, _RUNS_FROM, _RELEASE_DEFAULTS and the commands page's
 # note on `--help`), with its published wheel. When the record moves
 # BASELINE_RELEASE on, tests/test_docs_reference_published.py fails until they
 # are checked again on the new one.
-NOTES_CHECKED_ON = "0.9.3"
+NOTES_CHECKED_ON = "0.10.4"
 # The commands and options of each: what the current release lacks is
 # labelled NEW_LABEL when the pre-release has it, NEXT_LABEL when it lacks it
 # too. Remake each with --dump-inventory from that release's published wheel.
@@ -324,31 +335,12 @@ def inventory() -> dict[str, list[str]]:
 
 
 # Options the baseline release has but that do more since; said in the row, since
-# the option itself is not new. Found by comparing every option's help in 0.9.1
-# and 0.10.0rc1 (the others that changed only say the same thing in other words;
-# 0.9.2's commands and options are 0.9.1's), then 0.9.2's with 0.10.0rc2's,
-# and again on 0.9.3 (whose commands and options are 0.9.2's): a dry run of
-# a task prints the plan and nothing on stderr.
-_CHANGED_SINCE = {
-    (
-        "bench run",
-        "--dry-run",
-    ): f"In {NOTES_CHECKED_ON} it prints the plan only, with no run card.",
-    (
-        "bench eval run",
-        "--dry-run",
-    ): f"In {NOTES_CHECKED_ON} it prints the plan only, with no run card.",
-    (
-        "bench eval create",
-        "--dry-run",
-    ): f"In {NOTES_CHECKED_ON} it prints the plan only, with no run card.",
-    ("bench train convert", "--format"): (
-        f"{NOTES_CHECKED_ON} writes prime-sft, trl-sft and branch-tree only."
-    ),
-    ("bench train validate", "--format"): (
-        f"{NOTES_CHECKED_ON} and 0.10.0rc2 check prime-sft, trl-sft and branch-tree rows only."
-    ),
-}
+# the option itself is not new. Found by comparing every option's help and what it
+# does in the release with the line's. On 0.10.4 none differ: a dry run of a task
+# prints the run card, `bench train convert` writes all six formats, and
+# `bench train validate` checks prime-sft, trl-sft and branch-tree rows, as the
+# line's does.
+_CHANGED_SINCE: dict[tuple[str, str], str] = {}
 
 
 def _tier(in_release: bool, in_prerelease: bool) -> str:
@@ -377,12 +369,10 @@ def _pre_names() -> dict[str, Any]:
     return json.loads(PRE_NAMES_BASELINE.read_text(encoding="utf-8"))
 
 
-# Defaults the stable release has that the 0.10 line changed (0.10.0rc2 has the new ones): (public name,
-# field or argument) -> the stable release's default.
-_RELEASE_DEFAULTS = {
-    ("JudgeConfig", "model"): "claude-sonnet-4-6",
-    ("LLMJudgeRewardFunc", "model"): "claude-sonnet-4-6",
-}
+# Defaults the stable release has that the line changed since: (public name,
+# field or argument) -> the stable release's default. None on 0.10.4, whose
+# judge models default to `claude-sonnet-5-5` as the line's do.
+_RELEASE_DEFAULTS: dict[tuple[str, str], str] = {}
 
 
 def _release_default_lines(name: str, params) -> list[str]:
@@ -639,11 +629,10 @@ def _commands_page() -> str:
         "",
         "Each `bench` command and flag has its type, default and help here; `benchflow` is "
         "the same command as `bench`. "
-        f"A command or flag new since {BASELINE_RELEASE} has `({NEW_LABEL})` after its "
+        f"A command or flag new since {BASELINE_RELEASE} has `({_LABEL})` after its "
         f"name{_WHEN}; the options `--help` leaves out have a table of their own under their "
         f"command, and [the commands `bench --help` hides](#{_slug(hidden_section)}) come last. "
-        f"Which options `--help` leaves out follows {CURRENT if RELEASING else PRE_RELEASE}: {NOTES_CHECKED_ON}'s `bench run --help` also leaves out "
-        "`--trials`, `--max-cost-usd`, `--max-tokens` and `--integrity`, which its `--help-all` lists. "
+        f"Which options `--help` leaves out follows {CURRENT if RELEASING else PRE_RELEASE}. "
         "To see the commands at work, start with the [Quick start](../start/quick-start.md) "
         "and [Run a benchmark](../evaluate/run-a-benchmark.md); a run config's keys are in "
         "[Files BenchFlow reads and writes](./files.md), and [CLI and Python](./cli-python.md) "
@@ -674,7 +663,10 @@ def _commands_page() -> str:
                 f"## {unreleased_section}",
                 "",
                 f"These commands are on the main line after {PRE_RELEASE}: neither {BASELINE_RELEASE} "
-                f"nor {PRE_RELEASE} has them, and they can change before a release.",
+                f"nor {PRE_RELEASE} has them, and they can change before a release."
+                if CANDIDATE
+                else f"These commands are on the main line after {BASELINE_RELEASE}, which doesn't "
+                "have them, and they can change before a release.",
             ]
         out += ["", f"## {heading[path]}", ""]
         if getattr(command, "deprecated", False):
@@ -876,7 +868,7 @@ def _python_page() -> str:
         "Each public name in the `benchflow` package (`benchflow.__all__`) has its signature "
         "or fields, the methods BenchFlow defines on it, and the first paragraph of "
         "its docstring. A name, field, argument or method new "
-        f"since {BASELINE_RELEASE} has `({NEW_LABEL})` after it{_WHEN}.",
+        f"since {BASELINE_RELEASE} has `({_LABEL})` after it{_WHEN}.",
         "",
         _GENERATED.format(
             source="docstring or signature in the code", regenerate=REGENERATE
@@ -1022,7 +1014,7 @@ def _cli_python_page() -> str:
             "for the reason given. `bench run` takes the flags of `bench eval run`, some "
             "under shorter names: [Commands](./commands.md) has both, and "
             "[Python API](./python.md) every public name. A command or flag new since "
-            f"{BASELINE_RELEASE} has `({NEW_LABEL})` after it{_WHEN}.",
+            f"{BASELINE_RELEASE} has `({_LABEL})` after it{_WHEN}.",
             "",
             "<!-- This page is generated from src/benchflow/cli_parity.py by "
             "tools/docs_reference.py; tests/test_cli_python_parity.py fails when a "
@@ -1222,30 +1214,26 @@ def _section_heading(path: str) -> str:
     return f"#### `{path}`"
 
 
-# What a release reads but does not run: said beside the key, since the
-# key itself is not new. Checked by running a multi-step task on 0.9.2 and
-# 0.10.0rc2, and by checking a task.md that sets `verifier.type` on 0.9.2;
-# both again on 0.9.3, which refuses them the same way.
+# What a release reads but runs only in part, or not at all: said beside the
+# key, since the key itself is not new. Checked on 0.10.4's wheel. Its
+# `bench check` and `bench run --dry-run` refuse a task.md that sets
+# `verifier.type: llm-judge` with a rubric and no test.sh, and pass the same
+# task with an executable test.sh. Its verifier then calls the judge and never
+# test.sh. Both commands pass a multi-step task (0.9.3 refused one), and its
+# judge model default is the line's.
 _RUNS_FROM = {
-    (
-        "",
-        "steps",
-    ): f"{NOTES_CHECKED_ON} reads this key but refuses to run a task that has it "
-    "(`multi-step tasks are not supported`); multi-step tasks run on 0.10.0rc2.",
-    ("", "multi_step_reward_strategy"): "Used only by a task with `steps`, which "
-    "runs on 0.10.0rc2.",
     (
         "verifier",
         "type",
-    ): f"In `task.md`, {NOTES_CHECKED_ON}'s `bench check` and `bench run` refuse "
-    "`llm-judge` (no runnable verifier entrypoint); a verifier document grades with a model "
-    "instead ([LLM judge](../tasks/llm-judge.md)).",
+    ): f"In `task.md`, {NOTES_CHECKED_ON} takes `llm-judge` only beside a `test.sh`: "
+    "without one, `bench check` and `bench run` refuse the task (no runnable verifier "
+    "entrypoint); with one, the judge grades the task and `test.sh` never runs. A verifier "
+    "document's `llm-judge` strategy needs no `test.sh` ([LLM judge](../tasks/llm-judge.md)).",
     (
         "verifier",
         "judge",
-    ): f"Read only with `type: llm-judge`, which {NOTES_CHECKED_ON} refuses in "
-    "`task.md` ([LLM judge](../tasks/llm-judge.md)).",
-    ("verifier.judge", "model"): f"{NOTES_CHECKED_ON} defaults to `claude-sonnet-4-6`.",
+    ): f"Read only with `type: llm-judge`, which {NOTES_CHECKED_ON} runs from `task.md` "
+    "only when the verifier folder also has a `test.sh` ([LLM judge](../tasks/llm-judge.md)).",
 }
 
 
@@ -1403,7 +1391,7 @@ def _task_md_part() -> list[str]:
         "instruction is below it. Each table below is one key's settings, with the type, "
         "default and description the code gives them. A key is optional unless the table "
         "says required, and a key the header doesn't know is refused. A key new since "
-        f"{BASELINE_RELEASE} has `({NEW_LABEL})` after it{_WHEN}.",
+        f"{BASELINE_RELEASE} has `({_LABEL})` after it{_WHEN}.",
         "",
         "| Key | Type | Default | Description |",
         "|---|---|---|---|",
@@ -1677,7 +1665,7 @@ def _run_config_part() -> list[str]:
         "`sandbox` is read as `environment`; and a key not in this table is refused, "
         "with the closest one. The flag column names the flag that sets the same "
         "thing, and the help is that flag's. A key new since "
-        f"{BASELINE_RELEASE} has `({NEW_LABEL})` after it{_WHEN}.",
+        f"{BASELINE_RELEASE} has `({_LABEL})` after it{_WHEN}.",
         "",
         "| Key | Flag | Default | Help |",
         "|---|---|---|---|",
@@ -1747,7 +1735,7 @@ def _schemas_part() -> list[str]:
         "",
         "The JSON documents BenchFlow writes, one section per schema file in "
         "[`schemas/`](./schemas/), with each document's top-level fields. A schema or "
-        f"field new since {BASELINE_RELEASE} has `({NEW_LABEL})` after it{_WHEN}.",
+        f"field new since {BASELINE_RELEASE} has `({_LABEL})` after it{_WHEN}.",
     ]
     for path in sorted(SCHEMAS.glob("*.json")):
         schema = json.loads(path.read_text(encoding="utf-8"))
@@ -2022,6 +2010,8 @@ def _changelog_page() -> str:
             f"{CURRENT} is the current release."
             if RELEASING
             else f"{BASELINE_RELEASE} is the current release, and {PRE_RELEASE} the current release candidate."
+            if CANDIDATE
+            else f"{BASELINE_RELEASE} is the current release."
         )
         + " Under `[0.10.0rc1]` are the changes its wheel has; the "
         f"ones CHANGELOG.md also lists there but that came after the wheel are {where}. "

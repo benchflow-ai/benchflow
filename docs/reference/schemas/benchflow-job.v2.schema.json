@@ -162,7 +162,7 @@
             }
           ],
           "default": null,
-          "description": "over scored runs only, as mean_reward was in 1.x (2.0)",
+          "description": "over scored runs, counting no_usable_reward as 0 and excluding infra_refused (2.0)",
           "title": "Mean Reward Scored Only"
         },
         "pass_rate_attempted": {
@@ -1740,7 +1740,7 @@
           "description": "sandbox.json, written when the sandbox was created (1.1)"
         },
         "schema_minor": {
-          "default": 5,
+          "default": 6,
           "description": "optional fields added within schema_version; see the changelog",
           "title": "Schema Minor",
           "type": "integer"
@@ -1861,6 +1861,23 @@
             }
           ],
           "title": "Verifier Error Category"
+        },
+        "verifier_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "infra_refused",
+                "no_usable_reward"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "infra_refused is unscored and eligible for retry. no_usable_reward has a null reward and counts in failed and every score without a verifier retry. Task-attributed missing grades also count in verifier_errored. See verifier_error for attribution.",
+          "title": "Verifier Status"
         }
       },
       "required": [

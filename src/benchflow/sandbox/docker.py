@@ -29,7 +29,14 @@ import time
 import urllib.parse
 import uuid
 import weakref
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -200,7 +207,7 @@ from benchflow.trust import state as trust_state
 if TYPE_CHECKING:
     from benchflow.sandbox.egress_denylist import TaskService
     from benchflow.sandbox.process import LiveProcess
-    from benchflow.task.compose_env import ComposeLaunch
+    from benchflow.task.compose_env import ComposeLaunch, DaemonLocality
     from benchflow.task.staging import StagedEnvironment
 
 logger = logging.getLogger("benchflow")
@@ -700,12 +707,12 @@ def _daemon_sees_this_filesystem(env: Any) -> bool:
     Both the provider (``_HOST_MOUNTS_ARE_LOCAL``, false for remote Docker)
     and the effective connection must say so: no remote daemon, no client
     environment of its own, and the endpoint proof the launch gate uses
-    (``daemon_filesystem_local``: no ``DOCKER_HOST``, ``DOCKER_CONTEXT`` or
-    saved context, a Linux controller, only known global flags) on the
-    connection the sandbox actually uses: ``_docker_args()``, the frozen
-    launch's arguments once a launch exists, not ones computed again from
-    the environment now (round 4, M-R3-A1). Anything else, or anything
-    unknown, is not local.
+    (``daemon_filesystem_local``: the implicit native daemon, or an explicit
+    Unix socket proved for the daemon that listens on it now, checked again
+    on every call) on the connection the sandbox actually uses:
+    ``_docker_args()``, the frozen launch's arguments once a launch exists,
+    not ones computed again from the environment now (round 4, M-R3-A1).
+    Anything else, or anything unknown, is not local.
     """
     from benchflow.task.compose_env import daemon_filesystem_local
 
@@ -1036,6 +1043,7 @@ class DockerSandbox(BaseSandbox):
     # compose would pick: exec() and the copies then call ``docker exec`` and
     # ``docker cp`` on it directly. None sends them through ``docker compose``.
     _main_container: str | None = None
+    _verifier_inputs_dir: Path | None = None
 
     # Root's steps on a sandbox with the protected kit go through one
     # long-lived command channel per (container, generation, exec user)
@@ -1076,6 +1084,11 @@ class DockerSandbox(BaseSandbox):
     # How this sandbox's last start made its containers, for config.json:
     # {"path": "direct"} or {"path": "compose", "reason": ...}.
     direct_docker_record: dict[str, str] | None = None
+    # Whether the daemon sees this machine's files, and why (the latest
+    # decision, also in the trial's docker-locality.json and config.json).
+    docker_locality_record: dict[str, Any] | None = None
+    # The locality the frozen launch was checked under.
+    _launch_locality: DaemonLocality | None = None
     # The bootstrap overlay of the current direct start.
     _direct_overlay: dict | None = None
     # Compose's version (its core, as Compose labels what it makes) per
@@ -1126,6 +1139,7 @@ class DockerSandbox(BaseSandbox):
         *args: Any,
         staged_environment: StagedEnvironment | None = None,
         verifier_service: str = "main",
+        verifier_inputs_dir: Path | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(
@@ -1154,6 +1168,7 @@ class DockerSandbox(BaseSandbox):
         # builds and launches from (environment_dir is its folder), and the
         # checked Compose project every Compose call uses once frozen
         # (freeze_launch).
+        self._verifier_inputs_dir = verifier_inputs_dir
         self._staged = staged_environment
         self._launch: ComposeLaunch | None = None
         self._bind_baseline: _bind_targets.BindTargets | None = None
@@ -1300,6 +1315,17 @@ class DockerSandbox(BaseSandbox):
     @property
     def is_mounted(self) -> bool:
         return self._logs_are_mounted
+
+    @property
+    def private_artifact_copies(self) -> bool:
+        """Whether host-owned artifacts live in a uid-remapped bind mount."""
+        owner = getattr(self, "_host_owner_in_sandbox", None)
+        return (
+            self.is_mounted
+            and owner is not None
+            and hasattr(os, "getuid")
+            and owner[0] != os.getuid()
+        )
 
     async def _probe_verifier_log_mount(self) -> None:
         """Confirm that the daemon can see the host verifier-log bind mount.
@@ -1763,7 +1789,6 @@ class DockerSandbox(BaseSandbox):
         from benchflow.task.compose_env import (
             _BENCHFLOW_REMEDY,
             BENCHFLOW_COMPOSE_VARIABLES,
-            daemon_filesystem_local,
             freeze_compose,
             host_access_allowed,
             launch_key,
@@ -1799,10 +1824,23 @@ class DockerSandbox(BaseSandbox):
         )
         transport = self._compose_transport_env()
         env = {**self._docker_compose_env(), **transport}
-        docker_args = self._docker_compose_global_args()
+        pinned_args = getattr(self, "_bfx_docker_args", None)
+        docker_args = (
+            self._docker_compose_global_args()
+            if pinned_args is None
+            else list(pinned_args)
+        )
         project = self.compose_project_name
         key = launch_key(files, env, docker_args, project, self.environment_dir)
-        if self._launch is not None and self._launch.key == key:
+        # The launch's check depends on the daemon's locality: a socket
+        # swapped since, or a probe that could not finish then, checks again.
+        locality = self._docker_locality(docker_args)
+        self._record_docker_locality(locality)
+        if (
+            self._launch is not None
+            and self._launch.key == key
+            and self._launch_locality == locality
+        ):
             return
         self._launch = None
         provided = {**self._compose_task_env, **self._persistent_env}
@@ -1845,8 +1883,7 @@ class DockerSandbox(BaseSandbox):
                 folders,
                 names=names,
                 environ=os.environ,
-                remote=self._remote_daemon
-                or not daemon_filesystem_local(os.environ, docker_args),
+                remote=self._remote_daemon or not locality.local,
                 agent="SSH_AUTH_SOCK" in transport and "SSH_AUTH_SOCK" not in names,
                 project=project,
                 read_only_binds=self._bfx_read_only_binds(),
@@ -1896,12 +1933,55 @@ class DockerSandbox(BaseSandbox):
         self._resolved_compose = project_model
         self._resolved_topology = topology
         self._launch = result.launch
+        self._launch_locality = locality
 
     def _compose_transport_env(self) -> dict[str, str]:
         """What the transport to the daemon needs in Compose's environment
         beyond :meth:`_docker_compose_env` (remote-docker's ssh agent);
         never given to the pre-compose hook."""
         return {}
+
+    def _docker_locality(self, args: Iterable[str]) -> DaemonLocality:
+        """Whether this sandbox's daemon, on the connection *args*, sees this
+        machine's files (``compose_env.daemon_locality``), asked now."""
+        from benchflow.task.compose_env import DaemonLocality, daemon_locality
+
+        if (
+            not self._HOST_MOUNTS_ARE_LOCAL
+            or self._remote_daemon
+            or self._docker_client_env() is not None
+        ):
+            return DaemonLocality("remote-provider")
+        return daemon_locality(dict(os.environ), args)
+
+    def _record_docker_locality(self, locality: DaemonLocality) -> None:
+        """Keep the latest decision in the trial's ``docker-locality.json``,
+        from the first launch check on, so a refused start has one too."""
+        record = {"local": locality.local, "reason": locality.reason}
+        if record == self.docker_locality_record:
+            return
+        self.docker_locality_record = record
+        if self.rollout_paths is not None:
+            from benchflow.review.persistence import write_json_atomic
+
+            write_json_atomic(
+                self.rollout_paths.rollout_dir / "docker-locality.json", record
+            )
+
+    async def _bfx_daemon_architecture(self) -> str:
+        """Read the architecture on the same connection that gets the bfx volume."""
+        if machine := getattr(self, "_daemon_architecture", None):
+            return machine
+        try:
+            result = await self._run_docker_container_command(
+                ["info", "--format", "{{.Architecture}}"],
+                check=False,
+                timeout_sec=15,
+                raw_output=True,
+            )
+        except (OSError, RuntimeError):
+            return "unknown"
+        return (result.stdout or "").strip() if result.return_code == 0 else "unknown"
 
     async def _prepare_bfx(self) -> None:
         """Decide how bfx reaches ``/.bfx`` and write the overlay that mounts
@@ -1917,18 +1997,14 @@ class DockerSandbox(BaseSandbox):
         )
         if previous is not None:
             previous.unlink(missing_ok=True)
-        local = _daemon_sees_this_filesystem(self)
+        self._bfx_docker_args = tuple(self._docker_args())
+        locality = await asyncio.to_thread(self._docker_locality, self._bfx_docker_args)
+        self._record_docker_locality(locality)
+        local = locality.local
         mode = bfx_delivery.docker_mode(local_daemon=local)
         if mode is None:
             return
-        # No Docker call: a daemon that sees this machine's files runs on
-        # this machine's kernel; a remote one's architecture came with the
-        # host check (``docker info``) before start.
-        machine = (
-            platform.machine()
-            if local
-            else getattr(self, "_daemon_architecture", "") or "unknown"
-        )
+        machine = platform.machine() if local else await self._bfx_daemon_architecture()
         try:
             arch = normalize_arch(machine)
             folder = await asyncio.to_thread(bfx_delivery.host_dir, arch)
@@ -2265,12 +2341,24 @@ class DockerSandbox(BaseSandbox):
                 ["docker", *self._docker_args()],
                 self._docker_process_env(),
                 arch=self._bfx_arch,
-                daemon_key=repr(self._docker_subnet_key()),
+                daemon_key=repr((self._docker_subnet_key(), self._bfx_daemon_args())),
             )
         except BfxUnavailable as exc:
             raise RuntimeError(
                 f"bfx: {exc} (set {bfx_delivery.DELIVERY_ENV}=off to start without it)"
             ) from exc
+
+    def _bfx_daemon_args(self) -> list[str]:
+        """The connection flags, each per-process client folder (``--config``)
+        named by its configuration instead: the same daemon gets the same
+        volume key and lock file in every process."""
+        from benchflow.task.compose_env import _file_identity
+
+        args = list(self._docker_args())
+        for i, flag in enumerate(args[:-1]):
+            if flag == "--config":
+                args[i + 1] = _file_identity(Path(args[i + 1]) / "config.json")
+        return args
 
     def _write_mounts_compose_file(self) -> Path:
         compose = {"services": {"main": {"volumes": self._mounts_json}}}
@@ -2704,14 +2792,9 @@ class DockerSandbox(BaseSandbox):
         )
 
     def _compose_command(self, command: list[str]) -> list[str]:
-        launch = getattr(self, "_launch", None)
         full_command = [
             "docker",
-            *(
-                launch.docker_args
-                if launch is not None
-                else self._docker_compose_global_args()
-            ),
+            *self._docker_args(),
             "compose",
             "--project-name",
             self.compose_project_name,
@@ -2750,15 +2833,9 @@ class DockerSandbox(BaseSandbox):
         runs dozens. The daemon flags and transport environment are
         Compose's (remote-docker's host), so this reaches the same daemon.
         """
-        launch = getattr(self, "_launch", None)
-        client = (
-            launch.docker_args
-            if launch is not None
-            else self._docker_compose_global_args()
-        )
         raw_output = raw_output or raw_output_requested()
         return await self._run_docker_process(
-            ["docker", *client, *command],
+            ["docker", *self._docker_args(), *command],
             check=check,
             timeout_sec=timeout_sec,
             what="Docker command",
@@ -3566,6 +3643,8 @@ class DockerSandbox(BaseSandbox):
         launch = getattr(self, "_launch", None)
         if launch is not None:
             return list(launch.docker_args)
+        if (args := getattr(self, "_bfx_docker_args", None)) is not None:
+            return list(args)
         return self._docker_compose_global_args()
 
     async def _decide_direct_docker(self) -> bool:
@@ -5582,7 +5661,26 @@ class DockerSandbox(BaseSandbox):
             service=service,
             system_shell=True,
         )
-        await self._copy(f"{source_dir}/.", target_dir, into=True, service=service)
+        # Docker copies the host modes too. Stage the task's verifier inputs
+        # only when they are handed to the verifier, after the agent turn.
+        if Path(source_dir) == self._verifier_inputs_dir and target_dir in {
+            str(SandboxPaths.tests_dir),
+            str(SandboxPaths.verifier_code_dir),
+        }:
+            from benchflow.task.build_modes import apply_build_modes
+            from benchflow.task.staging import copy_tree
+
+            with tempfile.TemporaryDirectory(
+                prefix="benchflow-verifier-inputs-"
+            ) as tmp:
+                copy = Path(tmp) / "inputs"
+                await asyncio.to_thread(
+                    copy_tree, Path(source_dir), copy, preserve_link_text=True
+                )
+                await asyncio.to_thread(apply_build_modes, Path(source_dir), copy)
+                await self._copy(f"{copy}/.", target_dir, into=True, service=service)
+        else:
+            await self._copy(f"{source_dir}/.", target_dir, into=True, service=service)
         if sys.platform == "win32":
             # Root's plumbing: the system shell, find and sed (C8).
             await exec_raw(
@@ -5610,10 +5708,14 @@ class DockerSandbox(BaseSandbox):
             # before the copy. ``docker cp`` writes what it copies as the
             # caller anyway.
             return
-        flag = "-R " if recursive else ""
+        # The mount probe sees the controller as container root on rootless
+        # Docker. Its numeric host uid would give these logs to a different user.
+        owner = getattr(self, "_host_owner_in_sandbox", None)
+        uid, gid = owner if owner is not None else (os.getuid(), os.getgid())
+        flag = "-R -h " if recursive else ""
         await exec_raw(
             self.exec,
-            f"chown {flag}{os.getuid()}:{os.getgid()} {shlex.quote(path)}",
+            f"chown {flag}{uid}:{gid} {shlex.quote(path)}",
             user="root",
             service=service,
             system_shell=True,
@@ -7125,7 +7227,15 @@ class DockerSandbox(BaseSandbox):
             raw_output=True,
             stdin_data=bfx_client.stdin_args_line(args),
         )
-        return bfx_client.parse_answer(result.stdout)
+        output = result.stdout or ""
+        try:
+            return bfx_client.parse_answer(output)
+        except bfx_client.BfxProtocolError as exc:
+            # The payload can contain private filenames. Record framing only.
+            raise bfx_client.BfxProtocolError(
+                f"{exc} (docker exec exit {result.return_code}, "
+                f"{len(output)} characters, final newline={output.endswith(chr(10))})"
+            ) from exc
 
     @contextlib.asynccontextmanager
     async def bfx_session(

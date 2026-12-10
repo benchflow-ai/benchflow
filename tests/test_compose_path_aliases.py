@@ -54,6 +54,11 @@ CONSUMERS = [
 SEPARATORS = ["", "//", "/./", "///./", "/.//"]
 
 
+def _realpath_answer(paths, resolve=lambda path: path):
+    """The VM's realpath answer: one line per path, then its completion record."""
+    return "".join(f"{resolve(p)}\n" for p in paths) + f"complete {len(paths)}\n"
+
+
 @pytest.fixture(autouse=True)
 def operator(monkeypatch, tmp_path):
     monkeypatch.setenv("BENCHFLOW_ALLOW_TASK_ENV", "")
@@ -207,6 +212,8 @@ async def test_vm_check_compares_identities_too(tmp_path, monkeypatch, answer):
                     for i, p in enumerate(paths)
                 ),
             )
+        if argv[:2] == ["sh", "-c"] and argv[3] == "realpath":
+            return SimpleNamespace(return_code=0, stdout=_realpath_answer(argv[4:]))
         if argv[:2] == ["sh", "-c"]:
             return SimpleNamespace(return_code=0, stdout="\n".join(argv[4:]))
         return SimpleNamespace(return_code=0, stdout="x$$y")
@@ -242,6 +249,8 @@ async def test_vm_check_without_writers_needs_no_identities(monkeypatch):
             return SimpleNamespace(return_code=0, stdout=json.dumps(project))
         if argv[:2] == ["sh", "-c"] and "stat" in argv[2]:
             return SimpleNamespace(return_code=1, stdout="")
+        if argv[:2] == ["sh", "-c"] and argv[3] == "realpath":
+            return SimpleNamespace(return_code=0, stdout=_realpath_answer(argv[4:]))
         if argv[:2] == ["sh", "-c"]:
             return SimpleNamespace(return_code=0, stdout="\n".join(argv[4:]))
         return SimpleNamespace(return_code=0, stdout="x$$y")

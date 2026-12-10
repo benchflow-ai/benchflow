@@ -112,6 +112,22 @@ class CloudCredentialFileRefused(ValueError, UserError):
     flag; raised before any sandbox exists."""
 
 
+class SecretsFileStagingRefused(ValueError, UserError):
+    """A file-only run needs explicit permission to stage credentials."""
+
+
+def refuse_file_secret_staging(
+    entries: Sequence[dict[str, Any]], *, task_name: str, allowed: bool
+) -> None:
+    from benchflow._secrets_file import runtime_parent
+
+    if runtime_parent() is not None and entries and not allowed:
+        raise SecretsFileStagingRefused(
+            f"{task_name}: --secrets-file would stage operator credentials in the "
+            f"sandbox. Pass {TASK_PROCESSES_FLAG} to allow this explicitly."
+        )
+
+
 class ScopedCredentialRefused(ValueError, UserError):
     """A ``--scoped-credential`` name the run can't scope; raised before any
     sandbox exists."""

@@ -5,12 +5,12 @@ name: fresh-resolve
 # they take the newest versions pyproject.toml allows on the day (typer 0.27
 # broke 9 tests while the lock held 0.24). tools/ci/fresh_resolve.sh builds the
 # wheel, installs it in a fresh venv with no lock, and runs the unit suite from
-# a copy of the checkout without src/. A new upstream release can turn this red
+# a copy of the checkout with the installed wheel on the import path. A new upstream release can turn this red
 # with no change here, so it runs daily and on changes to what it reads, not on
 # every pull request.
 on:
   push:
-    branches: [main, 'rel-*']
+    branches: [main, 'en-[1-1]306-int', 'rel-*', 'release/**', 'rc/**']
   pull_request:
     paths:
       - pyproject.toml
@@ -24,23 +24,22 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   fresh-resolve:
+    name: fresh-resolve (${{ matrix.python-version }}, ${{ matrix.shard }}/4)
+    # The full suite can fill the disk even after cleanup. Use the same four
+    # shards as the unit workflow so each shard gets a fresh runner.
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
-    # The unit suite takes 60-90 min on this runner (the test workflow's
-    # unit legs; a 45-min run here had reached half of it). 45 cancelled
-    # every run before it ended, and on 0.10.0's release commit the 3.13 leg
-    # ran out 180 (a hang that the daytona pin then fixed) while 3.12 filled
-    # the disk: 360 is GitHub's limit for a hosted job, and a hang still ends.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -51,7 +50,7 @@ jobs:
       - name: Free the runner's disk
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
           df -h /
 
       - name: Install uv
@@ -81,18 +80,35 @@ jobs:
 
       # The script prints the resolved typer and click; the whole resolve is
       # in $FRESH_RESOLVE_DIR/freeze.txt, uploaded below.
-      - name: Fresh resolve and unit suite
-        run: tools/ci/fresh_resolve.sh -n auto -q -rfE
+      - name: Fresh resolve and unit shard
+        run: |
+          sample_tmp() { sudo du -sxk /tmp 2>/dev/null | awk '{print "fresh_resolve: /tmp KiB", $1}'; }
+          (while true; do sample_tmp || true; sleep 60; done) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true; sample_tmp || true' EXIT
+          python3 tools/ci/fresh_resolve_disk_guard.py tools/ci/fresh_resolve.sh \
+            -n auto -q -rfE --splits 4 --group "$FRESH_RESOLVE_SHARD"
         env:
+          FRESH_RESOLVE_INSTALL_CHROMIUM: "1"
           FRESH_RESOLVE_PYTHON: ${{ matrix.python-version }}
+          # Group 4 accumulates per-test copies of large runtimes. Other groups
+          # share fixtures that must remain available throughout the session.
+          BENCHFLOW_TEST_RELEASE_SCRATCH: ${{ matrix.shard == 4 && '1' || '0' }}
+          FRESH_RESOLVE_SHARD: ${{ matrix.shard }}
           FRESH_RESOLVE_DIR: ${{ runner.temp }}/fresh-resolve
           BENCHFLOW_DETERMINISTIC_SANDBOX: "off"
+
+      - name: Report disk use after a failed shard
+        if: failure()
+        run: |
+          df -h / "$RUNNER_TEMP"
+          sudo du -sx "$RUNNER_TEMP/fresh-resolve" "${TMPDIR:-/tmp}" "$HOME/.cache" /var/lib/docker || true
 
       - name: Upload the resolved versions
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         with:
-          name: fresh-resolve-freeze-${{ matrix.python-version }}
+          name: fresh-resolve-freeze-${{ matrix.python-version }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/fresh-resolve/freeze.txt
           if-no-files-found: ignore
           retention-days: 14

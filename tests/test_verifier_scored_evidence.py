@@ -329,7 +329,7 @@ async def test_a_backend_script_deadline_scores_zero(tmp_path, monkeypatch):
     assert any("timed out" in warning for warning in warnings)
 
 
-async def test_a_fifo_in_separate_verifier_outputs_cannot_discard_its_score(tmp_path):
+async def test_unpublishable_separate_verifier_output_counts_as_a_failure(tmp_path):
     from benchflow.rollout._separate_verifier import run_separate_verifier
     from tests.test_separate_verifier import (
         FakeVerifierSandbox,
@@ -351,7 +351,9 @@ async def test_a_fifo_in_separate_verifier_outputs_cannot_discard_its_score(tmp_
     rewards, error = await run_separate_verifier(
         rollout, create_environment=lambda *args: box, verify=verify
     )
-    assert rewards == {"reward": 0.0} and error is None
+    from benchflow._utils.scoring import is_unusable_reward
+
+    assert rewards is None and is_unusable_reward(error)
     assert any("publication failed" in w for w in rollout._warnings)
     assert box.stopped == [True]
 

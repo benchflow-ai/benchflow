@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from benchflow._utils.aware_time import aware
+from benchflow._utils.scoring import result_unscored_count
 
 SCHEMA = "benchflow.run-result.v1"
 #: Agents that call no model: their spend is $0, not unknown.
@@ -137,6 +138,8 @@ def trial_rows(result: Any) -> list[TrialRow]:
         trial = results[name]
         outcome = str(getattr(trial, "score_outcome", "") or "")
         reward = _number(getattr(trial, "reward", None))
+        if getattr(trial, "verifier_status", None) == "infra_refused":
+            outcome = "unscored"
         if outcome == "failed" and reward is not None and 0.0 < reward < 1.0:
             # Partial credit is its own state, never read as a plain fail.
             outcome = "partial"
@@ -283,13 +286,16 @@ def score_cell(result: Any) -> str:
     """``passed/total passed`` with the unscored and not-run trials beside it."""
     total = int(getattr(result, "total", 0) or 0)
     passed = int(getattr(result, "passed", 0) or 0)
-    unscored = int(getattr(result, "errored", 0) or 0) + int(
-        getattr(result, "verifier_errored", 0) or 0
-    )
+    unscored = result_unscored_count(result)
     not_run = int(getattr(result, "not_run", 0) or 0)
     parts = [f"{passed}/{total} passed"]
     if unscored:
         parts.append(f"{unscored} unscored")
+    verifier_errors = int(getattr(result, "verifier_errored", 0) or 0)
+    if verifier_errors:
+        parts.append(
+            f"{verifier_errors} verifier error" + ("s" if verifier_errors != 1 else "")
+        )
     if not_run:
         parts.append(f"{not_run} not run")
     mean = _number(getattr(result, "mean_reward", None))
@@ -426,8 +432,8 @@ def summary_document(result: Any, job_dir: Path | None) -> dict[str, Any]:
             "trials": int(getattr(result, "total", 0) or 0),
             "passed": int(getattr(result, "passed", 0) or 0),
             "failed": int(getattr(result, "failed", 0) or 0),
-            "unscored": int(getattr(result, "errored", 0) or 0)
-            + int(getattr(result, "verifier_errored", 0) or 0),
+            "unscored": result_unscored_count(result),
+            "verifier_errored": int(getattr(result, "verifier_errored", 0) or 0),
             "not_run": int(getattr(result, "not_run", 0) or 0),
             "reused": int(getattr(result, "reused", 0) or 0),
         },

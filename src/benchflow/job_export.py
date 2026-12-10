@@ -49,7 +49,7 @@ SCHEMA_VERSION = SCHEMA_VERSIONS["trial"]
 #: Bumped when optional fields are added within a schema_version: the
 #: CHANGELOG names each one ("minor 1.N"), and the schema files are listed in
 #: docs/train/export.md#schema-versions.
-SCHEMA_MINOR: dict[str, int] = {"trial": 5, "job": 2, "comparison": 1, "run-summary": 0}
+SCHEMA_MINOR: dict[str, int] = {"trial": 6, "job": 2, "comparison": 1, "run-summary": 0}
 SCHEMA_ID_BASE = "https://benchflow.ai/schemas"
 
 
@@ -354,6 +354,10 @@ class TrialExport(_Model):
     error_category: str | None
     verifier_error: str | None
     verifier_error_category: str | None
+    verifier_status: Literal["infra_refused", "no_usable_reward"] | None = Field(
+        None,
+        description="infra_refused is unscored and eligible for retry. no_usable_reward has a null reward and counts in failed and every score without a verifier retry. Task-attributed missing grades also count in verifier_errored. See verifier_error for attribution.",
+    )
     n_tool_calls: int
     n_prompts: int
     usage: UsageExport
@@ -400,7 +404,8 @@ class DenominatorsExport(_Model):
         description="over attempted runs, an unscored run counting 0 (2.0)"
     )
     mean_reward_scored_only: float | None = Field(
-        None, description="over scored runs only, as mean_reward was in 1.x (2.0)"
+        None,
+        description="over scored runs, counting no_usable_reward as 0 and excluding infra_refused (2.0)",
     )
     pass_rate_scored: float | None
     pass_rate_attempted: float | None
@@ -659,7 +664,9 @@ class RunSummaryExport(_Model):
     passed: int
     failed: int
     errored: int
-    verifier_errored: int
+    verifier_errored: int = Field(
+        description="Ungraded verifier errors, including infra_refused and task-attributed no_usable_reward. The latter also count in failed. Solution refusals count only in failed."
+    )
     timed_out: int = Field(description="trials whose agent timed out (scored or not)")
     pass_rate: float = Field(description="passed / total")
     mean_reward: float | None = Field(
@@ -903,6 +910,7 @@ def trial_export(
         error_category=r.error_category,
         verifier_error=r.verifier_error,
         verifier_error_category=r.verifier_error_category,
+        verifier_status=r.verifier_status,
         n_tool_calls=r.n_tool_calls,
         n_prompts=r.n_prompts,
         usage=UsageExport(
@@ -1169,6 +1177,40 @@ def run_summary_export(
     )
 
 
+LAYER_RECORD_SCHEMA_FILENAME = "benchflow-layer-record.v1.schema.json"
+
+
+def layer_record_schema() -> dict[str, Any]:
+    """Schema for an install-layer record in a trial artifact."""
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": f"{SCHEMA_ID_BASE}/{LAYER_RECORD_SCHEMA_FILENAME}",
+        "title": "Trial install-layer record",
+        "description": (
+            "One entry in config.json's layers or sandbox.json's "
+            "install_layers.layers, or verifier_layer in verifier-sandbox.json. "
+            "Records for trials that installed without a layer can omit the identity."
+        ),
+        "type": "object",
+        "properties": {
+            "digest": {
+                "type": "string",
+                "pattern": r"^(sha256:[0-9a-f]{64}|sha256-128:[0-9a-f]{32})$",
+                "description": (
+                    "Layer identity. Docker uses SHA-256 and Daytona uses the first "
+                    "128 bits of SHA-256. Prefer this field when reading a record."
+                ),
+            },
+            "key": {
+                "type": "string",
+                "pattern": r"^([0-9a-f]{64}|[0-9a-f]{32})$",
+                "description": "Unprefixed layer identity in older trial artifacts.",
+                "deprecated": True,
+            },
+        },
+    }
+
+
 def write_schemas(directory: str | Path) -> list[Path]:
     """Write every schema file into ``directory`` and return their paths."""
     directory = Path(directory)
@@ -1178,7 +1220,11 @@ def write_schemas(directory: str | Path) -> list[Path]:
         path = directory / schema_filename(kind)
         path.write_text(json.dumps(json_schema(kind), indent=2, sort_keys=True) + "\n")
         paths.append(path)
-    return paths
+    layer_record = directory / LAYER_RECORD_SCHEMA_FILENAME
+    layer_record.write_text(
+        json.dumps(layer_record_schema(), indent=2, sort_keys=True) + "\n"
+    )
+    return [*paths, layer_record]
 
 
 if __name__ == "__main__":

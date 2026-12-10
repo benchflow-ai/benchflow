@@ -152,9 +152,9 @@ def create(
     refs.sort(key=lambda ref: ref["attempt_id"])
     if refs[0]["task_digest"] != refs[1]["task_digest"]:
         raise EvidenceRejected(
-            "the attempts come from different tasks "
+            "the attempts belong to different tasks "
             f"({refs[0]['task_digest']} and {refs[1]['task_digest']}); an assessment "
-            "compares two outputs of one task"
+            "needs two outputs of the same task"
         )
     if refs[0]["attempt_id"] == refs[1]["attempt_id"]:
         raise EvidenceRejected("both references name the same attempt")

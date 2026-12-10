@@ -343,4 +343,4 @@ def test_the_scored_only_row_counts_a_refusal_in_its_n(tmp_path: Path) -> None:
     text = _plain(
         CliRunner().invoke(app, ["eval", "metrics", str(folder)], env=WIDE).output
     )
-    assert "Score, scored only 50.0% (2 of 4 scored or refused trials)" in text
+    assert "Score, scored only 50.0% (2 of 4 scored trials)" in text

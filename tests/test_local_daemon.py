@@ -2039,3 +2039,30 @@ def test_a_reaped_prepared_call_leaves_no_registration_behind(tmp_path):
         for sock in opened:
             sock.close()
         selector.close()
+
+
+def test_a_proxy_child_draws_its_own_bedrock_signature_key(monkeypatch):
+    """Guard the fresh install from #455 with OpenAI's per-process signing key."""
+    from types import SimpleNamespace
+
+    from benchflow._proxy_zygote import _redraw_import_randomness
+
+    original = bytes(32)
+    bedrock = SimpleNamespace(_LEGACY_SIGNATURE_KEY=original)
+    monkeypatch.setitem(sys.modules, "openai.lib.bedrock", bedrock)
+    _redraw_import_randomness()
+    key = bedrock._LEGACY_SIGNATURE_KEY
+    assert isinstance(key, bytes) and len(key) == len(original) and key != original
+
+
+def test_proxy_child_refuses_an_unknown_bedrock_signing_key(monkeypatch):
+    """Guard #457 if the preloaded OpenAI module changes its signing key."""
+    from types import ModuleType
+
+    from benchflow._proxy_zygote import _redraw_import_randomness
+
+    monkeypatch.setitem(sys.modules, "openai.lib.bedrock", ModuleType("bedrock"))
+    with pytest.raises(
+        RuntimeError, match=r"openai.lib.bedrock.*_LEGACY_SIGNATURE_KEY"
+    ):
+        _redraw_import_randomness()

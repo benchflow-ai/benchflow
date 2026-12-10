@@ -132,9 +132,33 @@ def register_hub(app: typer.Typer) -> None:
                 help="The dataset version the job ran, org/name@version (default: what the job recorded)",
             ),
         ] = None,
+        slot_map: Annotated[
+            Path | None,
+            typer.Option(
+                "--slot-map",
+                exists=True,
+                dir_okay=False,
+                readable=True,
+                help="Campaign slot map JSON (default: job-local lineage)",
+            ),
+        ] = None,
         label: Annotated[
             str | None, typer.Option("--label", help="A label for the run on the Hub")
         ] = None,
+        target: Annotated[
+            str | None,
+            typer.Option(
+                "--to",
+                help="Submit to a pinned dataset (name@version or owner/name@version)",
+            ),
+        ] = None,
+        dry_run: Annotated[
+            bool,
+            typer.Option(
+                "--dry-run",
+                help="With --to, preview the contribution without uploading",
+            ),
+        ] = False,
     ) -> None:
         """Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub."""
         from benchflow.cli import _hub_client
@@ -145,7 +169,15 @@ def register_hub(app: typer.Typer) -> None:
             job_dir,
             next_step="pass a job folder under ./jobs (or --jobs-dir) that bench run wrote",
         )
-        _hub_client.push(job_dir, hub, dataset=dataset, label=label)
+        _hub_client.push(
+            job_dir,
+            hub,
+            dataset=dataset,
+            label=label,
+            target=target,
+            dry_run=dry_run,
+            slot_map=slot_map,
+        )
 
     @hub_app.command("check")
     def hub_check(

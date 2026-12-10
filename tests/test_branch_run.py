@@ -382,6 +382,126 @@ def test_unusable_checkpoints_are_refused(tmp_path, kwargs, message):
         load_checkpoint_source(_kept_trial(tmp_path, **kwargs), None)
 
 
+@pytest.fixture
+def trial_with_prompt_checkpoints(tmp_path):
+    trial = _kept_trial(tmp_path)
+    tree_path = trial / "tree.json"
+    tree = json.loads(tree_path.read_text())
+    tree["forks"].append(
+        {
+            "id": "f2",
+            "parent_node": "n4",
+            "snapshot": {
+                "captured_layers": ["sandbox"],
+                "retention": "kept",
+                "reused": True,
+                "sandbox": {"provider": "docker", "ref": "bf-snap-prompt-1"},
+            },
+        }
+    )
+    tree_path.write_text(json.dumps(tree))
+    rows = [
+        {
+            "id": "prompt:1",
+            "after_prompt": 1,
+            "node_id": "n4",
+            "provider": "docker",
+            "ref": "bf-snap-prompt-1",
+            "status": "kept",
+            "trajectory_events": 4,
+            "agent_session_id": "session-1",
+        },
+        {
+            "id": "prompt:2",
+            "after_prompt": 2,
+            "node_id": "n34",
+            "provider": "docker",
+            "ref": "bf-snap-prompt-2",
+            "status": "kept",
+            "trajectory_events": 13,
+            "agent_session_id": "session-2",
+        },
+    ]
+    ledger = {
+        "schema_version": 1,
+        "kind": "benchflow-checkpoints",
+        "policy": {"every": True, "after": [], "keep": 3},
+        "checkpoints": rows,
+    }
+    (trial / "checkpoints.json").write_text(json.dumps(ledger))
+    return trial
+
+
+@pytest.mark.parametrize("with_earlier_fork", [False, True])
+def test_default_uses_the_last_forks_reused_prompt_checkpoint(
+    trial_with_prompt_checkpoints, with_earlier_fork
+):
+    """With no --checkpoint, a fork that reused a checkpoint starts from that checkpoint (picked prompt:2 at e5d6aa3f1)."""
+    trial = trial_with_prompt_checkpoints
+    if not with_earlier_fork:
+        path = trial / "tree.json"
+        tree = json.loads(path.read_text())
+        tree["forks"].pop(0)
+        path.write_text(json.dumps(tree))
+
+    source = load_checkpoint_source(trial, None)
+    assert (source.fork_id, source.ref) == ("prompt:1", "bf-snap-prompt-1")
+    assert (source.session_id, source.prefix_events) == ("session-1", 4)
+
+
+@pytest.mark.parametrize(
+    ("with_earlier_fork", "expected"),
+    [
+        pytest.param(True, "f1", id="last-kept-fork"),
+        pytest.param(False, "prompt:2", id="last-kept-checkpoint"),
+    ],
+)
+def test_deleted_reused_checkpoint_falls_back_to_the_next_kept_snapshot(
+    trial_with_prompt_checkpoints, with_earlier_fork, expected
+):
+    trial = trial_with_prompt_checkpoints
+    path = trial / "checkpoints.json"
+    ledger = json.loads(path.read_text())
+    ledger["checkpoints"][0]["status"] = "deleted"
+    path.write_text(json.dumps(ledger))
+
+    if not with_earlier_fork:
+        tree_path = trial / "tree.json"
+        tree = json.loads(tree_path.read_text())
+        tree["forks"].pop(0)
+        tree_path.write_text(json.dumps(tree))
+
+    source = load_checkpoint_source(trial, None)
+    assert source.fork_id == expected
+
+
+def test_kept_fork_with_its_own_image_still_wins_over_prompt_checkpoints(
+    trial_with_prompt_checkpoints,
+):
+    trial = trial_with_prompt_checkpoints
+    path = trial / "tree.json"
+    tree = json.loads(path.read_text())
+    tree["forks"].reverse()
+    path.write_text(json.dumps(tree))
+
+    source = load_checkpoint_source(trial, None)
+    assert (source.fork_id, source.ref) == ("f1", "bf-snap-kept")
+
+
+def test_explicit_selection_still_reads_the_named_prompt_checkpoint(
+    trial_with_prompt_checkpoints,
+):
+    source = load_checkpoint_source(trial_with_prompt_checkpoints, "prompt:2")
+    assert (source.fork_id, source.ref) == ("prompt:2", "bf-snap-prompt-2")
+
+
+def test_explicit_selection_still_refuses_a_reused_fork_id(
+    trial_with_prompt_checkpoints,
+):
+    with pytest.raises(BranchPlanError, match="no kept sandbox snapshot"):
+        load_checkpoint_source(trial_with_prompt_checkpoints, "f2")
+
+
 async def test_from_checkpoint_restores_the_kept_snapshot_before_install(
     tmp_path, task
 ):

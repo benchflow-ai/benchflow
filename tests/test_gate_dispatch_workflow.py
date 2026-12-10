@@ -32,7 +32,12 @@ def test_its_jobs_are_test_yml_s_step_for_step():
     gate = _load("gate-dispatch.yml")["jobs"]
     assert set(gate) == set(test) - set(G.LEFT_OUT)
     for name, job in gate.items():
-        assert job["runs-on"] == G.RUNNER, name
+        runner = (
+            G.CI_RUNNER
+            if "vars.CI_RUNS_ON ||" in test[name]["runs-on"]
+            else G.GATE_RUNNER
+        )
+        assert job["runs-on"] == runner, name
         want = test[name].get("steps", [])
         got = [s for s in job.get("steps", []) if s.get("name") != G.CHECK_STEP["name"]]
         stripped = []

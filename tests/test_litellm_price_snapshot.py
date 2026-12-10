@@ -1,6 +1,6 @@
 """Guards the pinned pricing and its stale-audit extension: the
 gateway prices current first-party models at the vendors' published rates
-(read 2026-11-04), cache reads included, and no reseller inherits them."""
+(including cache reads), and no reseller inherits them."""
 
 from datetime import date
 from typing import Any, cast
@@ -22,7 +22,7 @@ from benchflow.providers.pricing_snapshot import (
 ENV = {"XIAOMI_BASE_URL": "https://api.xiaomimimo.com/v1"}
 
 # Model as a user types it, then input, output and cache-read USD per token,
-# each read on the vendor's pricing page on 2026-11-04.
+# from the vendor's Standard pricing.
 VENDOR_RATES = [
     ("anthropic/claude-opus-5-5", 4e-6, 20e-6, 0.2e-6),
     ("anthropic/claude-sonnet-5-5", 2e-6, 10e-6, 0.1e-6),
@@ -34,7 +34,7 @@ VENDOR_RATES = [
     ("openai/gpt-6.1-terra", 1e-6, 5e-6, 0.05e-6),
     ("gpt-6-luna", 0.1e-6, 0.5e-6, 0.01e-6),
     ("openai/gpt-5.6-sol", 4e-6, 20e-6, 0.4e-6),
-    ("gemini/gemini-4-argon", 2e-6, 10e-6, 0.1e-6),
+    ("gemini/gemini-4-argon", 4e-6, 20e-6, 0.2e-6),
     ("gemini/gemini-3.8-flash", 0.75e-6, 3.75e-6, 0.075e-6),
     ("gemini/gemini-3.5-flash-lite", 0.3e-6, 2.5e-6, 0.03e-6),
     ("deepseek/deepseek-flash", 0.3e-6, 1.2e-6, 0.006e-6),
@@ -134,19 +134,16 @@ def test_haiku_5_5_over_100k_tokens_costs_its_higher_rates_at_the_gateway():
 
 
 def test_every_dated_rate_was_current_on_the_snapshot_date():
-    """Google doubles Gemini 4 Argon's rates on 2026-12-01 and Gemini 3.8
-    Flash's on 2027-01-01. The test reads the snapshot as of the day it was
-    read, never the clock: from 2026-12-01 a clock-based test failed every
-    PR. Whether a rate has since passed its change is the release
-    gate's check (tools/check_price_snapshot.py)."""
+    """The release gate checks the clock. Unit tests use the table revision."""
+    assert SNAPSHOT_DATE == "2026-12-03"
     assert set(VALID_THROUGH) <= set(PRICES)
     assert rates_past_their_change(date.fromisoformat(SNAPSHOT_DATE)) == {}
 
 
 def test_a_rate_past_its_announced_change_is_named():
-    assert rates_past_their_change(date(2026, 11, 30)) == {}
-    assert rates_past_their_change(date(2026, 12, 1)) == {
-        ("gemini", "gemini-4-argon"): "2026-11-30"
+    assert rates_past_their_change(date(2026, 12, 14)) == {}
+    assert rates_past_their_change(date(2026, 12, 15)) == {
+        ("gemini", "gemini-4-argon"): "2026-12-14"
     }
     assert set(rates_past_their_change(date(2027, 1, 1))) == {
         ("gemini", "gemini-4-argon"),

@@ -1,6 +1,6 @@
 # Python API
 
-Each public name in the `benchflow` package (`benchflow.__all__`) has its signature or fields, the methods BenchFlow defines on it, and the first paragraph of its docstring. A name, field, argument or method new since 0.9.3 has `(0.10)` after it.
+Each public name in the `benchflow` package (`benchflow.__all__`) has its signature or fields, the methods BenchFlow defines on it, and the first paragraph of its docstring. A name, field, argument or method new since 0.10.4 has `(0.10)` after it.
 
 <!-- This page is generated from the code by tools/docs_reference.py. To change it, change the docstring or signature in the code, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -16,8 +16,6 @@ bf.abranch(task_path: 'str | Path | None' = None, *, agent: 'str | None' = None,
 
 A coroutine function: `await` it, or run it with `asyncio.run(...)`.
 
-New arguments in 0.10: `allow_cloud_credential_file`, `allow_task_processes_with_credentials`, `scoped_credentials`.
-
 Branch one task's run at a checkpoint into labelled, verifier-scored children.
 
 ### `aregrade`
@@ -27,8 +25,6 @@ bf.aregrade(path: 'str | Path', *, tasks_dir: 'str | Path | None' = None, sandbo
 ```
 
 A coroutine function: `await` it, or run it with `asyncio.run(...)`.
-
-New arguments in 0.10: `review`, `reviewer`.
 
 Async `regrade`.
 
@@ -66,8 +62,6 @@ Run rollouts with at most ``concurrency`` at a time, yielding each as it finishe
 bf.astream_rollouts(job_dir: 'str | Path', *, follow: 'bool' = True, poll_interval: 'float' = 1.0, timeout: 'float | None' = None, group_by: 'str | Sequence[str] | None' = None, group_size: 'int | None' = None, on_warning: 'Callable[[str], None] | None' = None, on_withheld: 'Callable[[list[StreamedRollout]], None] | None' = None) -> 'AsyncIterator[StreamedRollout]'
 ```
 
-New arguments in 0.10: `on_withheld`.
-
 Async form of `stream_rollouts`; folder scans run off the event loop.
 
 ### `branch`
@@ -75,8 +69,6 @@ Async form of `stream_rollouts`; folder scans run off the event loop.
 ```python
 bf.branch(task_path: 'str | Path | None' = None, *, agent: 'str | None' = None, children: 'ChildrenArg', model: 'str | None' = None, prompts: 'Iterable[str] | None' = None, checkpoint_after: 'int | None' = None, sandbox: 'str | None' = None, parent: "Literal['continue', 'discard'] | None" = None, snapshot_layers: 'Iterable[str]' = ('sandbox',), concurrency: 'int' = 1, isolate_children: 'bool | None' = None, resume_session: 'bool' = False, child_retries: 'int' = 1, continue_after_child_failure: 'bool' = True, retain_snapshots: 'bool' = False, from_checkpoint: 'str | Path | None' = None, fork: 'str | None' = None, checkpoint: 'str | None' = None, checkpoints: 'CheckpointPolicy | None' = None, jobs_dir: 'str | Path' = 'jobs', job_name: 'str | None' = None, agent_env: 'Mapping[str, str] | None' = None, reasoning_effort: 'str | None' = None, harness: 'str' = 'acp', allow_cloud_credential_file: 'bool' = False, allow_task_processes_with_credentials: 'bool' = False, scoped_credentials: 'Iterable[str]' = (), on_event: 'Callable[[dict[str, Any]], None] | None' = None) -> 'BranchResult'
 ```
-
-New arguments in 0.10: `allow_cloud_credential_file`, `allow_task_processes_with_credentials`, `scoped_credentials`.
 
 Blocking form of `abranch`; takes exactly the same arguments.
 
@@ -264,8 +256,6 @@ Parse a SKILL.md file and return SkillInfo.
 bf.register_agent(name: str, install_cmd: str, launch_cmd: str, *, protocol: str = 'acp', session_factory: str = '', requires_env: list[str] | None = None, description: str = '', skill_paths: list[str] | None = None, install_timeout: int = 900, default_model: str = '', model_route: str = 'proxy', api_protocol: str = '', env_mapping: dict[str, str] | None = None, credential_files: list[benchflow.agents.registry.CredentialFile] | None = None, launcher_credential_files: list[str] | None = None, home_dirs: list[str] | None = None, subscription_auth: benchflow.agents.registry.SubscriptionAuth | None = None, acp_model_format: str = 'bare', supports_acp_set_model: bool = True, acp_model_config_id: str = '', acp_effort_config_id: str = '', disallow_web_tools_setup_cmd: str = '', disallow_web_tools_owned_paths: list[str] | None = None, disallow_web_tools_launch_suffix: str = '', disallow_hosted_search_setup_cmd: str = '', disallow_hosted_search_launch_suffix: str = '', cacheable_version: str = '') -> benchflow.agents.registry.AgentConfig
 ```
 
-New arguments in 0.10: `model_route`.
-
 Register a custom agent at runtime.
 
 ### `register_service`
@@ -281,8 +271,6 @@ Register a custom service at runtime.
 ```python
 bf.regrade(path: 'str | Path', *, tasks_dir: 'str | Path | None' = None, sandbox: 'str | None' = None, concurrency: 'int' = 4, reason: 'str | None' = None, runner: 'Runner | None' = None, review: 'bool' = False, reviewer: 'ReviewerConfig | None' = None) -> 'RegradeSummary'
 ```
-
-New arguments in 0.10: `review`, `reviewer`.
 
 Re-run each trial's task verifier (from ``tasks_dir`` when given) on the trial's frozen final workspace, in a fresh sandbox.
 
@@ -336,8 +324,6 @@ bf.run_reviews(path: 'Path', *, agent: 'str', model: 'str | None' = None, enviro
 
 A coroutine function: `await` it, or run it with `asyncio.run(...)`.
 
-New arguments in 0.10: `pdf_tools`, `submitted_file_rule`, `reasoning_effort`, `idle_timeout_sec`, `criterion_evidence`.
-
 Review rollout(s) at ``path`` and return the report plus its location.
 
 ### `run_sync`
@@ -369,8 +355,6 @@ Copy Dockerfile COPY sources into environment/_deps/ and rewrite paths.
 ```python
 bf.stream_rollouts(job_dir: 'str | Path', *, follow: 'bool' = True, poll_interval: 'float' = 1.0, timeout: 'float | None' = None, group_by: 'str | Sequence[str] | None' = None, group_size: 'int | None' = None, on_warning: 'Callable[[str], None] | None' = None, on_withheld: 'Callable[[list[StreamedRollout]], None] | None' = None) -> 'Iterator[StreamedRollout]'
 ```
-
-New arguments in 0.10: `on_withheld`.
 
 Yield each finished rollout of a job as it finishes.
 
@@ -430,8 +414,6 @@ Client that speaks ACP to an agent process.
 bf.ACPClient(transport: benchflow.acp.transport.Transport, *, subagent_transcript: bool = False, typed_failures: bool = False, session_meta: dict[str, typing.Any] | None = None)
 ```
 
-New arguments in 0.10: `session_meta`.
-
 - `.authenticate(method_id: str) -> dict`: Async: `await` it. Authenticate with the agent using one of its advertised auth methods.
 - `.cancel() -> None`: Async: `await` it. Cancel the current prompt.
 - `.close() -> None`: Async: `await` it. Close the transport and clean up.
@@ -469,7 +451,7 @@ bf.ACPSession(session_id: str)
 - `.record_agent_timeout(*, timeout_sec: float, pending_tool_call_ids: list[str], terminal_trajectory_complete: bool) -> None`: Append BenchFlow's terminal timeout marker to the ACP event stream.
 - `.record_prompt_usage(usage: object | None) -> None`: Record cumulative ACP token usage returned by session/prompt.
 - `.record_user_prompt(text: str) -> None`: Record a user prompt. Call before sending each ACP prompt.
-- `.stop_reason` (0.10): How the last prompt ended, as the agent reported it.
+- `.stop_reason`: How the last prompt ended, as the agent reported it.
 
 ### `Agent`
 
@@ -548,7 +530,7 @@ Aggregated metrics for a benchmark run.
 - `.integration_failures`: Count the unscored trials whose agent integration broke, by cause.
 - `.mean_reward`: Mean reward over every trial, an unscored one counting as 0.
 - `.mean_reward_scored_only`: Mean reward over scored trials only (BenchFlow 0.7's mean_reward); None when none.
-- `.mean_reward_scored_only_n`: The n of `mean_reward_scored_only`: trials with a reward.
+- `.mean_reward_scored_only_n`: Trials in the scored-only mean, including counted refusals.
 - `.memory_score`: Mean memory score over the tasks that have one; None when none do.
 - `.memory_scores`: Memory score per task, for trials that have one.
 - `.memory_summary`: Memory scores in summary form: count, mean and formatted mean.
@@ -568,7 +550,7 @@ Aggregated metrics for a benchmark run.
 - `.total_output_tokens`: Output tokens over trials with trusted usage; None when none had any.
 - `.total_tokens`: All tokens over trials with trusted usage; None when none had any.
 - `.verifier_error_breakdown`: Categorize verifier errors.
-- `.verifier_errored`: Backward-compatible alias for score-verifier-error count.
+- `.verifier_errored`: Ungraded verifier errors, including task-attributed unusable grades.
 
 ### `BranchChildResult`
 
@@ -691,7 +673,7 @@ Two jobs paired by task name (``a`` and ``b`` are their denominators).
 | `b_paired` | `Denominators \| None` | `None` |
 | `by` | `tuple[str, ...]` | `()` |
 | `notes` | `list[str]` | `(computed)` |
-| `scoring` (0.10) | `dict[str, Any] \| None` | `None` |
+| `scoring` | `dict[str, Any] \| None` | `None` |
 
 - `.to_json(path: 'str | Path | None' = None, *, indent: 'int' = 2) -> 'Any'`: `to_json_dict` as a JSON string, or written to ``path`` (returned).
 - `.to_json_dict() -> 'dict[str, Any]'`: The comparison as a ``benchflow.comparison`` document.
@@ -791,7 +773,7 @@ Counts behind a pass rate.
 | `integration_failures` | `int` | `0` |
 | `mean_reward_scored_only` | `float \| None` | `None` |
 | `mean_reward_caveat` | `str \| None` | `None` |
-| `outcomes` (0.10) | `dict[str, int]` | `(computed)` |
+| `outcomes` | `dict[str, int]` | `(computed)` |
 
 - `.of(trials: 'Iterable[Trial]', *, controls_excluded: 'int' = 0) -> 'Denominators'`: Count ``trials`` (see the class docstring for each count).
 - `.pass_rate_attempted`: Passed over attempted trials; None when none was attempted.
@@ -871,8 +853,6 @@ Run a benchmark job across multiple tasks.
 bf.Evaluation(tasks_dir: 'str | Path', jobs_dir: 'str | Path', config: 'EvaluationConfig | None' = None, job_name: 'str | None' = None, on_result: 'Callable[[str, RunResult], None] | None' = None, on_task_start: 'Callable[[str], None] | None' = None, on_plan: 'Callable[[int, int, int, tuple[int, int, int]], None] | None' = None, preflight: 'bool' = True, budget: 'Budget | dict[str, Any] | None' = None, *, restart_changed: 'bool' = False)
 ```
 
-New arguments in 0.10: `restart_changed`.
-
 - `.from_dict(raw: 'dict[str, Any]', *, warn_default_agent: 'bool' = True, **kwargs: 'Any') -> 'Evaluation'`: Build an Evaluation from a native config mapping (``to_dict``'s shape).
 - `.from_yaml(path: 'str | Path', *, warn_default_agent: 'bool' = True, job_cell: 'int | None' = None, overrides_follow: 'bool' = False, **kwargs: 'Any') -> 'Evaluation'`: Create a Job from a YAML config file.
 - `.job_dir`: Where this job writes its rollouts, known before it runs.
@@ -911,15 +891,15 @@ Configuration for a benchmark job.
 | `sandbox_locked_paths` | `list[str] \| None` | `None` |
 | `sandbox_setup_timeout` | `int` | `120` |
 | `sandbox_setup_timeout_given` | `bool \| None` | `None` |
-| `verifier_setup_timeout` (0.10) | `int \| None` | `None` |
+| `verifier_setup_timeout` | `int \| None` | `None` |
 | `skip_agent_install` | `bool` | `False` |
 | `fresh_install` | `bool` | `False` |
 | `allow_cloud_metadata` | `bool` | `False` |
-| `allow_cloud_credential_file` (0.10) | `bool` | `False` |
-| `allow_task_processes_with_credentials` (0.10) | `bool` | `False` |
-| `scoped_credentials` (0.10) | `tuple[str, ...]` | `()` |
+| `allow_cloud_credential_file` | `bool` | `False` |
+| `allow_task_processes_with_credentials` | `bool` | `False` |
+| `scoped_credentials` | `tuple[str, ...]` | `()` |
 | `agent_idle_timeout` | `int \| None` | `600` |
-| `agent_idle_timeout_given` (0.10) | `bool \| None` | `None` |
+| `agent_idle_timeout_given` | `bool \| None` | `None` |
 | `context_root` | `str \| None` | `None` |
 | `base_image_override` | `str \| None` | `None` |
 | `separate_verifier` | `bool` | `False` |
@@ -945,26 +925,26 @@ Configuration for a benchmark job.
 | `checkpoints` | `str \| None` | `None` |
 | `checkpoint_keep` | `int` | `3` |
 | `freeze_workspace` | `bool` | `False` |
-| `keep_sandbox` (0.10) | `str` | `'never'` |
+| `keep_sandbox` | `str` | `'never'` |
 | `integrity` | `str` | `'audit'` |
 | `verifier_sandbox` | `str` | `'task'` |
 | `retry_from_checkpoint` | `str \| None` | `None` |
 | `retry_prompt` | `str \| None` | `None` |
 | `retry_resume_session` | `bool` | `False` |
 | `budget` | `Budget \| None` | `None` |
-| `trial_budget` (0.10) | `TrialBudget \| None` | `None` |
+| `trial_budget` | `TrialBudget \| None` | `None` |
 | `seeds` | `list[int] \| None` | `None` |
 | `pre_agent_hooks` | `list[Callable[..., Any]] \| None` | `None` |
 | `agent_defaulted` | `bool` | `False` |
-| `accept_deviations` (0.10) | `str \| None` | `None` |
-| `planned_trials` (0.10) | `int` | `1` |
-| `trial_number` (0.10) | `int \| None` | `None` |
-| `model_given` (0.10) | `bool \| None` | `None` |
+| `accept_deviations` | `str \| None` | `None` |
+| `planned_trials` | `int` | `1` |
+| `trial_number` | `int \| None` | `None` |
+| `model_given` | `bool \| None` | `None` |
 
 - `.checkpoint_policy() -> 'CheckpointPolicy | None'`: The parsed checkpoint policy, or None when not requested.
-- `.idle_timeout_source() -> 'str'` (0.10): Where the idle limit came from: ``given``, or BenchFlow's ``default`` (``effort_max`` and ``effort_xhigh`` for its longer one).
+- `.idle_timeout_source() -> 'str'`: Where the idle limit came from: ``given``, or BenchFlow's ``default`` (``effort_max`` and ``effort_xhigh`` for its longer one).
 - `.retry_policy() -> 'RetryPolicy | None'`: The parsed retry policy, or None when not requested.
-- `.settle_idle_timeout() -> 'None'` (0.10): Give a run that set no idle limit BenchFlow's default for its effort; call again after the effort changes.
+- `.settle_idle_timeout() -> 'None'`: Give a run that set no idle limit BenchFlow's default for its effort; call again after the effort changes.
 
 ### `EvaluationResult`
 
@@ -982,7 +962,8 @@ Aggregated results for a job.
 | `errored` | `int` | `0` |
 | `verifier_errored` | `int` | `0` |
 | `guard_refused` | `int` | `0` |
-| `unusable_rewards` (0.10) | `int` | `0` |
+| `unusable_rewards` | `int` | `0` |
+| `task_unusable_rewards` (0.10) | `int` | `0` |
 | `elapsed_sec` | `float` | `0.0` |
 | `memory_score` | `float \| None` | `None` |
 | `memory_scores` | `dict[str, float]` | `(computed)` |
@@ -1000,8 +981,8 @@ Aggregated results for a job.
 | `not_run` | `int` | `0` |
 | `stopped` | `bool` | `False` |
 | `interrupted` | `int` | `0` |
-| `run_checks` (0.10) | `dict[str, Any] \| None` | `None` |
-| `scoring` (0.10) | `dict[str, Any] \| None` | `None` |
+| `run_checks` | `dict[str, Any] \| None` | `None` |
+| `scoring` | `dict[str, Any] \| None` | `None` |
 
 - `.planned`: The tasks the job set out to run: ``total`` plus ``not_run``.
 - `.score`: Pass rate over all tasks.
@@ -1128,8 +1109,8 @@ Every trial under a job directory (or any folder of trials).
 | `summary` | `dict[str, Any] \| None` | `None` |
 | `evaluation` | `dict[str, Any] \| None` | `None` |
 | `interrupted` | `list[Path]` | `(computed)` |
-| `unreadable` (0.10) | `list[Path]` | `(computed)` |
-| `retried` (0.10) | `list[Trial]` | `(computed)` |
+| `unreadable` | `list[Path]` | `(computed)` |
+| `retried` | `list[Trial]` | `(computed)` |
 
 - `.agents() -> 'list[Trial]'`: Agent runs (control runs left out).
 - `.branch_views() -> 'list[dict[str, Any]]'`: The ``benchflow.branch-view/1`` document of every trial that branched (see docs/train/environment.md).
@@ -1160,7 +1141,7 @@ The ``[judge]`` section of a rubric.
 
 | Field | Type | Default |
 |---|---|---|
-| `model` | `str` | `'claude-sonnet-5-5'` (0.9.3: `claude-sonnet-4-6`) |
+| `model` | `str` | `'claude-sonnet-5-5'` |
 | `mode` | `Literal['batched', 'individual']` | `'individual'` |
 | `files` | `list[str]` | `(computed)` |
 | `timeout` | `int` | `120` |
@@ -1174,8 +1155,6 @@ LLM-as-judge for subjective quality scoring.
 ```python
 bf.LLMJudgeRewardFunc(prompt: 'str' = '', model: 'str' = 'claude-sonnet-5-5', *, rubric_path: 'Path | None' = None, criteria: 'list[dict] | None' = None, mode: "Literal['batched', 'individual']" = 'individual', judge_model: 'str | None' = None, judge_env: 'Mapping[str, str] | None' = None, judge_errors_are_infra: 'bool' = False) -> 'None'
 ```
-
-In 0.9.3, `model` defaults to `claude-sonnet-4-6`.
 
 - `.events`: Dense reward events from the last ``score()`` call.
 - `.score(rollout_dir: 'Path') -> 'float'`: Async: `await` it. Score the rollout, returning a float in [0, 1].
@@ -1334,7 +1313,7 @@ bf.Results(iterable=(), /)
 - `.mean_reward_scored_only`: Mean ``reward`` over scored results only (BenchFlow 0.7's mean); None when nothing was scored.
 - `.n_errored`: How many results ended with an agent-side error (errored or timed out).
 - `.n_passed`: How many results passed.
-- `.n_scored`: How many results have a reward.
+- `.n_scored`: How many results carry a score, including counted verifier failures.
 - `.to_csv(path: 'str | Path') -> 'Path'`: Write the records to a CSV file and return its path.
 - `.to_jsonl(path: 'str | Path') -> 'Path'`: Write the records to a JSONL file and return its path.
 - `.to_records() -> 'list[dict[str, Any]]'`: One flat, JSON-safe dict per result, e.g. for ``pandas.DataFrame(…)``.
@@ -1382,17 +1361,17 @@ One reviewer runtime, independent of solver credentials and budgets.
 | `environment` | `str` | `'docker'` |
 | `timeout_sec` | `int` | `1800` |
 | `idle_timeout_sec` | `int` | `600` |
-| `storage_mb` (0.10) | `int \| None` | `None` |
-| `memory_mb` (0.10) | `int` | `2048` |
-| `setup_timeout_sec` (0.10) | `int \| None` | `None` |
-| `evidence_timeout_sec` (0.10) | `int \| None` | `None` |
+| `storage_mb` | `int \| None` | `None` |
+| `memory_mb` | `int` | `2048` |
+| `setup_timeout_sec` | `int \| None` | `None` |
+| `evidence_timeout_sec` | `int \| None` | `None` |
 | `concurrency` | `int` | `4` |
 | `image` | `str` | `'python@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91'` |
 | `agent_env` | `dict` | `(computed)` |
 | `open_network` | `bool` | `False` |
-| `pdf_tools` (0.10) | `bool` | `False` |
-| `submitted_file_rule` (0.10) | `bool` | `False` |
-| `criterion_evidence` (0.10) | `bool` | `False` |
+| `pdf_tools` | `bool` | `False` |
+| `submitted_file_rule` | `bool` | `False` |
+| `criterion_evidence` | `bool` | `False` |
 
 - `.coerce(value: 'object' = None) -> 'Self'`: A ReviewerConfig from itself, a mapping, or None (the defaults).
 - `.normalize_agent(value: 'str') -> 'str'`: Resolve an agent alias to its registry name.
@@ -1419,7 +1398,7 @@ Everything one ``bench review`` invocation produced.
 | `network` | `str` | `'no-internet'` |
 | `job_summary` | `str \| None` | `None` |
 | `trials` | `list[TrialReview]` | `(computed)` |
-| `setup` (0.10) | `dict[str, Any]` | `(computed)` |
+| `setup` | `dict[str, Any]` | `(computed)` |
 
 - `.to_dict() -> 'dict[str, Any]'`: The report as ``review_report.json``'s mapping.
 
@@ -1563,7 +1542,7 @@ bf.Rollout(config: 'RolloutConfig') -> 'None'
 - `.execute(prompts: 'list[str] | None' = None, *, node: 'RolloutNode | None' = None) -> 'tuple[list[dict], int]'`: Async: `await` it. Run prompts through the ACP session. Returns (new trajectory, new tool calls).
 - `.finalize() -> 'RolloutResult'`: Async: `await` it. Finish a manually driven rollout, including required rubric review.
 - `.install_agent() -> 'None'`: Async: `await` it. Install the primary agent and set the sandbox up for it (`_install_agent_steps`). A failure while main has stopped (its image ENTRYPOINT exited right after its release) is that stop, not the step's own.
-- `.model_requests_in_flight() -> 'int | None'` (0.10): Model requests this rollout's proxy has in flight, when the proxy runs on this machine (the utilization watcher); else None.
+- `.model_requests_in_flight() -> 'int | None'`: Model requests this rollout's proxy has in flight, when the proxy runs on this machine (the utilization watcher); else None.
 - `.on_ask_user(handler: 'Any') -> 'None'`: Register the agent-initiated ``session/request_permission`` handler.
 - `.on_sandbox_ready(callback: 'Callable[[], None]') -> 'None'`: Call *callback* once the trial's sandbox is started and its agent installed (the job's warm pool then prepares the next trial).
 - `.prestarted`: Whether begin_prestart() ran for this rollout.
@@ -1595,13 +1574,13 @@ Declarative rollout configuration.
 | `sandbox_locked_paths` | `list[str] \| None` | `None` |
 | `sandbox_setup_timeout` | `int` | `120` |
 | `sandbox_setup_timeout_given` | `bool \| None` | `None` |
-| `verifier_setup_timeout` (0.10) | `int \| None` | `None` |
+| `verifier_setup_timeout` | `int \| None` | `None` |
 | `skip_agent_install` | `bool` | `False` |
 | `fresh_install` | `bool` | `False` |
 | `allow_cloud_metadata` | `bool` | `False` |
-| `allow_cloud_credential_file` (0.10) | `bool` | `False` |
-| `allow_task_processes_with_credentials` (0.10) | `bool` | `False` |
-| `scoped_credentials` (0.10) | `tuple[str, ...]` | `()` |
+| `allow_cloud_credential_file` | `bool` | `False` |
+| `allow_task_processes_with_credentials` | `bool` | `False` |
+| `scoped_credentials` | `tuple[str, ...]` | `()` |
 | `services` | `list[str] \| None` | `None` |
 | `job_name` | `str \| None` | `None` |
 | `rollout_name` | `str \| None` | `None` |
@@ -1613,10 +1592,10 @@ Declarative rollout configuration.
 | `environment_manifest` | `EnvironmentManifest \| None` | `None` |
 | `config_override` | `dict \| None` | `None` |
 | `agent_idle_timeout` | `int \| None` | `600` |
-| `agent_idle_timeout_given` (0.10) | `bool \| None` | `None` |
+| `agent_idle_timeout_given` | `bool \| None` | `None` |
 | `timeout` | `int \| None` | `None` |
 | `prompt_suffix` | `str \| None` | `None` |
-| `trial_budget` (0.10) | `TrialBudget \| None` | `None` |
+| `trial_budget` | `TrialBudget \| None` | `None` |
 | `usage_tracking` | `UsageTrackingConfig` | `(computed)` |
 | `harness` | `str` | `'acp'` |
 | `user` | `BaseUser \| None` | `None` |
@@ -1640,8 +1619,8 @@ Declarative rollout configuration.
 | `self_gen_no_internet` | `bool` | `False` |
 | `skip_verify` | `bool` | `False` |
 | `freeze_workspace` | `bool` | `False` |
-| `owned_by_retry_loop` (0.10) | `bool` | `False` |
-| `keep_sandbox` (0.10) | `str` | `'never'` |
+| `owned_by_retry_loop` | `bool` | `False` |
+| `keep_sandbox` | `str` | `'never'` |
 | `integrity` | `str` | `'audit'` |
 | `verifier_sandbox` | `str` | `'task'` |
 | `codex_apps_policy` | `Literal['disabled', 'inherit'] \| None` | `None` |
@@ -1679,8 +1658,6 @@ Outcome of a single rollout execution.
 bf.RolloutResult(task_name: 'str', rollout_name: 'str' = '', rewards: 'dict[str, Any] | None' = None, trajectory: 'list[dict[str, Any]] | None' = None, agent: 'str' = '', agent_name: 'str' = '', model: 'str | None' = None, n_tool_calls: 'int' = 0, n_skill_invocations: 'int' = 0, n_prompts: 'int' = 0, n_input_tokens: 'int | None' = None, n_output_tokens: 'int | None' = None, n_cache_read_tokens: 'int | None' = None, n_cache_creation_tokens: 'int | None' = None, total_tokens: 'int | None' = None, cost_usd: 'float | None' = None, usage_source: 'UsageSource | None' = 'unavailable', n_cache_write_tokens: 'int | None' = None, n_cache_write_5m_tokens: 'int | None' = None, n_cache_write_1h_tokens: 'int | None' = None, no_usage_reason: 'str | None' = None, cost_usd_provider: 'float | None' = None, n_calls_cost_estimated: 'int | None' = None, usage_incomplete: 'bool | None' = None, usage_incomplete_reason: 'str | None' = None, price_source: 'str | None' = None, usage_source_legacy: 'str | None' = None, cost_source: 'str | None' = None, price_table_date: 'str | None' = None, usage_details: 'dict[str, Any] | None' = None, judge_usage: 'dict[str, Any] | None' = None, error: 'str | None' = None, error_category: 'str | None' = None, verifier_error: 'str | None' = None, verifier_error_category: 'str | None' = None, export_error: 'str | None' = None, partial_trajectory: 'bool' = False, trajectory_source: 'TrajectorySource | None' = None, reward_events: 'list[RewardEvent] | None' = None, evolved_skills: 'dict[str, str] | None' = None, source_provenance: 'dict[str, Any] | None' = None, started_at: 'datetime | None' = None, finished_at: 'datetime | None' = None, scoring: 'ScoringResult | None' = None, purpose: "Literal['task', 'reviewer']" = 'task', parent_rollout: 'str | None' = None, rollout_dir: 'Path | None' = None, retry: 'dict[str, Any] | None' = None, integrity: 'dict[str, Any] | None' = None, harness_versions: 'dict[str, Any] | None' = None, model_refusal: 'dict[str, Any] | None' = None, trial_budget: 'dict[str, Any] | None' = None, integration_failure_info: 'dict[str, Any] | None' = None)
 ```
 
-New arguments in 0.10: `n_cache_write_tokens`, `no_usage_reason`, `cost_usd_provider`, `n_calls_cost_estimated`, `judge_usage`, `harness_versions`, `model_refusal`, `trial_budget`, `integration_failure_info`.
-
 - `.from_dict(data: 'dict[str, Any]', *, rollout_dir: 'Path | None' = None) -> 'RolloutResult'`: Build a result from a persisted ``result.json`` payload.
 - `.load(path: 'str | Path') -> 'RolloutResult'`: Read a finished rollout from its directory (or its ``result.json``).
 - `.messages`: Deprecated and always empty (``RuntimeResult`` never populated it).
@@ -1691,6 +1668,7 @@ New arguments in 0.10: `n_cache_write_tokens`, `no_usage_reason`, `cost_usd_prov
 - `.success`: True when the trial completed without agent, verifier, or export error.
 - `.to_record() -> 'dict[str, Any]'`: One flat, JSON-safe dict of the headline fields (a CSV/JSONL row).
 - `.verified`: Deprecated: use ``score_outcome in ("passed", "failed")``.
+- `.verifier_status` (0.10): An ungraded verifier's outcome, or None for other endings.
 
 ### `RoundResult`
 
@@ -1776,9 +1754,9 @@ Configuration for ``bf.run(agent, env, config)`` and ``bf.run("agent", …)``.
 | `usage_tracking` | `Any` | `None` |
 | `reviewer` | `ReviewerConfig` | `(computed)` |
 | `allow_cloud_metadata` | `bool` | `False` |
-| `allow_cloud_credential_file` (0.10) | `bool` | `False` |
-| `allow_task_processes_with_credentials` (0.10) | `bool` | `False` |
-| `scoped_credentials` (0.10) | `tuple[str, ...]` | `()` |
+| `allow_cloud_credential_file` | `bool` | `False` |
+| `allow_task_processes_with_credentials` | `bool` | `False` |
+| `scoped_credentials` | `tuple[str, ...]` | `()` |
 
 ### `Sandbox`
 
@@ -1940,7 +1918,7 @@ One finished rollout, as a trainer reads it (``benchflow.rollout-stream.v1``).
 | `sequences` | `list[dict[str, Any]]` | `required` |
 | `advantage` | `float \| None` | `None` |
 | `group_complete` | `bool \| None` | `None` |
-| `withheld` (0.10) | `str \| None` | `None` |
+| `withheld` | `str \| None` | `None` |
 | `rollout_dir` | `Path` | `PosixPath('.')` |
 | `replaces` | `str \| None` | `None` |
 | `retried` | `bool` | `False` |
@@ -1994,7 +1972,7 @@ Full task configuration; the task specification ($T$).
 | `multi_step_reward_strategy` | `benchflow.task.config.MultiStepRewardStrategy \| None` | `None` |
 | `steps` | `list[benchflow.task.config.StepConfig] \| None` | `None` |
 | `artifacts` | `list` | `(computed)` |
-| `preference` (0.10) | `dict` | `(computed)` |
+| `preference` | `dict` | `(computed)` |
 
 - `.allows_cloud_metadata`: Whether the task asks to lift the cloud metadata block (``allow_cloud_metadata = true`` in its ``[environment]`` table). A request only: a run without ``--allow-cloud-metadata`` refuses the task before it starts (benchflow.sandbox.cloud_metadata .refuse_ungranted_opt_in), so a sandbox only ever sees a granted one.
 - `.cloud_metadata_opt_out`: How the task asks to lift the cloud metadata block, for the record; empty when it does not. ``metadata.x-allow-cloud-metadata = true`` is the older, unreleased spelling of the same request. It needs the run's ``--allow-cloud-metadata`` (see `allows_cloud_metadata`).
@@ -2006,7 +1984,7 @@ Full task configuration; the task specification ($T$).
 - `.model_validate_toml(toml_data: 'str') -> 'TaskConfig'`: Read a legacy ``task.toml`` configuration.
 - `.validate_cloud_metadata_opt_out(value: 'dict[str, Any]') -> 'dict[str, Any]'`: Refuse an opt-out that is not a boolean, so a typo cannot leave the author believing the agent can (or cannot) reach the endpoints.
 - `.validate_keep_services(value: 'dict[str, Any]') -> 'dict[str, Any]'`: Refuse a ``metadata.x-keep-services`` that is not a list of at most 8 ``&#123; port, name &#125;`` tables, naming every problem at its place, so a typo cannot leave the author believing a service is kept.
-- `.validate_preference(value: 'dict[str, Any]') -> 'dict[str, Any]'` (0.10): The keys `bench preferences` reads must have their types; the rest is recorded as given (as in a task.md package's [preference]).
+- `.validate_preference(value: 'dict[str, Any]') -> 'dict[str, Any]'`: The keys `bench preferences` reads must have their types; the rest is recorded as given (as in a task.md package's [preference]).
 - `.validate_schema_version(value: 'str') -> 'str'`: Reject unknown/unparseable schema majors; stay permissive on minor.
 
 ### `TaskDocument`
@@ -2140,12 +2118,12 @@ Raw trajectory: ordered list of captured LLM API exchanges.
 
 - `.has_provider_usage`: Whether any exchange contains provider-supplied usage fields.
 - `.messages`: Extract all messages from all exchanges (the conversation history).
-- `.model_post_init(context: 'Any', /) -> 'None'` (0.10): This function is meant to behave like a BaseModel method to initialize private attributes.
+- `.model_post_init(context: 'Any', /) -> 'None'`: This function is meant to behave like a BaseModel method to initialize private attributes.
 - `.to_jsonl(*, redact_keys: bool = True) -> str`: Export as JSONL (one exchange per line).
 - `.total_cache_creation_tokens`: Prompt-cache write tokens over the captured exchanges (None when no response reported any: OpenAI reports none).
 - `.total_cache_read_tokens`: Prompt-cache read tokens over the captured exchanges.
-- `.total_cache_write_1h_tokens` (0.10): The 1-hour part of the cache writes, where reported.
-- `.total_cache_write_5m_tokens` (0.10): The 5-minute part of the cache writes, where reported.
+- `.total_cache_write_1h_tokens`: The 1-hour part of the cache writes, where reported.
+- `.total_cache_write_5m_tokens`: The 5-minute part of the cache writes, where reported.
 - `.total_cost_usd`: Extract cost if the API returns it (Anthropic does not, OpenAI does not).
 - `.total_input_tokens`: Uncached input tokens over the captured exchanges (None: unreported).
 - `.total_output_tokens`: Output tokens, reasoning included, over the captured exchanges.
@@ -2189,7 +2167,7 @@ One finished trial (rollout) directory.
 - `.to_record() -> 'dict[str, Any]'`: ``RolloutResult.to_record()`` plus control, execution, assessment and the settings ``bf.compare`` checks (flattened; ``model`` and ``agent`` already appear once).
 - `.total_tokens`: Tokens of this rollout, or None when unknown.
 
-### `TrialBudget` (0.10)
+### `TrialBudget`
 
 Defined in `benchflow.trial_budget`.
 
@@ -2241,12 +2219,12 @@ bf.Verifier(task: 'Any', rollout_paths: 'RolloutPaths', sandbox: 'Any', _logger:
 ```
 
 - `.finish_test_command(return_code: 'int') -> 'VerifierResult'`: Async: `await` it. Score a test command that ended although its exec never returned.
-- `.output_at_exit(name: 'str') -> 'Any'` (0.10): test.sh's output *name* as it was at its exit (``verifier-at-exit/``) once that copy is taken: a name it does not hold was not there; one too large to copy is read from ``verifier/``, as is every name without a copy.
-- `.save_timed_out_outputs() -> 'None'` (0.10): Async: `await` it. Keep what a test command still running at its deadline wrote.
+- `.output_at_exit(name: 'str') -> 'Any'`: test.sh's output *name* as it was at its exit (``verifier-at-exit/``) once that copy is taken: a name it does not hold was not there; one too large to copy is read from ``verifier/``, as is every name without a copy.
+- `.save_timed_out_outputs() -> 'None'`: Async: `await` it. Keep what a test command still running at its deadline wrote.
 - `.test_command_finishable`: Whether `finish_test_command` can score the issued test command: a script verifier whose command records its end.
-- `.test_command_savable` (0.10): Whether `save_timed_out_outputs` has an issued test command whose outputs it can keep.
-- `.thaw_after_test() -> 'None'` (0.10): Async: `await` it. Let the sandbox go on after the stop at test.sh's exit and record the freeze (``freeze_record``); a no-op once done, or when none was made.
-- `.timed_out_network_verdict() -> 'None'` (0.10): Async: `await` it. The end-of-test re-proof of a test command killed at its deadline.
+- `.test_command_savable`: Whether `save_timed_out_outputs` has an issued test command whose outputs it can keep.
+- `.thaw_after_test() -> 'None'`: Async: `await` it. Let the sandbox go on after the stop at test.sh's exit and record the freeze (``freeze_record``); a no-op once done, or when none was made.
+- `.timed_out_network_verdict() -> 'None'`: Async: `await` it. The end-of-test re-proof of a test command killed at its deadline.
 - `.verify() -> 'VerifierResult'`: Async: `await` it. Run the configured verifier and return the reward result.
 
 ### `VerifierOutput`
@@ -2294,7 +2272,7 @@ Aggregated result from a Rubric or node evaluation.
 
 ### `__version__`
 
-`bf.__version__`: `'0.10.4'`
+`bf.__version__`: `'0.10.5'`
 
 ### `AGENTS`
 

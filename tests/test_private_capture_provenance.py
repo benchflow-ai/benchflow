@@ -272,11 +272,11 @@ async def test_capture_evidence_controls_keep_their_scores(
         # Conflicting companions are no usable reward in either direction:
         # neither may be discarded to accept the other's higher reward. That
         # is now the verifier's error, a failure in every score.
-        observe(tmp_path, rewards, error, "unscored", NO_USABLE_REWARD)
+        observe(tmp_path, rewards, error, "failed", NO_USABLE_REWARD)
         assert f"/logs/verifier/{missing}" in state["copies"]
         assert f"/logs/verifier/{present}" in state["copies"]
     else:
-        observe(tmp_path, rewards, error, "unscored", NO_USABLE_REWARD)
+        observe(tmp_path, rewards, error, "failed", NO_USABLE_REWARD)
         if control == "source-read":
             assert source_reads
 

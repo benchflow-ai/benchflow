@@ -243,6 +243,7 @@ def test_the_json_document_carries_the_screen_s_figures() -> None:
         "passed": 1,
         "failed": 1,
         "unscored": 1,
+        "verifier_errored": 0,
         "not_run": 0,
         "reused": 0,
     }

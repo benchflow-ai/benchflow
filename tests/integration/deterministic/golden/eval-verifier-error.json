@@ -157,7 +157,7 @@
     }
   ],
   "outcome": {
-    "assessment": "error",
+    "assessment": "scored",
     "execution": "completed",
     "reward": null
   },

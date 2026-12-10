@@ -53,6 +53,21 @@ async def test_policy_requires_successful_install_and_verification(
 
 
 @pytest.mark.asyncio
+async def test_policy_reports_when_image_lacks_claude_code(monkeypatch):
+    """--skip-agent-install keeps the connector gate ahead of ACP startup."""
+    execute = AsyncMock(return_value=SimpleNamespace(return_code=127, stdout=""))
+    monkeypatch.setattr("benchflow.agents.claude_connector_policy.exec_raw", execute)
+    with pytest.raises(RuntimeError, match="sandbox image needs Claude Code"):
+        await enforce_claude_connector_policy(
+            SimpleNamespace(exec=object()),
+            agent="claude-agent-acp",
+            agent_launch=AGENTS["claude-agent-acp"].launch_cmd,
+            agent_env={},
+            sandbox_user="agent",
+        )
+
+
+@pytest.mark.asyncio
 async def test_task_mcp_is_refused_explicitly_before_launch(tmp_path):
     from benchflow.acp.runtime import connect_acp
     from benchflow.acp.types import McpServerSpec

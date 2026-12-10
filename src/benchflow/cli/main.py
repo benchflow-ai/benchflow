@@ -57,7 +57,9 @@ from benchflow.cli._options import (
     HarnessOption,
     ModelOption,
     ScopedCredentialOption,
+    SecretsFileOption,
     SkillModeOption,
+    activate_secrets_file,
 )
 from benchflow.cli.reviewer_options import (
     ReviewerAgentOption,
@@ -1861,10 +1863,18 @@ def eval_run(
         ),
     ] = False,
     fresh_install: FreshInstallOption = False,
+    skip_agent_install: Annotated[
+        bool,
+        typer.Option(
+            "--skip-agent-install",
+            help="Use the agent harness already installed in the sandbox image",
+        ),
+    ] = False,
     allow_cloud_metadata: AllowCloudMetadataOption = False,
     allow_cloud_credential_file: AllowCloudCredentialFileOption = False,
     allow_task_processes_with_credentials: AllowTaskProcessesWithCredentialsOption = False,
     scoped_credential: ScopedCredentialOption = None,
+    secrets_file: SecretsFileOption = None,
     integrity: Annotated[
         str | None,
         typer.Option(
@@ -1873,8 +1883,8 @@ def eval_run(
                 "audit (default: test.sh as written, the agent's actions checked), "
                 "strict (also a hardened separate verifier; "
                 + STRICT_EXPERIMENTAL
-                + ") or off. In audit and off, a non-root agent scores 0 when its "
-                "reward check doesn't complete (provenance_incomplete), and a trial "
+                + ") or off. In audit and off, a non-root agent has no reward when its "
+                "provenance check fails (provenance_incomplete), and a trial "
                 "where bfx can't run is refused before the agent's turn "
                 "(integrity_unavailable); `bench explain` has both. "
                 "Verdict: integrity/claim_verdict.json."
@@ -2442,6 +2452,7 @@ def eval_run(
     from benchflow.cli.reviewer_options import reviewer_from_cli, reviewer_idle_timeout
     from benchflow.effort_pin import EFFORT_PIN_ENV, SWITCH_ON
 
+    activate_secrets_file(secrets_file)
     _apply_dotenv_to_process_env()
     _apply_allow_task_env(allow_task_env)
     if (
@@ -2509,6 +2520,7 @@ def eval_run(
         keep_sandbox=keep_sandbox,
         accept_deviations=accept_deviations,
         fresh_install=fresh_install,
+        skip_agent_install=skip_agent_install,
         allow_cloud_metadata=allow_cloud_metadata,
         allow_cloud_credential_file=allow_cloud_credential_file,
         allow_task_processes_with_credentials=allow_task_processes_with_credentials,
@@ -2981,7 +2993,8 @@ def _eval_label(plan: "EvalPlan", tasks_dir: Path) -> str:
 def _finish_run(req: "EvalCreateRequest", result: Any, job_dir: Path | None) -> None:
     """Apply --fail-under/--fail-on, write --summary-out, and exit.
 
-    Exit 1 when a trial ended unscored with an error (as before), a gate
+    Exit 1 when a trial had a run or verifier error (including a task that
+    left no usable reward), a gate
     failed or a run check failed (summary.json's ``run_checks``); otherwise
     return (exit 0).
     """
@@ -5092,8 +5105,13 @@ def main() -> None:
         import sys
 
         from benchflow._daemon import try_attach
+        from benchflow._secrets_file import SECRETS_FILE_ENV
 
-        code = try_attach(sys.argv[1:])
+        file_requested = os.environ.get(SECRETS_FILE_ENV) or any(
+            arg == "--secrets-file" or arg.startswith("--secrets-file=")
+            for arg in sys.argv[1:]
+        )
+        code = None if file_requested else try_attach(sys.argv[1:])
         if code is not None:
             raise SystemExit(code)
 

@@ -598,7 +598,8 @@ def test_the_sandboxs_layer_record_lands_in_config_json(tmp_path, monkeypatch):
     trial._record_layers()
     record = _layers(trial)[AGENT]
     assert record["status"] == "miss"
-    assert record["key"] == "3" * 64
+    assert record["digest"] == "sha256:" + "3" * 64
+    assert "key" not in record
     # The rest of config.json is kept.
     assert json.loads((trial._rollout_dir / "config.json").read_text())["agent"] == (
         "codex-acp"

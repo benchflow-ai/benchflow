@@ -995,6 +995,13 @@ def _matrix_result(
         and getattr(j.result, "total", 0)
     ]
     weight = sum(n for _, n in rewards)
+    scored_rewards = [
+        (mean, n)
+        for j in gated
+        if (mean := getattr(j.result, "mean_reward_scored_only", None)) is not None
+        and (n := getattr(j.result, "mean_reward_scored_only_n", 0))
+    ]
+    scored_n = sum(n for _, n in scored_rewards)
     merged = {
         f"{j.alias}/trial-{j.trial:02d}/{name}": rollout
         for j in results
@@ -1027,7 +1034,10 @@ def _matrix_result(
         score=pass_rate(passed=passed, total=total),
         score_of_plan=pass_rate(passed=passed, total=planned),
         mean_reward=(sum(m * n for m, n in rewards) / weight) if weight else None,
-        mean_reward_scored_only=None,
+        mean_reward_scored_only=sum(m * n for m, n in scored_rewards) / scored_n
+        if scored_n
+        else None,
+        mean_reward_scored_only_n=scored_n,
         results=merged,
         reused=count(gated, "reused"),
         ran=count(gated, "ran"),

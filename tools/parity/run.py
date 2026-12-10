@@ -6,7 +6,7 @@
 Each task runs as gate 1 ran it: ``bench run <task> -a oracle -s docker`` in its own jobs folder, ``P`` at a time
 (P=6 on the gate's 32-vCPU VMs; CI uses about half its vCPUs). Then every task whose reward differs from Harbor's
 runs again alone (P=1), up to the times ``ledger/flaky.toml`` allows, stopping at the first match: R732B's method,
-since a mismatch under load is often the load's. One row per run, the fields ``tools/parity/tally.py`` reads. No
+since a mismatch under load is often the load's. An unscored disk failure always gets one isolated retry after cleanup. One row per run, the fields ``tools/parity/tally.py`` reads. No
 value is a secret: the oracle makes no model call, and no key is set. ``HARBOR_TELEMETRY=off`` is set for each run.
 """
 
@@ -73,6 +73,15 @@ def _verifier_secs(trial: Path) -> float | None:
     return max(secs) if secs else None
 
 
+def _disk_reason(text: str) -> str:
+    # Compose puts its command and build progress ahead of the actual failure.
+    match = tally.DISK_ERROR.search(text)
+    if match is None:
+        return ""
+    start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - 150)
+    return " ".join(text[start : match.end() + 220].splitlines()[0].split())
+
+
 def read_trial(key: str, task: Path, jobs: Path, rc: int, secs: float) -> tally.Row:
     results = sorted(jobs.glob("*/*/result.json"), key=lambda p: p.stat().st_mtime)
     if not results:
@@ -89,7 +98,8 @@ def read_trial(key: str, task: Path, jobs: Path, rc: int, secs: float) -> tally.
         return tally.Row(
             key,
             end="NO-RESULT",
-            why=(said[-1] if said else f"bench exited {rc}")[:400],
+            why=_disk_reason("\n".join(log))
+            or (said[-1] if said else f"bench exited {rc}")[:400],
             secs=secs,
         )
     trial = results[-1].parent
@@ -102,6 +112,16 @@ def read_trial(key: str, task: Path, jobs: Path, rc: int, secs: float) -> tally.
     why = str(
         r.get("verifier_error") or r.get("error") or r.get("unscored_reason") or ""
     )
+    if reward is None:
+        disk = _disk_reason(
+            "\n".join(
+                str(r.get(f) or "")
+                for f in ("error", "verifier_error", "unscored_reason")
+            )
+        )
+        if not disk and (trace := trial / "error-traceback.txt").is_file():
+            disk = _disk_reason(trace.read_text(errors="replace"))
+        why = disk or why
     return tally.Row(
         key=key,
         end="SCORED" if reward is not None else "UNSCORED",
@@ -168,6 +188,30 @@ def run_one(bench: str, key: str, task: Path, jobs: Path) -> tally.Row:
     return read_trial(key, task, jobs, rc, round(time.monotonic() - start, 1))
 
 
+def _reclaim_disk() -> None:
+    # Never follow a saved Docker context to a shared daemon for a global prune.
+    socket = "unix:///var/run/docker.sock"
+    if not (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        and os.environ.get("DOCKER_HOST", "") in ("", socket)
+        and os.environ.get("DOCKER_CONTEXT", "") in ("", "default")
+    ):
+        print(
+            "parity: retrying alone without Docker cleanup; cleanup requires a GitHub-hosted runner using its local daemon",
+            file=sys.stderr,
+        )
+        return
+    try:
+        subprocess.run(
+            ["docker", "--host", socket, "system", "prune", "-af"],
+            check=True,
+            timeout=300,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"parity: disk cleanup failed: {exc}", file=sys.stderr)
+
+
 def _write(path: Path, rows: list[tally.Row]) -> None:
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh, delimiter="\t", lineterminator="\n")
@@ -203,18 +247,33 @@ def main(argv: list[str] | None = None) -> int:
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.P) as pool:
         rows = list(pool.map(lambda k: one(k, args.jobs / k.replace("/", "__")), keys))
+    if any(r.disk_full for r in rows):
+        _reclaim_disk()
     _write(args.out, rows)
     reruns: list[tally.Row] = []
     for row in rows:
         harbor = ref.get(row.key)
-        if harbor is None or row.value is None or abs(row.value - harbor) < 1e-9:
+        if row.disk_full:
+            if reruns:
+                _reclaim_disk()
+            attempts = 1
+        elif (
+            harbor is not None
+            and row.value is not None
+            and abs(row.value - harbor) >= 1e-9
+        ):
+            attempts = tally.reruns_allowed(row.key, ledger)
+        else:
             continue
-        for attempt in range(1, tally.reruns_allowed(row.key, ledger) + 1):
-            again = one(
-                row.key, args.jobs / f"{row.key.replace('/', '__')}.alone{attempt}"
-            )
+        for attempt in range(1, attempts + 1):
+            jobs = args.jobs / f"{row.key.replace('/', '__')}.alone{attempt}"
+            again = one(row.key, jobs)
             reruns.append(again)
-            if again.value is not None and abs(again.value - harbor) < 1e-9:
+            if (
+                harbor is not None
+                and again.value is not None
+                and abs(again.value - harbor) < 1e-9
+            ):
                 break
     _write(args.reruns, reruns)
     return 0

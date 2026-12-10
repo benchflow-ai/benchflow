@@ -333,7 +333,8 @@ async def test_host_proxies_start_deferred_unless_turned_off(
     class Stop(Exception):
         pass
 
-    def write(runtime_dir, *, config, lazy_start=False):
+    def write(runtime_dir, *, config, lazy_start=False, write_config=True):
+        assert write_config
         seen.append(lazy_start)
         raise Stop
 

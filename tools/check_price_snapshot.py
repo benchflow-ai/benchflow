@@ -1,10 +1,8 @@
 """Refuse a release whose price snapshot is past a vendor's announced change.
 
-``src/benchflow/providers/pricing_snapshot.py`` dates the rates a vendor has
-said will change (``VALID_THROUGH``): Gemini 4 Argon's double on 2026-12-01.
-A release cut after that day would price those calls at the old rates, so
-both release workflows run this before they publish; it exits 1 and names
-each such entry. The unit tests read the snapshot as of its own date and
+Both release workflows check the last valid day of each rate in
+``pricing_snapshot.VALID_THROUGH``. The gate exits 1 and names each entry
+that needs a refresh. The unit tests read the snapshot as of its own date and
 never fail on the calendar. Refresh an entry from the vendor's
 pricing page, with its new date, rather than moving the date alone.
 

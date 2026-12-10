@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from benchflow._utils.scoring import classify_verifier_error
+from benchflow._utils.scoring import classify_verifier_error, verifier_status
 from benchflow.rollout import _verifier_recovery as recovery
 from benchflow.rollout._setup import _verify_rollout
 from benchflow.sandbox import _verifier_links
@@ -27,15 +27,19 @@ from benchflow.task.verifier_errors import (
 from tests.test_verifier_recovery import child, trial  # noqa: F401  (fixtures)
 
 AGENT = "claude-agent-acp"
-#: A non-root agent's test.sh reward with a check that did not complete: 0,
-#: counted (the lead's 02:38Z Q6 ruling).
-ZERO = {"reward": 0.0}
 PLANTED = {
     "path": "/app/grade.log",
     "target": "/logs/verifier/reward.txt",
     "resolved": "/logs/verifier/reward.txt",
     "removed": True,
 }
+
+
+def _assert_walk_refused(rewards, error):
+    """Guard #482: preserve the unreadable walk's status through retries and recovery."""
+    assert rewards is None
+    assert error and "the walk failed: forced" in error
+    assert verifier_status(rewards, error) == "infra_refused"
 
 
 def _task():
@@ -228,7 +232,7 @@ async def test_test_sh_reward_waits_on_the_check(user, tmp_path, monkeypatch):
     if user is None:
         assert (rewards, error) == ({"reward": 1.0}, None)
     else:
-        assert (rewards, error) == (ZERO, None)
+        _assert_walk_refused(rewards, error)
 
 
 @pytest.mark.asyncio
@@ -273,15 +277,14 @@ async def test_crash_then_a_retry_whose_check_cannot_complete(tmp_path, monkeypa
     _check(monkeypatch, ran=False)
     planes = _planes(SimpleNamespace(outputs_closed=True, verify=lambda: _returns(1.0)))
     rewards, error, diagnostic = await _attempt(env, planes, tmp_path, "2")
-    assert (rewards, error, diagnostic) == (ZERO, None, None)
+    _assert_walk_refused(rewards, error)
+    assert diagnostic is None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("ran", "expected"), [(True, ({"reward": 1.0}, None)), (False, (ZERO, None))]
-)
+@pytest.mark.parametrize("ran", [True, False])
 async def test_in_place_retry_after_a_wedge_waits_on_the_check(
-    ran, expected, tmp_path, monkeypatch
+    ran, tmp_path, monkeypatch
 ):
     """The in-place retry after a wedge (no recovery contract) scores
     test.sh's reward only when the check completed."""
@@ -297,7 +300,10 @@ async def test_in_place_retry_after_a_wedge_waits_on_the_check(
     planes = _planes(SimpleNamespace(outputs_closed=True, verify=verify))
     rewards, error, _ = await _attempt(_env(), planes, tmp_path, "w")
     assert len(attempts) == 2
-    assert (rewards, error) == expected
+    if ran:
+        assert (rewards, error) == ({"reward": 1.0}, None)
+    else:
+        _assert_walk_refused(rewards, error)
 
 
 @pytest.mark.asyncio
@@ -359,4 +365,4 @@ async def test_recovery_verify_with_an_incomplete_check_is_not_scored(
 
     monkeypatch.setattr("benchflow.rollout._setup._verify_rollout", verify)
     rewards, error = await recovery.recover_verifier(trial)
-    assert (rewards, error) == (ZERO, None)
+    _assert_walk_refused(rewards, error)

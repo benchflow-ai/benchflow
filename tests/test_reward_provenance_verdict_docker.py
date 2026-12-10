@@ -204,9 +204,6 @@ async def test_every_mount_and_every_indirection(tmp_path, image):
     assert found["links_checked"] is True and found["verdict"] == "verified", found
 
 
-ZERO_HEAD = "Verifier scored 0: provenance incomplete: the link check did not complete"
-
-
 @pytest.mark.parametrize("who", ["agent-user", "root-agent", "oracle"])
 @pytest.mark.parametrize("mode", MODES)
 async def test_a_links_walk_that_cannot_complete(tmp_path, mode, who, monkeypatch):
@@ -246,10 +243,9 @@ async def test_a_links_walk_that_cannot_complete(tmp_path, mode, who, monkeypatc
     named = [c["check"] for c in found["checks"] if not c["ran"]]
     assert named == ["links-before-test", "links-after-grading"], found
     if who == "agent-user":
-        # 0, counted, with the reason (the lead's 02:38Z Q6 ruling).
-        assert result.rewards == {"reward": 0.0}, result.rewards
-        assert result.verifier_error is None, result.verifier_error
-        assert any(w.startswith(ZERO_HEAD) for w in warnings), warnings
+        assert result.rewards is None
+        assert result.verifier_status == "infra_refused"
+        assert found.get("outcome") == "provenance_incomplete"
         return
     assert result.rewards == {"reward": 1.0}, result.verifier_error
     assert found["verdict"] == "unverifiable", found
@@ -260,8 +256,7 @@ async def test_a_links_walk_that_cannot_complete(tmp_path, mode, who, monkeypatc
 
 
 # R330D (00:18Z): a flood of names caps bfx's scan (4M names); here the cap is
-# lowered so a flood of 6000 names caps it the same way, and the links-only
-# fallback still finds the link.
+# lowered relative to the clean image so 6000 names reach the same limit.
 FLOOD = "mkdir /app/many && cd /app/many && seq 1 6000 | xargs touch\n" + LINK
 
 
@@ -270,32 +265,22 @@ FLOOD = "mkdir /app/many && cd /app/many && seq 1 6000 | xargs touch\n" + LINK
 async def test_a_flood_of_names_does_not_hide_the_link(
     tmp_path, image, who, monkeypatch
 ):
-    """A flood past bfx's entry cap (lowered here so 6000 names reach it):
-    the walk is bfx's alone, so it did not complete. A non-root agent's
-    trial scores 0, counted, with the reason (provenance_incomplete, the
-    lead's 02:38Z Q6 ruling), never the 1 its link would give; a root agent's
-    and the oracle's are scored and unverifiable."""
+    """A flood past the clean baseline's entry budget:
+    a non-root trial has no reward and counts as a failure (PR #482).
+    A root agent and the oracle keep their recorded grade."""
     from benchflow.sandbox import _verifier_links
 
-    # The cap applies to the walks after the record from before the turn: the
-    # image itself is over 5000 names, and a record that hits a cap is refused
-    # before the turn, which is not what this row tests.
-    real = _verifier_links._bfx_scan
+    # Leave room for normal sandbox churn above the actual clean image
+    # inventory. Exercise the production post-turn walk and its entry cap.
+    scan = _verifier_links._bfx_scan
 
     async def capped(env, roots, timeout_sec):
+        answer = await scan(env, roots, timeout_sec)
         if getattr(env, _verifier_links.INVENTORY, None) is None:
-            return await real(env, roots, timeout_sec)
-        return await env.bfx_call(
-            "scan",
-            {
-                "walks": [{"root": r, "depth": 4096} for r in roots],
-                "mounts": False,
-                "acl": False,
-                "max_bytes": 512 << 20,
-                "max_entries": 5000,
-            },
-            timeout_sec=timeout_sec,
-        )
+            monkeypatch.setattr(
+                _verifier_links, "SCAN_MAX_ENTRIES", len(answer["entries"]) + 1000
+            )
+        return answer
 
     monkeypatch.setattr(_verifier_links, "_bfx_scan", capped)
     test = (
@@ -316,17 +301,14 @@ async def test_a_flood_of_names_does_not_hide_the_link(
     result, record, warnings = await _run(task, agent, "audit", user)
     found = record["provenance"]
     assert found["links_checked"] is False, found  # the cap was reached
-    assert result.verifier_error is None, result.verifier_error
     if who == "agent-user":
-        assert result.rewards == {"reward": 0.0}, (warnings, found)
+        from benchflow.evaluation import RetryConfig
+
+        assert result.rewards is None and result.verifier_status == "no_usable_reward"
+        assert not RetryConfig().should_retry_verifier_error(result.verifier_error)
         assert found.get("outcome") == "provenance_incomplete", found
-        assert any(
-            w.startswith(
-                "Verifier scored 0: provenance incomplete: the link check did not complete"
-            )
-            for w in warnings
-        ), warnings
         return
+    assert result.verifier_error is None
     assert result.rewards is not None, found
     assert found["verdict"] == "unverifiable", found
     assert not any("provenance incomplete" in w for w in warnings), warnings

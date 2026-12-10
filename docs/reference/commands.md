@@ -1,6 +1,6 @@
 # Commands
 
-Each `bench` command and flag has its type, default and help here; `benchflow` is the same command as `bench`. A command or flag new since 0.9.3 has `(0.10)` after its name; the options `--help` leaves out have a table of their own under their command, and [the commands `bench --help` hides](#commands-hidden-from-bench---help) come last. Which options `--help` leaves out follows 0.10.4: 0.9.3's `bench run --help` also leaves out `--trials`, `--max-cost-usd`, `--max-tokens` and `--integrity`, which its `--help-all` lists. To see the commands at work, start with the [Quick start](../start/quick-start.md) and [Run a benchmark](../evaluate/run-a-benchmark.md); a run config's keys are in [Files BenchFlow reads and writes](./files.md), and [CLI and Python](./cli-python.md) gives each flag's Python argument.
+Each `bench` command and flag has its type, default and help here; `benchflow` is the same command as `bench`. A command or flag new since 0.10.4 has `(0.10)` after its name; the options `--help` leaves out have a table of their own under their command, and [the commands `bench --help` hides](#commands-hidden-from-bench---help) come last. Which options `--help` leaves out follows 0.10.5. To see the commands at work, start with the [Quick start](../start/quick-start.md) and [Run a benchmark](../evaluate/run-a-benchmark.md); a run config's keys are in [Files BenchFlow reads and writes](./files.md), and [CLI and Python](./cli-python.md) gives each flag's Python argument.
 
 <!-- This page is generated from the code by tools/docs_reference.py. To change it, change the command's help text, then run `uv run python tools/docs_reference.py --write`. -->
 
@@ -37,7 +37,7 @@ Each `bench` command and flag has its type, default and help here; `benchflow` i
 | [`bench eval compare`](#bench-eval-compare) | Pair two jobs by task: rewards, deltas, fair denominators, setting checks. |
 | [`bench eval resume`](#bench-eval-resume) | Finish an interrupted job from its folder: rerun only the unfinished tasks. |
 | [`bench eval branches`](#bench-eval-branches) | Show every fork and child of a job's (or one trial's) branches: request, status, reward, advantage, tokens, USD and sandbox-seconds. |
-| [`bench resume`](#bench-resume-010) (0.10) | Finish an interrupted job from its folder: rerun only the unfinished tasks. |
+| [`bench resume`](#bench-resume) | Finish an interrupted job from its folder: rerun only the unfinished tasks. |
 | [`bench tasks`](#bench-tasks) | Task authoring commands. |
 | [`bench tasks generate`](#bench-tasks-generate) | Generate benchmark tasks from agent traces. |
 | [`bench tasks list-sources`](#bench-tasks-list-sources) | List known HuggingFace trace datasets. |
@@ -53,26 +53,26 @@ Each `bench` command and flag has its type, default and help here; `benchflow` i
 | [`bench agent list`](#bench-agent-list) | List all registered agents. |
 | [`bench agent show`](#bench-agent-show) | Show details for a registered agent. |
 | [`bench review`](#bench-review) | Grade finished rollouts against a rubric with a reviewer agent. |
-| [`bench assess`](#bench-assess-010) (0.10) | Blind pairwise human assessments of saved outputs, kept in an opt-in sidecar. |
-| [`bench assess attempt-ref`](#bench-assess-attempt-ref-010) (0.10) | Hash a completed rollout into a saved-attempt reference (JSON). |
-| [`bench assess create`](#bench-assess-create-010) (0.10) | Start an assessment of two saved attempts of one task. |
-| [`bench assess release`](#bench-assess-release-010) (0.10) | Record that every runtime of both attempts was observed released. |
-| [`bench assess assign`](#bench-assess-assign-010) (0.10) | Bind the collector's persisted blind assignment (after the release). |
-| [`bench assess import-vote`](#bench-assess-import-vote-010) (0.10) | Bind the collector's vote on the assignment (a skip becomes abstain). |
-| [`bench assess correct`](#bench-assess-correct-010) (0.10) | Replace the effective answer with a corrected one. |
-| [`bench assess retract`](#bench-assess-retract-010) (0.10) | Retract the effective answer; its history stays in the log. |
-| [`bench assess reduce`](#bench-assess-reduce-010) (0.10) | Record the deterministic label the log calls for, and refresh the label file. |
-| [`bench assess consume`](#bench-assess-consume-010) (0.10) | Record that a consumer used one exact ready label revision. |
-| [`bench assess withdraw`](#bench-assess-withdraw-010) (0.10) | Bar a corrected or retracted label revision from future use. |
-| [`bench assess show`](#bench-assess-show-010) (0.10) | Verify the sidecar's log and print its state. |
-| [`bench assess verify`](#bench-assess-verify-010) (0.10) | Verify the hash chain, the label file and, optionally, the evidence. |
-| [`bench assess label`](#bench-assess-label-010) (0.10) | Print the label rebuilt from the sidecar's log alone (JSON). |
-| [`bench preferences`](#bench-preferences-010) (0.10) | Human preferences and rubric scores on finished trials. |
-| [`bench preferences pairs`](#bench-preferences-pairs-010) (0.10) | Make the store and the blind assignment. |
-| [`bench preferences import`](#bench-preferences-import-010) (0.10) | Check every vote in the file, then add the new ones to the store. |
-| [`bench preferences rank`](#bench-preferences-rank-010) (0.10) | Ratings from the store's votes (also written to ratings.v1.json). |
-| [`bench bundle`](#bench-bundle-010) (0.10) | Write one zip of a run's evidence to share, redacted. |
-| [`bench backfill-cost`](#bench-backfill-cost-010) (0.10) | Fill the tokens and cost a job's trials lack, from the logs they left. |
+| [`bench assess`](#bench-assess) | Blind pairwise human assessments of saved outputs, kept in an opt-in sidecar. |
+| [`bench assess attempt-ref`](#bench-assess-attempt-ref) | Hash a completed rollout into a saved-attempt reference (JSON). |
+| [`bench assess create`](#bench-assess-create) | Start an assessment of two saved attempts of one task. |
+| [`bench assess release`](#bench-assess-release) | Record that every runtime of both attempts was observed released. |
+| [`bench assess assign`](#bench-assess-assign) | Bind the collector's persisted blind assignment (after the release). |
+| [`bench assess import-vote`](#bench-assess-import-vote) | Bind the collector's vote on the assignment (a skip becomes abstain). |
+| [`bench assess correct`](#bench-assess-correct) | Replace the effective answer with a corrected one. |
+| [`bench assess retract`](#bench-assess-retract) | Retract the effective answer; its history stays in the log. |
+| [`bench assess reduce`](#bench-assess-reduce) | Record the deterministic label the log calls for, and refresh the label file. |
+| [`bench assess consume`](#bench-assess-consume) | Record that a consumer used one exact ready label revision. |
+| [`bench assess withdraw`](#bench-assess-withdraw) | Bar a corrected or retracted label revision from future use. |
+| [`bench assess show`](#bench-assess-show) | Verify the sidecar's log and print its state. |
+| [`bench assess verify`](#bench-assess-verify) | Verify the hash chain, the label file and, optionally, the evidence. |
+| [`bench assess label`](#bench-assess-label) | Print the label rebuilt from the sidecar's log alone (JSON). |
+| [`bench preferences`](#bench-preferences) | Human preferences and rubric scores on finished trials. |
+| [`bench preferences pairs`](#bench-preferences-pairs) | Make the store and the blind assignment. |
+| [`bench preferences import`](#bench-preferences-import) | Check every vote in the file, then add the new ones to the store. |
+| [`bench preferences rank`](#bench-preferences-rank) | Ratings from the store's votes (also written to ratings.v1.json). |
+| [`bench bundle`](#bench-bundle) | Write one zip of a run's evidence to share, redacted. |
+| [`bench backfill-cost`](#bench-backfill-cost) | Fill the tokens and cost a job's trials lack, from the logs they left. |
 | [`bench skills`](#bench-skills) | Skill discovery and evaluation. |
 | [`bench skills list`](#bench-skills-list) | List discovered skills. |
 | [`bench skills eval`](#bench-skills-eval) | Evaluate a skill using its evals/evals.json test cases. |
@@ -92,26 +92,26 @@ Each `bench` command and flag has its type, default and help here; `benchflow` i
 | [`bench hub list`](#bench-hub-list) | List a hub's datasets or environments (benchflow or primeintellect). |
 | [`bench hub show`](#bench-hub-show) | Show a dataset's tasks, or a hosted environment's metadata. |
 | [`bench hub inspect`](#bench-hub-inspect) | Inspect a file from a hub environment package. |
-| [`bench hub publish`](#bench-hub-publish-010) (0.10) | Publish a folder of tasks as an immutable dataset version on a BenchFlow Hub. |
-| [`bench hub push`](#bench-hub-push-010) (0.10) | Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub. |
+| [`bench hub publish`](#bench-hub-publish) | Publish a folder of tasks as an immutable dataset version on a BenchFlow Hub. |
+| [`bench hub push`](#bench-hub-push) | Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub. |
 | [`bench hub check`](#bench-hub-check) | Inventory or structurally check representative registry tasks. |
-| [`bench hosted`](#bench-hosted-010) (0.10) | Hosted evals: run a benchmark on BenchFlow's servers instead of this machine (BENCHFLOW_HOSTED_URL, BENCHFLOW_HUB_KEY). |
-| [`bench hosted run`](#bench-hosted-run-010) (0.10) | Queue a run of a hub version on the hosted service; print its id and page. |
-| [`bench hosted submit`](#bench-hosted-submit-010) (0.10) | Queue a run: `bench hosted run` with the version as --version. |
-| [`bench hosted estimate`](#bench-hosted-estimate-010) (0.10) | Ask what a run would likely take and whether it fits, without starting it (JSON). |
-| [`bench hosted status`](#bench-hosted-status-010) (0.10) | Show a run's status, its trials so far and its mean reward. |
-| [`bench hosted wait`](#bench-hosted-wait-010) (0.10) | Wait for a run to finish; exits 1 when it failed or was cancelled. |
-| [`bench hosted results`](#bench-hosted-results-010) (0.10) | Show a finished run's rewards: the summary, each reward key, and each trial. |
-| [`bench hosted trajectories`](#bench-hosted-trajectories-010) (0.10) | Save a run's trajectories, one JSON document per line, to a file. |
-| [`bench hosted download`](#bench-hosted-download-010) (0.10) | Save a run's trajectories to a file: `bench hosted trajectories`. |
-| [`bench hosted events`](#bench-hosted-events-010) (0.10) | Show what happened to a run, event by event. |
-| [`bench hosted logs`](#bench-hosted-logs-010) (0.10) | Print a run's log. |
-| [`bench hosted cancel`](#bench-hosted-cancel-010) (0.10) | Ask the service to stop a run. |
-| [`bench hosted secret`](#bench-hosted-secret-010) (0.10) | Your workspace's own model keys on the service: a provider key, or an endpoint (a CLIProxyAPI you run) with its key. |
-| [`bench hosted secret set`](#bench-hosted-secret-set-010) (0.10) | Store a provider key for your runs (name it in a run with --secret NAME). |
-| [`bench hosted secret endpoint`](#bench-hosted-secret-endpoint-010) (0.10) | Store your own model endpoint with its key; the service sends a stored endpoint only the key stored with it. |
-| [`bench hosted secret list`](#bench-hosted-secret-list-010) (0.10) | Your workspace's stored keys: names, kinds and hints, never values. |
-| [`bench hosted secret rm`](#bench-hosted-secret-rm-010) (0.10) | Delete a stored key (an account key deletes what account keys stored). |
+| [`bench hosted`](#bench-hosted) | Hosted evals: run a benchmark on BenchFlow's servers instead of this machine (BENCHFLOW_HOSTED_URL, BENCHFLOW_HUB_KEY). |
+| [`bench hosted run`](#bench-hosted-run) | Queue a run of a hub version on the hosted service; print its id and page. |
+| [`bench hosted submit`](#bench-hosted-submit) | Queue a run: `bench hosted run` with the version as --version. |
+| [`bench hosted estimate`](#bench-hosted-estimate) | Ask what a run would likely take and whether it fits, without starting it (JSON). |
+| [`bench hosted status`](#bench-hosted-status) | Show a run's status, its trials so far and its mean reward. |
+| [`bench hosted wait`](#bench-hosted-wait) | Wait for a run to finish; exits 1 when it failed or was cancelled. |
+| [`bench hosted results`](#bench-hosted-results) | Show a finished run's rewards: the summary, each reward key, and each trial. |
+| [`bench hosted trajectories`](#bench-hosted-trajectories) | Save a run's trajectories, one JSON document per line, to a file. |
+| [`bench hosted download`](#bench-hosted-download) | Save a run's trajectories to a file: `bench hosted trajectories`. |
+| [`bench hosted events`](#bench-hosted-events) | Show what happened to a run, event by event. |
+| [`bench hosted logs`](#bench-hosted-logs) | Print a run's log. |
+| [`bench hosted cancel`](#bench-hosted-cancel) | Ask the service to stop a run. |
+| [`bench hosted secret`](#bench-hosted-secret) | Your workspace's own model keys on the service: a provider key, or an endpoint (a CLIProxyAPI you run) with its key. |
+| [`bench hosted secret set`](#bench-hosted-secret-set) | Store a provider key for your runs (name it in a run with --secret NAME). |
+| [`bench hosted secret endpoint`](#bench-hosted-secret-endpoint) | Store your own model endpoint with its key; the service sends a stored endpoint only the key stored with it. |
+| [`bench hosted secret list`](#bench-hosted-secret-list) | Your workspace's stored keys: names, kinds and hints, never values. |
+| [`bench hosted secret rm`](#bench-hosted-secret-rm) | Delete a stored key (an account key deletes what account keys stored). |
 | [`bench daemon`](#bench-daemon) | Manage the opt-in warm local runtime. |
 | [`bench daemon start`](#bench-daemon-start) | Start a private runtime; attach runs with BENCHFLOW_DAEMON=auto. |
 | [`bench daemon status`](#bench-daemon-status) | Show whether this user's local runtime is running. |
@@ -119,8 +119,8 @@ Each `bench` command and flag has its type, default and help here; `benchflow` i
 | [`bench sandbox`](#bench-sandbox) | Daytona sandboxes: create, list and clean up (cleanup also removes leftover Docker containers). |
 | [`bench sandbox create`](#bench-sandbox-create) | Create an environment from a task directory (does not start it). |
 | [`bench sandbox list`](#bench-sandbox-list) | List active Daytona sandboxes (kept Docker sandboxes: their trial folders hold kept-sandbox.json). |
-| [`bench sandbox attach`](#bench-sandbox-attach-010) (0.10) | Open a root shell in a kept sandbox; with a command after --, run it there and exit with its status. |
-| [`bench sandbox release`](#bench-sandbox-release-010) (0.10) | Delete a sandbox kept with --keep-sandbox. |
+| [`bench sandbox attach`](#bench-sandbox-attach) | Open a root shell in a kept sandbox; with a command after --, run it there and exit with its status. |
+| [`bench sandbox release`](#bench-sandbox-release) | Delete a sandbox kept with --keep-sandbox. |
 | [`bench sandbox cleanup`](#bench-sandbox-cleanup) | Clean up orphaned sandboxes and stale shared runtimes. |
 
 ## bench
@@ -147,19 +147,19 @@ bench [OPTIONS] COMMAND [ARGS]...
 | [`explain`](#bench-explain) | Explain why a trial has no score: what happened, whose problem, what next. |
 | [`cache`](#bench-cache) | List or clean what BenchFlow keeps: cached layers, build records, snapshots. |
 | [`eval`](#bench-eval) | Run agents on tasks (smoke, run) and read the results (metrics, view, inspect, compare). |
-| [`resume`](#bench-resume-010) (0.10) | Finish an interrupted job from its folder: rerun only the unfinished tasks. |
+| [`resume`](#bench-resume) | Finish an interrupted job from its folder: rerun only the unfinished tasks. |
 | [`tasks`](#bench-tasks) | Task authoring commands. |
 | [`agent`](#bench-agent) | Agent management commands. |
 | [`review`](#bench-review) | Grade finished rollouts against a rubric with a reviewer agent. |
-| [`assess`](#bench-assess-010) (0.10) | Blind pairwise human assessments of saved outputs, kept in an opt-in sidecar. |
-| [`preferences`](#bench-preferences-010) (0.10) | Human preferences and rubric scores on finished trials. |
-| [`bundle`](#bench-bundle-010) (0.10) | Write one zip of a run's evidence to share, redacted. |
-| [`backfill-cost`](#bench-backfill-cost-010) (0.10) | Fill the tokens and cost a job's trials lack, from the logs they left. |
+| [`assess`](#bench-assess) | Blind pairwise human assessments of saved outputs, kept in an opt-in sidecar. |
+| [`preferences`](#bench-preferences) | Human preferences and rubric scores on finished trials. |
+| [`bundle`](#bench-bundle) | Write one zip of a run's evidence to share, redacted. |
+| [`backfill-cost`](#bench-backfill-cost) | Fill the tokens and cost a job's trials lack, from the logs they left. |
 | [`skills`](#bench-skills) | Skill discovery and evaluation. |
 | [`traj`](#bench-traj) | Trajectory commands. |
 | [`train`](#bench-train) | Training data commands. |
 | [`hub`](#bench-hub) | Environment hubs: browse a hub's environments (list/show/inspect), check registry tasks (check), and publish datasets and push runs to a BenchFlow Hub (publish/push). |
-| [`hosted`](#bench-hosted-010) (0.10) | Hosted evals: run a benchmark on BenchFlow's servers instead of this machine (BENCHFLOW_HOSTED_URL, BENCHFLOW_HUB_KEY). |
+| [`hosted`](#bench-hosted) | Hosted evals: run a benchmark on BenchFlow's servers instead of this machine (BENCHFLOW_HOSTED_URL, BENCHFLOW_HUB_KEY). |
 | [`daemon`](#bench-daemon) | Manage the opt-in warm local runtime. |
 | [`sandbox`](#bench-sandbox) | Daytona sandboxes: create, list and clean up (cleanup also removes leftover Docker containers). |
 
@@ -220,7 +220,7 @@ bench check [OPTIONS] TASK_DIR
 | `--agent` | `text` | `claude-agent-acp` | Agent to validate, as for eval run |
 | `--model` | `text` |  | Model to validate, as for eval run |
 | `--sandbox-user` | `text` | `agent` | Agent user to validate, as for eval run |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 
 ## bench import
 
@@ -282,16 +282,16 @@ bench run [OPTIONS] [TARGETS]...
 | `--verifier-sandbox` | `text` |  | task or separate. separate runs every task's verifier in a fresh sandbox that gets only the workspace and declared artifacts; a task it cannot run there refuses the whole run before anything starts (default: task, each task's own choice) |
 | `--job`, `--job-name` | `text` |  | Job name under --jobs-dir (an existing job is resumed) |
 | `--fresh` | flag |  | Start a new job instead of resuming the latest one in --jobs-dir |
-| `--dry-run` | flag |  | Print the plan as JSON and the run card on stderr, and run nothing; for a local folder or run config, exits 1 when the run card would refuse the run. In 0.9.3 it prints the plan only, with no run card. |
+| `--dry-run` | flag |  | Print the plan as JSON and the run card on stderr, and run nothing; for a local folder or run config, exits 1 when the run card would refuse the run |
 | `--quiet`, `-q` | flag |  | Print only warnings, errors and the final score |
-| `--verbose` (0.10) | flag |  | The full scoring footer and debug logs too |
-| `--json` (0.10) | flag |  | One JSON result on stdout; all else on stderr |
+| `--verbose` | flag |  | The full scoring footer and debug logs too |
+| `--json` | flag |  | One JSON result on stdout; all else on stderr |
 | `--config`, `--run-config` | `path` |  | YAML run-config file (the whole run spec) |
 | `--source-repo` | `text` |  | GitHub repo of the tasks as org/repo (e.g. benchflow-ai/skillsbench) |
 | `--source-path` | `text` |  | Folder in the repo: one task (tasks/econ-detrending-correlation) or a folder of tasks (tasks). Only this folder is downloaded |
-| `--keep-sandbox` (0.10) | `text` |  | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
-| `--accept-deviations` (0.10) | `text` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
-| `--integrity` | `text` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent scores 0 when its reward check doesn't complete (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
+| `--keep-sandbox` | `text` |  | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
+| `--accept-deviations` | `text` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
+| `--integrity` | `text` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent has no reward when its provenance check fails (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
 | `--max-cost-usd` | `number` |  | Job budget in USD, judges' included, checked between starts, so a job can pass it by about one rollout's cost; at the cap running rollouts are cancelled. An unknown cost stops new starts. Per repeat with --trials |
 | `--max-tokens` | `integer` |  | Job budget in tokens, checked between starts like --max-cost-usd. With --trials, each repeat has its own cap |
 | `--sandbox-setup-timeout` | `integer` |  | Seconds for sandbox setup before the agent; wins over sandbox.setup_timeout_sec (default: that, else 600) |
@@ -302,7 +302,7 @@ bench run [OPTIONS] [TARGETS]...
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--hub` (0.10) | `text` |  | Read --dataset from this BenchFlow Hub, as the bench hub commands' --hub does (the same as --registry hub:&lt;url&gt;) |
+| `--hub` | `text` |  | Read --dataset from this BenchFlow Hub, as the bench hub commands' --hub does (the same as --registry hub:&lt;url&gt;) |
 | `--tasks-dir` | `path` |  | Local tasks directory |
 | `--source-ref` | `text` |  | Branch, tag or full commit SHA to fetch (e.g. main) |
 | `--source-env` | `text` |  | Hosted environment source (e.g. primeintellect/general-agent) |
@@ -327,25 +327,27 @@ bench run [OPTIONS] [TARGETS]...
 | `--worker-start-stagger-sec` | `number` | `1.0` | Seconds to stagger worker starts to avoid Daytona connection storms. |
 | `--checkpoints` | `text` |  | Keep a sandbox snapshot after these prompts: every-prompt or prompt:N[,M]. Later `bench branch --from-checkpoint <trial>` forks from one. Docker, or Daytona direct; each is a full filesystem image. See docs/train/environment.md |
 | `--checkpoint-keep` | `integer range` |  | Keep at most this many checkpoints per trial (default 3, or a run config's checkpoint_keep); the oldest is deleted. |
-| `--effort-pin` (0.10) | flag |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
+| `--effort-pin` | flag |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
 | `--fresh-install` | flag |  | Install the model proxy and the agent in every trial instead of starting from their cached image layers (same as BENCHFLOW_FRESH_INSTALL=1) |
+| `--skip-agent-install` (0.10) | flag |  | Use the agent harness already installed in the sandbox image |
 | `--allow-cloud-metadata` | flag |  | Let the agent reach the cloud metadata endpoints under an open network (no block; each trial records the opt-out), and grant a task's own allow_cloud_metadata key, which lifts the block for every process of its trials. Without it the agent starts only once the block is proven on, and a task that sets that key is refused before it starts |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
-| `--allow-task-processes-with-credentials` (0.10) | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
-| `--scoped-credential` (0.10) | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--retry-from-checkpoint` | `text` |  | on-failure, on-timeout, or both: when a trial fails or times out, fork one retry from its last --checkpoints snapshot, verified the same way. The trial's reward is kept; the retry's is reported next to it (result.json retry block, summary checkpoint_retries). |
 | `--retry-prompt` | `text` |  | Prompt for the retry, replacing the prompts after the checkpoint (the default). '@instruction' is the task instruction, '@verifier_feedback' the failed trial's reward and verifier output tail. |
 | `--max-sandbox-seconds` | `number` |  | Job budget in trial wall-clock seconds, running trials included and re-checked as they run; same stop/cancel behaviour as --max-cost-usd |
 | `--max-rollouts` | `integer` |  | Job budget in rollouts started, retries included: at the cap no rollout starts and running ones finish |
-| `--token-budget` (0.10) | `integer` |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
-| `--turn-budget` (0.10) | `integer` |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
+| `--token-budget` | `integer` |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
+| `--turn-budget` | `integer` |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
 | `--retry-resume-session` | flag |  | The retry resumes the failed trial's conversation at the checkpoint (ACP session/load; Claude Code) instead of a fresh session. |
-| `--restart-changed` (0.10) | flag |  | When the named job ran with other settings or task files, set those trials aside and run them again (default: refuse) |
+| `--restart-changed` | flag |  | When the named job ran with other settings or task files, set those trials aside and run them again (default: refuse) |
 | `--fail-on` | `text (repeatable)` |  | Exit 1 when any trial ended this way: timeout, error, verifier-error, effort-mismatch (comma-separated or repeated) |
 | `--summary-out` | `path` |  | Write the run's benchflow.run-summary JSON (job dir, counts, gate) here |
 | `--codex-apps-policy` | `text` |  | Codex account Apps: disabled (scored-task default) or inherit (explicit opt-in). |
 | `--sandbox-user` | `text` | `agent` | Sandbox user (null for root) |
-| `--verifier-setup-timeout` (0.10) | `integer range` |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
+| `--verifier-setup-timeout` | `integer range` |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
 | `--context-root` | `path` |  | Repo/build-context root used to stage Dockerfile COPY sources for monorepo-authored local tasks. |
 | `--base-image-override` | `text` |  | Rewrite task Dockerfile FROM images on the runtime task copy. Use only for reproducing runs whose base image moved namespaces. |
 | `--separate-verifier` | flag |  | Run each verifier in a fresh sandbox built from the verifier image that receives only the frozen workspace, declared artifacts and /logs/artifacts, as if every task set \[verifier].sandbox_mode = 'separate'. Docker, remote-docker, Daytona and Modal. |
@@ -361,17 +363,17 @@ bench run [OPTIONS] [TARGETS]...
 | `--reviewer-sandbox` | `text` |  | Rubric reviewer sandbox backend |
 | `--reviewer-timeout-sec` | `integer range` |  | Reviewer execution budget in seconds |
 | `--reviewer-idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
-| `--reviewer-storage-mb` (0.10) | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
-| `--reviewer-memory-mb` (0.10) | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
-| `--reviewer-setup-timeout` (0.10) | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
-| `--reviewer-evidence-timeout` (0.10) | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
+| `--reviewer-storage-mb` | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
+| `--reviewer-memory-mb` | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
+| `--reviewer-setup-timeout` | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
+| `--reviewer-evidence-timeout` | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
 | `--reviewer-concurrency` | `integer range` |  | Max concurrent rubric reviewers |
 | `--reviewer-image` | `text` |  | Rubric reviewer container image |
 | `--reviewer-agent-env` | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
 | `--reviewer-open-network` | flag |  | Allow unrestricted reviewer network access |
-| `--reviewer-pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
-| `--reviewer-submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
-| `--reviewer-criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
+| `--reviewer-pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
+| `--reviewer-submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
+| `--reviewer-criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
 | `--allow-task-env` | `text (repeatable)` |  | Let tasks read this variable of your environment (a $&#123;NAME&#125; env value, or their docker-compose.yaml); repeatable. A task reading an unnamed one is refused; $&#123;NAME:-default&#125; gets the default |
 | `--ignore-bench-version` | flag |  | Run a dataset even when this bench version is outside the range it was validated against. Only valid with --dataset. |
 | `--task-manifest-out` | `path` |  | Write selected task-set manifest JSON |
@@ -388,7 +390,7 @@ bench run [OPTIONS] [TARGETS]...
 | `--hf-prefix` | `text` |  | Path prefix in the HF repo |
 | `--hf-public-read-check` | flag |  | Verify public HF reads after upload |
 | `--publish-bucket` | `text` |  | Upload final eval artifacts to a HF bucket (a new one is private unless --public) |
-| `--public` (0.10) | flag |  | Make a new HF repo or bucket public: what --publish-hf and --publish-bucket create on Hugging Face is private unless this is given. A repo or bucket that already exists is not changed |
+| `--public` | flag |  | Make a new HF repo or bucket public: what --publish-hf and --publish-bucket create on Hugging Face is private unless this is given. A repo or bucket that already exists is not changed |
 | `--eval-results-model` | `text` |  | HF model repo to open a community eval-results PR on |
 | `--eval-results-dataset` | `text` |  | HF benchmark dataset id, e.g. org/benchmark |
 | `--eval-results-task` | `text` |  | Benchmark task_id from the dataset's eval.yaml |
@@ -436,9 +438,10 @@ bench branch [OPTIONS]
 | `--concurrency` | `integer range` | `1` | Run up to this many children of a fork at once, each in its own sandbox created from the snapshot (implies --isolate-children). |
 | `--isolate-children`, `--in-place-children` | flag |  | Run each child in its own sandbox created from the snapshot instead of restoring the parent's sandbox between children; the default with a sandbox-only snapshot, and implied by --concurrency &gt; 1 and by nested children. Each such child has its own result.json, build and integrity record. --in-place-children restores the parent's sandbox between children instead (they keep observation.json only). |
 | `--agent-env` | `text (repeatable)` |  | Agent env var (KEY=VALUE); repeatable |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
-| `--allow-task-processes-with-credentials` (0.10) | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
-| `--scoped-credential` (0.10) | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--include` | `text (repeatable)` |  | Only these task names; repeatable |
 | `--jobs-dir` | `path` | `jobs` | Output directory |
 | `--job-name` | `text` |  | Job folder name (default: branch-&lt;time&gt;) |
@@ -509,24 +512,24 @@ bench regrade [OPTIONS] PATH
 | `--concurrency` | `integer range` | `4` | Trials regraded at once |
 | `--reason` | `text` |  | Why the verifier changed; kept in each block |
 | `--json` | flag |  | Print the summary as JSON |
-| `--review` (0.10) | flag |  | Also rerun each trial's rubric review on its saved outputs, gated by the new test, and compare the combined score. The reviewer is the one the trial recorded, changed by --reviewer-* |
-| `--reviewer-agent` (0.10) | `text` |  | Rubric reviewer harness |
-| `--reviewer-model` (0.10) | `text` |  | Rubric reviewer model |
-| `--reviewer-reasoning-effort` (0.10) | `text` |  | Rubric reviewer reasoning effort |
-| `--reviewer-sandbox` (0.10) | `text` |  | Rubric reviewer sandbox backend |
-| `--reviewer-timeout-sec` (0.10) | `integer range` |  | Reviewer execution budget in seconds |
-| `--reviewer-idle-timeout` (0.10) | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
-| `--reviewer-storage-mb` (0.10) | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
-| `--reviewer-memory-mb` (0.10) | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
-| `--reviewer-setup-timeout` (0.10) | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
-| `--reviewer-evidence-timeout` (0.10) | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
-| `--reviewer-concurrency` (0.10) | `integer range` |  | Max concurrent rubric reviewers |
-| `--reviewer-image` (0.10) | `text` |  | Rubric reviewer container image |
-| `--reviewer-agent-env` (0.10) | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
-| `--reviewer-open-network` (0.10) | flag |  | Allow unrestricted reviewer network access |
-| `--reviewer-pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
-| `--reviewer-submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
-| `--reviewer-criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
+| `--review` | flag |  | Also rerun each trial's rubric review on its saved outputs, gated by the new test, and compare the combined score. The reviewer is the one the trial recorded, changed by --reviewer-* |
+| `--reviewer-agent` | `text` |  | Rubric reviewer harness |
+| `--reviewer-model` | `text` |  | Rubric reviewer model |
+| `--reviewer-reasoning-effort` | `text` |  | Rubric reviewer reasoning effort |
+| `--reviewer-sandbox` | `text` |  | Rubric reviewer sandbox backend |
+| `--reviewer-timeout-sec` | `integer range` |  | Reviewer execution budget in seconds |
+| `--reviewer-idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
+| `--reviewer-storage-mb` | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
+| `--reviewer-memory-mb` | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
+| `--reviewer-setup-timeout` | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
+| `--reviewer-evidence-timeout` | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
+| `--reviewer-concurrency` | `integer range` |  | Max concurrent rubric reviewers |
+| `--reviewer-image` | `text` |  | Rubric reviewer container image |
+| `--reviewer-agent-env` | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
+| `--reviewer-open-network` | flag |  | Allow unrestricted reviewer network access |
+| `--reviewer-pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
+| `--reviewer-submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
+| `--reviewer-criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
 
 ## bench export
 
@@ -787,14 +790,16 @@ bench eval run [OPTIONS]
 | `--checkpoints` | `text` |  | Keep a sandbox snapshot after these prompts: every-prompt or prompt:N[,M]. Later `bench branch --from-checkpoint <trial>` forks from one. Docker, or Daytona direct; each is a full filesystem image. See docs/train/environment.md |
 | `--checkpoint-keep` | `integer range` |  | Keep at most this many checkpoints per trial (default 3, or a run config's checkpoint_keep); the oldest is deleted. |
 | `--freeze-workspace` | flag |  | Save each trial's final workspace and declared artifacts (evidence/, with a manifest) before the verifier runs, so `bench regrade` can re-score it with a changed verifier. |
-| `--keep-sandbox` (0.10) | `text` |  | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
-| `--accept-deviations` (0.10) | `text` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
+| `--keep-sandbox` | `text` |  | Keep a trial's sandbox: on-failure, always or never (default). `bench sandbox attach <trial>` opens a shell in it; `bench sandbox release <trial>` deletes it. |
+| `--accept-deviations` | `text` |  | Why this run differs from its task set's run-reference.toml (a strict one refuses the run without it); kept in run-card.json. |
 | `--fresh-install` | flag |  | Install the model proxy and the agent in every trial instead of starting from their cached image layers (same as BENCHFLOW_FRESH_INSTALL=1) |
+| `--skip-agent-install` (0.10) | flag |  | Use the agent harness already installed in the sandbox image |
 | `--allow-cloud-metadata` | flag |  | Let the agent reach the cloud metadata endpoints under an open network (no block; each trial records the opt-out), and grant a task's own allow_cloud_metadata key, which lifts the block for every process of its trials. Without it the agent starts only once the block is proven on, and a task that sets that key is refused before it starts |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
-| `--allow-task-processes-with-credentials` (0.10) | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
-| `--scoped-credential` (0.10) | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
-| `--integrity` | `text` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent scores 0 when its reward check doesn't complete (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
+| `--integrity` | `text` |  | audit (default: test.sh as written, the agent's actions checked), strict (also a hardened separate verifier; experimental: on a 170-task sample, 17-19% of honest reference runs score 0 in strict because of what strict transfers) or off. In audit and off, a non-root agent has no reward when its provenance check fails (provenance_incomplete), and a trial where bfx can't run is refused before the agent's turn (integrity_unavailable); `bench explain` has both. Verdict: integrity/claim_verdict.json. |
 | `--verifier-sandbox` | `text` |  | task (default: each task's own choice) or separate: every verifier in a fresh sandbox with only the workspace and the declared artifacts; a task that cannot run there refuses the run. |
 | `--retry-from-checkpoint` | `text` |  | on-failure, on-timeout, or both: when a trial fails or times out, fork one retry from its last --checkpoints snapshot, verified the same way. The trial's reward is kept; the retry's is reported next to it (result.json retry block, summary checkpoint_retries). |
 | `--retry-prompt` | `text` |  | Prompt for the retry, replacing the prompts after the checkpoint (the default). '@instruction' is the task instruction, '@verifier_feedback' the failed trial's reward and verifier output tail. |
@@ -802,21 +807,21 @@ bench eval run [OPTIONS]
 | `--max-sandbox-seconds` | `number` |  | Job budget in trial wall-clock seconds, running trials included and re-checked as they run; same stop/cancel behaviour as --max-cost-usd |
 | `--max-tokens` | `integer` |  | Job budget in tokens, checked between starts like --max-cost-usd. With --trials, each repeat has its own cap |
 | `--max-rollouts` | `integer` |  | Job budget in rollouts started, retries included: at the cap no rollout starts and running ones finish |
-| `--token-budget` (0.10) | `integer` |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
-| `--turn-budget` (0.10) | `integer` |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
+| `--token-budget` | `integer` |  | Per-trial budget in tokens (input, cached included, plus output), subagents' calls included: BenchFlow's model proxy refuses the next model call once it is spent, the agent is stopped and its work graded. Replaces a task's [agent] token_budget |
+| `--turn-budget` | `integer` |  | Per-trial budget in turns, one turn being one model call through BenchFlow's model proxy (subagents' and side calls included); enforced like --token-budget. Replaces a task's [agent] turn_budget |
 | `--retry-resume-session` | flag |  | The retry resumes the failed trial's conversation at the checkpoint (ACP session/load; Claude Code) instead of a fresh session. |
 | `--quiet` | flag |  | Print only warnings, errors and the final score: no Rich dashboard on a TTY, no progress heartbeat (the '… Nmin, K tool calls' lines) and no per-trial log lines |
 | `--jobs-dir` | `text` |  | Output directory (default jobs); a plain run resumes its latest job |
 | `--fresh` | flag |  | Start a new timestamped job instead of resuming the latest job in --jobs-dir (the default reuses its finished tasks) |
 | `--job-name` | `text` |  | Job folder name under --jobs-dir (resumed if it exists) |
-| `--restart-changed` (0.10) | flag |  | When the named job ran with other settings or task files, set those trials aside and run them again (default: refuse) |
+| `--restart-changed` | flag |  | When the named job ran with other settings or task files, set those trials aside and run them again (default: refuse) |
 | `--fail-under` | `number` |  | Exit 1 when the pass rate (passed / planned tasks; one a budget kept from running counts as not passed) is below this, e.g. 0.8 |
 | `--fail-on` | `text (repeatable)` |  | Exit 1 when any trial ended this way: timeout, error, verifier-error, effort-mismatch (comma-separated or repeated) |
 | `--summary-out` | `path` |  | Write the run's benchflow.run-summary JSON (job dir, counts, gate) here |
 | `--codex-apps-policy` | `text` |  | Codex account Apps: disabled (scored-task default) or inherit (explicit opt-in). |
 | `--sandbox-user` | `text` | `agent` | Sandbox user (null for root) |
 | `--sandbox-setup-timeout` | `integer` |  | Seconds for sandbox setup before the agent; wins over sandbox.setup_timeout_sec (default: that, else 600) |
-| `--verifier-setup-timeout` (0.10) | `integer range` |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
+| `--verifier-setup-timeout` | `integer range` |  | Seconds each command that sets up the verifier may take (hardening, a separate verifier's runtime), more than 60; wins over the task's verifier.setup_timeout_sec (default: 180) |
 | `--context-root` | `path` |  | Repo/build-context root used to stage Dockerfile COPY sources for monorepo-authored local tasks. |
 | `--base-image-override` | `text` |  | Rewrite task Dockerfile FROM images on the runtime task copy. Use only for reproducing runs whose base image moved namespaces. |
 | `--separate-verifier` | flag |  | Run each verifier in a fresh sandbox built from the verifier image that receives only the frozen workspace, declared artifacts and /logs/artifacts, as if every task set \[verifier].sandbox_mode = 'separate'. Docker, remote-docker, Daytona and Modal. |
@@ -832,17 +837,17 @@ bench eval run [OPTIONS]
 | `--reviewer-sandbox` | `text` |  | Rubric reviewer sandbox backend |
 | `--reviewer-timeout-sec` | `integer range` |  | Reviewer execution budget in seconds |
 | `--reviewer-idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
-| `--reviewer-storage-mb` (0.10) | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
-| `--reviewer-memory-mb` (0.10) | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
-| `--reviewer-setup-timeout` (0.10) | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
-| `--reviewer-evidence-timeout` (0.10) | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
+| `--reviewer-storage-mb` | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
+| `--reviewer-memory-mb` | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
+| `--reviewer-setup-timeout` | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
+| `--reviewer-evidence-timeout` | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
 | `--reviewer-concurrency` | `integer range` |  | Max concurrent rubric reviewers |
 | `--reviewer-image` | `text` |  | Rubric reviewer container image |
 | `--reviewer-agent-env` | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
 | `--reviewer-open-network` | flag |  | Allow unrestricted reviewer network access |
-| `--reviewer-pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
-| `--reviewer-submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
-| `--reviewer-criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
+| `--reviewer-pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
+| `--reviewer-submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
+| `--reviewer-criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
 | `--agent-env` | `text (repeatable)` |  | Agent env var (KEY=VALUE) |
 | `--allow-task-env` | `text (repeatable)` |  | Let tasks read this variable of your environment (a $&#123;NAME&#125; env value, or their docker-compose.yaml); repeatable. A task reading an unnamed one is refused; $&#123;NAME:-default&#125; gets the default |
 | `--include`, `-i` | `text (repeatable)` |  | Only run these task names; repeatable (e.g. --include jax-computing-basics --include data-to-d3) |
@@ -864,7 +869,7 @@ bench eval run [OPTIONS]
 | `--hf-prefix` | `text` |  | Path prefix in the HF repo |
 | `--hf-public-read-check` | flag |  | Verify public HF reads after upload |
 | `--publish-bucket` | `text` |  | Upload final eval artifacts to a HF bucket (a new one is private unless --public) |
-| `--public` (0.10) | flag |  | Make a new HF repo or bucket public: what --publish-hf and --publish-bucket create on Hugging Face is private unless this is given. A repo or bucket that already exists is not changed |
+| `--public` | flag |  | Make a new HF repo or bucket public: what --publish-hf and --publish-bucket create on Hugging Face is private unless this is given. A repo or bucket that already exists is not changed |
 | `--eval-results-model` | `text` |  | HF model repo to open a community eval-results PR on |
 | `--eval-results-dataset` | `text` |  | HF benchmark dataset id, e.g. org/benchmark |
 | `--eval-results-task` | `text` |  | Benchmark task_id from the dataset's eval.yaml |
@@ -874,14 +879,14 @@ bench eval run [OPTIONS]
 | `--sample-seed` | `integer` |  | Seed for the --n-tasks random sample |
 | `--timeout-multiplier` | `number` |  | Scale every task's agent time budget (task.md agent.timeout_sec), e.g. 2.0 |
 | `--extra-instruction` | `text` |  | Text appended to every task prompt (prompt ablations; recorded per rollout) |
-| `--dry-run` | flag |  | Resolve the plan (agent, model, selected tasks, seeds, budgets) and print it without running; exits 1 when the run card would refuse the run. In 0.9.3 it prints the plan only, with no run card. |
+| `--dry-run` | flag |  | Resolve the plan (agent, model, selected tasks, seeds, budgets) and print it without running; exits 1 when the run card would refuse the run |
 | `--seeds` | `text` |  | Seeded rollouts: run every task once per seed, e.g. 0-4 or 0,3,7 (tasks in a task format that writes seeded variants, such as embodied tasks). summary.json gets pass@k and variance per task. |
 
 **More options (hidden from `--help`)**
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--effort-pin` (0.10) | flag |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
+| `--effort-pin` | flag |  | Pin every model call's reasoning effort to the run's (--effort) in BenchFlow's model proxy, a sub-agent's included; each rewrite is counted in the trial's model-calls.json (effort_rewrites). |
 
 ## bench eval adopt
 
@@ -958,17 +963,17 @@ bench eval score [OPTIONS] PATH
 | `--reviewer-sandbox` | `text` |  | Rubric reviewer sandbox backend |
 | `--reviewer-timeout-sec` | `integer range` |  | Reviewer execution budget in seconds |
 | `--reviewer-idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
-| `--reviewer-storage-mb` (0.10) | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
-| `--reviewer-memory-mb` (0.10) | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
-| `--reviewer-setup-timeout` (0.10) | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
-| `--reviewer-evidence-timeout` (0.10) | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
+| `--reviewer-storage-mb` | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
+| `--reviewer-memory-mb` | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
+| `--reviewer-setup-timeout` | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
+| `--reviewer-evidence-timeout` | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
 | `--reviewer-concurrency` | `integer range` |  | Max concurrent rubric reviewers |
 | `--reviewer-image` | `text` |  | Rubric reviewer container image |
 | `--reviewer-agent-env` | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
 | `--reviewer-open-network` | flag |  | Allow unrestricted reviewer network access |
-| `--reviewer-pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
-| `--reviewer-submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
-| `--reviewer-criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
+| `--reviewer-pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
+| `--reviewer-submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
+| `--reviewer-criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
 
 ## bench eval regrade
 
@@ -993,24 +998,24 @@ bench eval regrade [OPTIONS] PATH
 | `--concurrency` | `integer range` | `4` | Trials regraded at once |
 | `--reason` | `text` |  | Why the verifier changed; kept in each block |
 | `--json` | flag |  | Print the summary as JSON |
-| `--review` (0.10) | flag |  | Also rerun each trial's rubric review on its saved outputs, gated by the new test, and compare the combined score. The reviewer is the one the trial recorded, changed by --reviewer-* |
-| `--reviewer-agent` (0.10) | `text` |  | Rubric reviewer harness |
-| `--reviewer-model` (0.10) | `text` |  | Rubric reviewer model |
-| `--reviewer-reasoning-effort` (0.10) | `text` |  | Rubric reviewer reasoning effort |
-| `--reviewer-sandbox` (0.10) | `text` |  | Rubric reviewer sandbox backend |
-| `--reviewer-timeout-sec` (0.10) | `integer range` |  | Reviewer execution budget in seconds |
-| `--reviewer-idle-timeout` (0.10) | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
-| `--reviewer-storage-mb` (0.10) | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
-| `--reviewer-memory-mb` (0.10) | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
-| `--reviewer-setup-timeout` (0.10) | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
-| `--reviewer-evidence-timeout` (0.10) | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
-| `--reviewer-concurrency` (0.10) | `integer range` |  | Max concurrent rubric reviewers |
-| `--reviewer-image` (0.10) | `text` |  | Rubric reviewer container image |
-| `--reviewer-agent-env` (0.10) | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
-| `--reviewer-open-network` (0.10) | flag |  | Allow unrestricted reviewer network access |
-| `--reviewer-pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
-| `--reviewer-submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
-| `--reviewer-criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
+| `--review` | flag |  | Also rerun each trial's rubric review on its saved outputs, gated by the new test, and compare the combined score. The reviewer is the one the trial recorded, changed by --reviewer-* |
+| `--reviewer-agent` | `text` |  | Rubric reviewer harness |
+| `--reviewer-model` | `text` |  | Rubric reviewer model |
+| `--reviewer-reasoning-effort` | `text` |  | Rubric reviewer reasoning effort |
+| `--reviewer-sandbox` | `text` |  | Rubric reviewer sandbox backend |
+| `--reviewer-timeout-sec` | `integer range` |  | Reviewer execution budget in seconds |
+| `--reviewer-idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --reviewer-timeout-sec in charge. |
+| `--reviewer-storage-mb` | `integer range` |  | Reviewer sandbox disk in MB (default: the evidence it holds plus 2048, at least 4096, at most the sandbox backend's limit) |
+| `--reviewer-memory-mb` | `integer range` |  | Reviewer sandbox memory in MB (default: 2048) |
+| `--reviewer-setup-timeout` | `integer range` |  | Seconds for the reviewer sandbox's setup, its model proxy install among it (default: the run's --sandbox-setup-timeout) |
+| `--reviewer-evidence-timeout` | `integer range` |  | Seconds to unpack, and again to check, the workspace evidence in the reviewer sandbox (default: 1 per MiB, at least 600) |
+| `--reviewer-concurrency` | `integer range` |  | Max concurrent rubric reviewers |
+| `--reviewer-image` | `text` |  | Rubric reviewer container image |
+| `--reviewer-agent-env` | `text (repeatable)` |  | Reviewer environment variable (KEY=VALUE) |
+| `--reviewer-open-network` | flag |  | Allow unrestricted reviewer network access |
+| `--reviewer-pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in the reviewer sandbox, to read and render a submitted PDF (default: off) |
+| `--reviewer-submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources (default: off) |
+| `--reviewer-criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description (default: off) |
 
 ## bench eval list
 
@@ -1094,9 +1099,9 @@ bench eval continue [OPTIONS] FOLDER
 | `--strict-divergence`, `--no-strict-divergence` | flag |  | Abort if replay leaves the original rails (message-count mismatch) instead of warning. |
 | `--replay-only`, `--no-replay-only` | flag |  | Rebuild the env via replay and stop at the cut-point (no live model needed); useful for testing. |
 | `--proxy-mode` | `text` | `auto` | Replay proxy placement: auto, host, or sandbox. Auto uses sandbox-local replay for Daytona/Modal and host replay for Docker. |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
-| `--allow-task-processes-with-credentials` (0.10) | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
-| `--scoped-credential` (0.10) | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
 
 ## bench eval branch
 
@@ -1138,9 +1143,10 @@ bench eval branch [OPTIONS]
 | `--concurrency` | `integer range` | `1` | Run up to this many children of a fork at once, each in its own sandbox created from the snapshot (implies --isolate-children). |
 | `--isolate-children`, `--in-place-children` | flag |  | Run each child in its own sandbox created from the snapshot instead of restoring the parent's sandbox between children; the default with a sandbox-only snapshot, and implied by --concurrency &gt; 1 and by nested children. Each such child has its own result.json, build and integrity record. --in-place-children restores the parent's sandbox between children instead (they keep observation.json only). |
 | `--agent-env` | `text (repeatable)` |  | Agent env var (KEY=VALUE); repeatable |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
-| `--allow-task-processes-with-credentials` (0.10) | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
-| `--scoped-credential` (0.10) | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-task-processes-with-credentials` | flag |  | Start a model agent whose operator credentials go into the sandbox (a subscription login, its own API key, or a key the proxy in the sandbox holds) while the task's own processes run in main, where they could read them. Each trial records it. Without it such a trial is refused before anything is staged; the proxy on the host (Docker, `public`) keeps an API key out of the sandbox |
+| `--scoped-credential` | `text (repeatable)` |  | Name a credential variable that is this run's own (a per-run token, not one of your logins or keys): repeatable. It still goes into the sandbox and each trial records it, but a task process in main is not refused for it. Refused before the run starts when the agent's env does not set it, or when it is staged as a file |
+| `--secrets-file` (0.10) | `path` |  | Read provider credentials from a private KEY=value file. |
 | `--include` | `text (repeatable)` |  | Only these task names; repeatable |
 | `--jobs-dir` | `path` | `jobs` | Output directory |
 | `--job-name` | `text` |  | Job folder name (default: branch-&lt;time&gt;) |
@@ -1222,7 +1228,7 @@ bench eval resume [OPTIONS] JOB_DIR
 |---|---|---|---|
 | `--agent-env` | `text (repeatable)` |  | KEY=VALUE for the agent (repeatable); values that look secret are never stored in the job |
 | `--concurrency` | `integer` |  | Override the job's concurrency |
-| `--restart-changed` (0.10) | flag |  | When the job's trials ran with other settings or task files than this resume, set them aside in &lt;job&gt;/.set-aside/ and run them again (default: refuse) |
+| `--restart-changed` | flag |  | When the job's trials ran with other settings or task files than this resume, set them aside in &lt;job&gt;/.set-aside/ and run them again (default: refuse) |
 
 ## bench eval branches
 
@@ -1242,7 +1248,7 @@ bench eval branches [OPTIONS] PATH
 |---|---|---|---|
 | `--json` | flag |  | Print the benchflow.branch-view/1 documents (a JSON list, one per branched trial); see docs/train/environment.md. |
 
-## bench resume (0.10)
+## bench resume
 
 Finish an interrupted job from its folder: rerun only the unfinished tasks.
 
@@ -1260,9 +1266,9 @@ bench resume [OPTIONS] JOB_DIR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--agent-env` (0.10) | `text (repeatable)` |  | KEY=VALUE for the agent (repeatable); values that look secret are never stored in the job |
-| `--concurrency` (0.10) | `integer` |  | Override the job's concurrency |
-| `--restart-changed` (0.10) | flag |  | When the job's trials ran with other settings or task files than this resume, set them aside in &lt;job&gt;/.set-aside/ and run them again (default: refuse) |
+| `--agent-env` | `text (repeatable)` |  | KEY=VALUE for the agent (repeatable); values that look secret are never stored in the job |
+| `--concurrency` | `integer` |  | Override the job's concurrency |
+| `--restart-changed` | flag |  | When the job's trials ran with other settings or task files than this resume, set them aside in &lt;job&gt;/.set-aside/ and run them again (default: refuse) |
 
 ## bench tasks
 
@@ -1382,7 +1388,7 @@ bench tasks check [OPTIONS] TASK_DIR
 | `--agent` | `text` | `claude-agent-acp` | Agent to validate, as for eval run |
 | `--model` | `text` |  | Model to validate, as for eval run |
 | `--sandbox-user` | `text` | `agent` | Agent user to validate, as for eval run |
-| `--allow-cloud-credential-file` (0.10) | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
+| `--allow-cloud-credential-file` | flag |  | Let a cloud credential file (the gcloud application default credentials) be staged in the sandbox: the Gemini CLI's own Vertex route, or a Vertex model through a proxy that runs in the sandbox. Each trial records it. Without it such a run is refused before it starts; the proxy on the host (Docker, `public`) keeps the file out of the sandbox and needs no flag |
 
 ## bench tasks overlap
 
@@ -1559,18 +1565,18 @@ bench review [OPTIONS] PATH
 | `--passing` | flag |  | Only review passing rollouts (reward 1.0) |
 | `--failing` | flag |  | Only review failing rollouts |
 | `--timeout-sec` | `integer` | `1800` | Reviewer agent timeout per rollout |
-| `--reasoning-effort` (0.10) | `text` |  | Reviewer reasoning effort |
-| `--idle-timeout` (0.10) | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --timeout-sec in charge. |
+| `--reasoning-effort` | `text` |  | Reviewer reasoning effort |
+| `--idle-timeout` | `text` |  | Abort a reviewer prompt after this many idle seconds (default: 600). Pass 0 or 'none' to disable the idle watchdog and leave --timeout-sec in charge. |
 | `--agent-env` | `text (repeatable)` |  | KEY=VALUE for the reviewer (repeatable) |
 | `--image` | `text` |  | Prebuilt sandbox image for reviewer rollouts |
 | `--tasks-root` | `path` |  | Trusted directory holding the reviewed tasks. Required to include task definitions in evidence: a task path recorded inside a rollout is untrusted input and is never read directly. Without this, reviews use run records only. |
 | `--allow-open-network` | flag |  | Run reviewers WITHOUT the no-internet declaration. Required on backends that cannot enforce network isolation (e.g. agentcore); reviews there fail closed by default. The report records the relaxed posture. |
 | `--out-dir`, `-o` | `path` |  | Review output directory (default: jobs/review-&lt;ts&gt;) |
-| `--pdf-tools` (0.10) | flag |  | Install PyMuPDF beside numpy and pypdf in each reviewer sandbox, to read and render a submitted PDF |
-| `--submitted-file-rule` (0.10) | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources |
-| `--criterion-evidence` (0.10) | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description |
+| `--pdf-tools` | flag |  | Install PyMuPDF beside numpy and pypdf in each reviewer sandbox, to read and render a submitted PDF |
+| `--submitted-file-rule` | flag |  | Tell the reviewer to judge a written deliverable by the file the agent submitted: read it first, cite pages, and take a compiled PDF over its sources |
+| `--criterion-evidence` | flag |  | Show the reviewer each criterion's Evidence line, the Evidence: sentence of its rubric description |
 
-## bench assess (0.10)
+## bench assess
 
 Blind pairwise human assessments of saved outputs, kept in an opt-in sidecar.
 
@@ -1582,21 +1588,21 @@ bench assess [OPTIONS] COMMAND [ARGS]...
 
 | Command | What it does |
 |---|---|
-| [`attempt-ref`](#bench-assess-attempt-ref-010) (0.10) | Hash a completed rollout into a saved-attempt reference (JSON). |
-| [`create`](#bench-assess-create-010) (0.10) | Start an assessment of two saved attempts of one task. |
-| [`release`](#bench-assess-release-010) (0.10) | Record that every runtime of both attempts was observed released. |
-| [`assign`](#bench-assess-assign-010) (0.10) | Bind the collector's persisted blind assignment (after the release). |
-| [`import-vote`](#bench-assess-import-vote-010) (0.10) | Bind the collector's vote on the assignment (a skip becomes abstain). |
-| [`correct`](#bench-assess-correct-010) (0.10) | Replace the effective answer with a corrected one. |
-| [`retract`](#bench-assess-retract-010) (0.10) | Retract the effective answer; its history stays in the log. |
-| [`reduce`](#bench-assess-reduce-010) (0.10) | Record the deterministic label the log calls for, and refresh the label file. |
-| [`consume`](#bench-assess-consume-010) (0.10) | Record that a consumer used one exact ready label revision. |
-| [`withdraw`](#bench-assess-withdraw-010) (0.10) | Bar a corrected or retracted label revision from future use. |
-| [`show`](#bench-assess-show-010) (0.10) | Verify the sidecar's log and print its state. |
-| [`verify`](#bench-assess-verify-010) (0.10) | Verify the hash chain, the label file and, optionally, the evidence. |
-| [`label`](#bench-assess-label-010) (0.10) | Print the label rebuilt from the sidecar's log alone (JSON). |
+| [`attempt-ref`](#bench-assess-attempt-ref) | Hash a completed rollout into a saved-attempt reference (JSON). |
+| [`create`](#bench-assess-create) | Start an assessment of two saved attempts of one task. |
+| [`release`](#bench-assess-release) | Record that every runtime of both attempts was observed released. |
+| [`assign`](#bench-assess-assign) | Bind the collector's persisted blind assignment (after the release). |
+| [`import-vote`](#bench-assess-import-vote) | Bind the collector's vote on the assignment (a skip becomes abstain). |
+| [`correct`](#bench-assess-correct) | Replace the effective answer with a corrected one. |
+| [`retract`](#bench-assess-retract) | Retract the effective answer; its history stays in the log. |
+| [`reduce`](#bench-assess-reduce) | Record the deterministic label the log calls for, and refresh the label file. |
+| [`consume`](#bench-assess-consume) | Record that a consumer used one exact ready label revision. |
+| [`withdraw`](#bench-assess-withdraw) | Bar a corrected or retracted label revision from future use. |
+| [`show`](#bench-assess-show) | Verify the sidecar's log and print its state. |
+| [`verify`](#bench-assess-verify) | Verify the hash chain, the label file and, optionally, the evidence. |
+| [`label`](#bench-assess-label) | Print the label rebuilt from the sidecar's log alone (JSON). |
 
-## bench assess attempt-ref (0.10)
+## bench assess attempt-ref
 
 Hash a completed rollout into a saved-attempt reference (JSON).
 
@@ -1612,15 +1618,15 @@ bench assess attempt-ref [OPTIONS] ROLLOUT
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--output` (0.10) | `path` |  | The output to compare: a folder or one file. Required. |
-| `--review-artifact` (0.10) | `path` |  | The file a reviewer sees (e.g. a preview image). Required. |
-| `--sandbox-provider` (0.10) | `text` |  | Provider of result.json's sandbox_id (daytona, docker, modal, …). |
-| `--sandbox-role` (0.10) | `text` | `solver` | solver, verifier or shared (one sandbox for both). |
-| `--runtime` (0.10) | `text (repeatable)` |  | Another allocation of this attempt: PROVIDER:RUNTIME_ID[:ROLE]. Repeatable. |
-| `--media-type` (0.10) | `text` |  | The review artifact's media type. |
-| `--out` (0.10) | `path` |  | Write the reference here (a new file) instead of stdout. |
+| `--output` | `path` |  | The output to compare: a folder or one file. Required. |
+| `--review-artifact` | `path` |  | The file a reviewer sees (e.g. a preview image). Required. |
+| `--sandbox-provider` | `text` |  | Provider of result.json's sandbox_id (daytona, docker, modal, …). |
+| `--sandbox-role` | `text` | `solver` | solver, verifier or shared (one sandbox for both). |
+| `--runtime` | `text (repeatable)` |  | Another allocation of this attempt: PROVIDER:RUNTIME_ID[:ROLE]. Repeatable. |
+| `--media-type` | `text` |  | The review artifact's media type. |
+| `--out` | `path` |  | Write the reference here (a new file) instead of stdout. |
 
-## bench assess create (0.10)
+## bench assess create
 
 Start an assessment of two saved attempts of one task.
 
@@ -1636,15 +1642,15 @@ bench assess create [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--attempt` (0.10) | `path (repeatable)` |  | A saved-attempt reference file. Give exactly two. Required. |
-| `--rubric` (0.10) | `path` |  | The frozen rubric file. Required. |
-| `--rubric-id` (0.10) | `text` |  | The rubric's id. Required. |
-| `--rubric-version` (0.10) | `text` |  | The rubric's frozen version. Required. |
-| `--protocol` (0.10) | `path` |  | The frozen judge protocol (benchflow.assessment-judge-protocol.v1). Required. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--attempt` | `path (repeatable)` |  | A saved-attempt reference file. Give exactly two. Required. |
+| `--rubric` | `path` |  | The frozen rubric file. Required. |
+| `--rubric-id` | `text` |  | The rubric's id. Required. |
+| `--rubric-version` | `text` |  | The rubric's frozen version. Required. |
+| `--protocol` | `path` |  | The frozen judge protocol (benchflow.assessment-judge-protocol.v1). Required. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess release (0.10)
+## bench assess release
 
 Record that every runtime of both attempts was observed released.
 
@@ -1660,11 +1666,11 @@ bench assess release [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--proof` (0.10) | `path` |  | Observations that every runtime is gone (benchflow.assessment-release-proof.v1). Required. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--proof` | `path` |  | Observations that every runtime is gone (benchflow.assessment-release-proof.v1). Required. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess assign (0.10)
+## bench assess assign
 
 Bind the collector's persisted blind assignment (after the release).
 
@@ -1680,13 +1686,13 @@ bench assess assign [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--collector-db` (0.10) | `path` |  | The collector's workspace.sqlite3 (a `cli.py backup` copy), read-only. Required. |
-| `--collector-code` (0.10) | `path` |  | The collector's code folder (design-bench/prototype). Required. |
-| `--assignment` (0.10) | `text` |  | The collector's assignment id. Required. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--collector-db` | `path` |  | The collector's workspace.sqlite3 (a `cli.py backup` copy), read-only. Required. |
+| `--collector-code` | `path` |  | The collector's code folder (design-bench/prototype). Required. |
+| `--assignment` | `text` |  | The collector's assignment id. Required. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess import-vote (0.10)
+## bench assess import-vote
 
 Bind the collector's vote on the assignment (a skip becomes abstain).
 
@@ -1702,11 +1708,11 @@ bench assess import-vote [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--collector-db` (0.10) | `path` |  | The collector's workspace.sqlite3, read-only. Required. |
-| `--collector-code` (0.10) | `path` |  | The collector's code folder. Required. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--collector-db` | `path` |  | The collector's workspace.sqlite3, read-only. Required. |
+| `--collector-code` | `path` |  | The collector's code folder. Required. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess correct (0.10)
+## bench assess correct
 
 Replace the effective answer with a corrected one.
 
@@ -1722,17 +1728,17 @@ bench assess correct [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--supersedes` (0.10) | `text` |  | The current effective answer's event id. Required. |
-| `--choice` (0.10) | `text` |  | left (A), right (B), tie or abstain. Required. |
-| `--reason` (0.10) | `text` |  | The new answer's rationale. Required. |
-| `--correction-reason` (0.10) | `text` |  | Why the answer changed. Required. |
-| `--actor` (0.10) | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
-| `--actor-role` (0.10) | `text` | `reviewer` | reviewer (the answer's own) or operator. |
-| `--tag` (0.10) | `text (repeatable)` |  | A feedback tag. Repeatable. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--supersedes` | `text` |  | The current effective answer's event id. Required. |
+| `--choice` | `text` |  | left (A), right (B), tie or abstain. Required. |
+| `--reason` | `text` |  | The new answer's rationale. Required. |
+| `--correction-reason` | `text` |  | Why the answer changed. Required. |
+| `--actor` | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
+| `--actor-role` | `text` | `reviewer` | reviewer (the answer's own) or operator. |
+| `--tag` | `text (repeatable)` |  | A feedback tag. Repeatable. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess retract (0.10)
+## bench assess retract
 
 Retract the effective answer; its history stays in the log.
 
@@ -1748,14 +1754,14 @@ bench assess retract [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--target` (0.10) | `text` |  | The current effective answer's event id. Required. |
-| `--reason` (0.10) | `text` |  | Why it is retracted. Required. |
-| `--actor` (0.10) | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
-| `--actor-role` (0.10) | `text` | `reviewer` | reviewer (the answer's own) or operator. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--target` | `text` |  | The current effective answer's event id. Required. |
+| `--reason` | `text` |  | Why it is retracted. Required. |
+| `--actor` | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
+| `--actor-role` | `text` | `reviewer` | reviewer (the answer's own) or operator. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess reduce (0.10)
+## bench assess reduce
 
 Record the deterministic label the log calls for, and refresh the label file.
 
@@ -1771,9 +1777,9 @@ bench assess reduce [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess consume (0.10)
+## bench assess consume
 
 Record that a consumer used one exact ready label revision.
 
@@ -1789,13 +1795,13 @@ bench assess consume [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--revision` (0.10) | `integer` |  | The label revision used. Required. |
-| `--consumer` (0.10) | `text` |  | The consumer's id. Required. |
-| `--receipt` (0.10) | `text` |  | The consumer's immutable receipt (e.g. a ledger row). Required. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--revision` | `integer` |  | The label revision used. Required. |
+| `--consumer` | `text` |  | The consumer's id. Required. |
+| `--receipt` | `text` |  | The consumer's immutable receipt (e.g. a ledger row). Required. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess withdraw (0.10)
+## bench assess withdraw
 
 Bar a corrected or retracted label revision from future use.
 
@@ -1811,15 +1817,15 @@ bench assess withdraw [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--revision` (0.10) | `integer` |  | The superseded label revision. Required. |
-| `--reason` (0.10) | `text` |  | Why it is withdrawn. Required. |
-| `--disposition` (0.10) | `text` |  | not_applicable, queued_compensation or compensated: what its consumers do. Required. |
-| `--actor` (0.10) | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
-| `--actor-role` (0.10) | `text` | `operator` | operator or reducer. |
-| `--idempotency-key` (0.10) | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--revision` | `integer` |  | The superseded label revision. Required. |
+| `--reason` | `text` |  | Why it is withdrawn. Required. |
+| `--disposition` | `text` |  | not_applicable, queued_compensation or compensated: what its consumers do. Required. |
+| `--actor` | `text` |  | Who records this (the reviewer's collector name, or an operator). Required. |
+| `--actor-role` | `text` | `operator` | operator or reducer. |
+| `--idempotency-key` | `text` |  | Key for this write (default: derived from its inputs). A retry with the same key and payload returns the original event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess show (0.10)
+## bench assess show
 
 Verify the sidecar's log and print its state.
 
@@ -1835,10 +1841,10 @@ bench assess show [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--events` (0.10) | flag |  | List every event. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--events` | flag |  | List every event. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess verify (0.10)
+## bench assess verify
 
 Verify the hash chain, the label file and, optionally, the evidence.
 
@@ -1854,11 +1860,11 @@ bench assess verify [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--evidence` (0.10) | flag |  | Also hash both attempts, the rubric and the protocol again. |
-| `--expect-event` (0.10) | `text` |  | An event SHA-256 a receipt holds; the log must still contain it. |
-| `--json` (0.10) | flag |  | Print JSON instead of one line. |
+| `--evidence` | flag |  | Also hash both attempts, the rubric and the protocol again. |
+| `--expect-event` | `text` |  | An event SHA-256 a receipt holds; the log must still contain it. |
+| `--json` | flag |  | Print JSON instead of one line. |
 
-## bench assess label (0.10)
+## bench assess label
 
 Print the label rebuilt from the sidecar's log alone (JSON).
 
@@ -1874,10 +1880,10 @@ bench assess label [OPTIONS] SIDECAR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--write` (0.10) | flag |  | Rewrite the label file from the log. |
-| `--check` (0.10) | flag |  | Exit 1 unless the label file equals the log's label. |
+| `--write` | flag |  | Rewrite the label file from the log. |
+| `--check` | flag |  | Exit 1 unless the label file equals the log's label. |
 
-## bench preferences (0.10)
+## bench preferences
 
 Human preferences and rubric scores on finished trials.
 
@@ -1889,11 +1895,11 @@ bench preferences [OPTIONS] COMMAND [ARGS]...
 
 | Command | What it does |
 |---|---|
-| [`pairs`](#bench-preferences-pairs-010) (0.10) | Make the store and the blind assignment. |
-| [`import`](#bench-preferences-import-010) (0.10) | Check every vote in the file, then add the new ones to the store. |
-| [`rank`](#bench-preferences-rank-010) (0.10) | Ratings from the store's votes (also written to ratings.v1.json). |
+| [`pairs`](#bench-preferences-pairs) | Make the store and the blind assignment. |
+| [`import`](#bench-preferences-import) | Check every vote in the file, then add the new ones to the store. |
+| [`rank`](#bench-preferences-rank) | Ratings from the store's votes (also written to ratings.v1.json). |
 
-## bench preferences pairs (0.10)
+## bench preferences pairs
 
 Make the store and the blind assignment.
 
@@ -1909,20 +1915,20 @@ bench preferences pairs [OPTIONS] [JOBS]...
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--store` (0.10) | `path` |  | A new folder for the preference store. Required. |
-| `--out` (0.10) | `path` |  | The file to write the blind pairs to, for the raters' tool. Required. |
-| `--output` (0.10) | `text` | `artifacts` | Which folder of each trial the raters compare, relative to the trial (artifacts, or evidence/workspace with --freeze-workspace). |
-| `--per-task` (0.10) | `integer` |  | At most this many pairs per task. |
-| `--seed` (0.10) | `integer` |  | Seed for sampling and sides (default: random, recorded). |
-| `--rubric` (0.10) | `path` |  | A rubric JSON file to freeze for aspects and scores. |
-| `--bundle` (0.10) | `path` |  | Where to copy the outputs under their opaque ids for the rating tool (default: &lt;store&gt;-outputs beside the store). |
-| `--keep-sides` (0.10) | flag |  | Do not shuffle which output is shown on the left. |
-| `--items` (0.10) | `path` |  | A JSON-lines file of outputs made outside BenchFlow (a golden, a remix), each with its task, output folder and arm labels; they pair with the trials of their task's version. |
-| `--condition` (0.10) | `text` |  | A condition to label every trial's output with (one-shot, say); --items rows carry their own. |
-| `--entry` (0.10) | `text` |  | The page to open in each output, such as index.html; an output without it is left out. |
-| `--golden` (0.10) | `text` | `side` | Whether a golden from --items is a side in pairs (side) or only the bar a rater's tool shows (bar). |
+| `--store` | `path` |  | A new folder for the preference store. Required. |
+| `--out` | `path` |  | The file to write the blind pairs to, for the raters' tool. Required. |
+| `--output` | `text` | `artifacts` | Which folder of each trial the raters compare, relative to the trial (artifacts, or evidence/workspace with --freeze-workspace). |
+| `--per-task` | `integer` |  | At most this many pairs per task. |
+| `--seed` | `integer` |  | Seed for sampling and sides (default: random, recorded). |
+| `--rubric` | `path` |  | A rubric JSON file to freeze for aspects and scores. |
+| `--bundle` | `path` |  | Where to copy the outputs under their opaque ids for the rating tool (default: &lt;store&gt;-outputs beside the store). |
+| `--keep-sides` | flag |  | Do not shuffle which output is shown on the left. |
+| `--items` | `path` |  | A JSON-lines file of outputs made outside BenchFlow (a golden, a remix), each with its task, output folder and arm labels; they pair with the trials of their task's version. |
+| `--condition` | `text` |  | A condition to label every trial's output with (one-shot, say); --items rows carry their own. |
+| `--entry` | `text` |  | The page to open in each output, such as index.html; an output without it is left out. |
+| `--golden` | `text` | `side` | Whether a golden from --items is a side in pairs (side) or only the bar a rater's tool shows (bar). |
 
-## bench preferences import (0.10)
+## bench preferences import
 
 Check every vote in the file, then add the new ones to the store.
 
@@ -1938,12 +1944,12 @@ bench preferences import [OPTIONS] STORE
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--votes` (0.10) | `path` |  | Votes as JSON lines or CSV, or the FDB vote site's export (see the docs for the fields). Required. |
-| `--source` (0.10) | `text` |  | The tool that collected them, recorded on each vote. |
-| `--skip-unknown` (0.10) | flag |  | Leave out votes on outputs the store doesn't have, instead of refusing the file. |
-| `--dry-run` (0.10) | flag |  | Check every vote and say what would change; write nothing. |
+| `--votes` | `path` |  | Votes as JSON lines or CSV, or the FDB vote site's export (see the docs for the fields). Required. |
+| `--source` | `text` |  | The tool that collected them, recorded on each vote. |
+| `--skip-unknown` | flag |  | Leave out votes on outputs the store doesn't have, instead of refusing the file. |
+| `--dry-run` | flag |  | Check every vote and say what would change; write nothing. |
 
-## bench preferences rank (0.10)
+## bench preferences rank
 
 Ratings from the store's votes (also written to ratings.v1.json).
 
@@ -1959,17 +1965,17 @@ bench preferences rank [OPTIONS] STORE
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--by` (0.10) | `text` | `agent+model` | Rate each agent, model, agent+model or condition. |
-| `--bootstrap` (0.10) | `integer` | `1000` | Resamples for the 95% intervals (0: none). |
-| `--seed` (0.10) | `integer` | `0` | Seed for the resampling. |
-| `--min-agreement` (0.10) | `number` |  | Raw agreement (not kappa) to check the raters against (0 to 1); rank says whether it is met. |
-| `--raters-per-pair` (0.10) | `integer` |  | Raters each pair should have. |
-| `--raters` (0.10) | `text` |  | Whose votes to rate together: person, guest, model, or several joined by commas (default: people; the others get tables of their own). |
-| `--cluster` (0.10) | `text` | `auto` | What the intervals resample: vote, rater, task or rater+task (auto: raters and tasks, when there are several of each). |
-| `--provisional` (0.10) | flag |  | Show the ratings before every pair has a vote. |
-| `--json` (0.10) | flag |  | Print JSON. |
+| `--by` | `text` | `agent+model` | Rate each agent, model, agent+model or condition. |
+| `--bootstrap` | `integer` | `1000` | Resamples for the 95% intervals (0: none). |
+| `--seed` | `integer` | `0` | Seed for the resampling. |
+| `--min-agreement` | `number` |  | Raw agreement (not kappa) to check the raters against (0 to 1); rank says whether it is met. |
+| `--raters-per-pair` | `integer` |  | Raters each pair should have. |
+| `--raters` | `text` |  | Whose votes to rate together: person, guest, model, or several joined by commas (default: people; the others get tables of their own). |
+| `--cluster` | `text` | `auto` | What the intervals resample: vote, rater, task or rater+task (auto: raters and tasks, when there are several of each). |
+| `--provisional` | flag |  | Show the ratings before every pair has a vote. |
+| `--json` | flag |  | Print JSON. |
 
-## bench bundle (0.10)
+## bench bundle
 
 Write one zip of a run's evidence to share, redacted.
 
@@ -1987,10 +1993,10 @@ bench bundle [OPTIONS] PATH
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--out`, `-o` (0.10) | `path` |  | Where to write the zip (default: &lt;PATH&gt;.bundle.zip) |
-| `--workspace`, `--no-workspace` (0.10) | flag | `True` | Include each trial's saved workspace (evidence/) when it has one |
+| `--out`, `-o` | `path` |  | Where to write the zip (default: &lt;PATH&gt;.bundle.zip) |
+| `--workspace`, `--no-workspace` | flag | `True` | Include each trial's saved workspace (evidence/) when it has one |
 
-## bench backfill-cost (0.10)
+## bench backfill-cost
 
 Fill the tokens and cost a job's trials lack, from the logs they left.
 
@@ -2008,8 +2014,8 @@ bench backfill-cost [OPTIONS] JOB_DIR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--dry-run` (0.10) | flag |  | Write only the report; change no record |
-| `--report` (0.10) | `path` |  | Where to write the report (default: &lt;JOB_DIR&gt;/backfill-report.json); each run's is also kept beside it, named by its UTC time |
+| `--dry-run` | flag |  | Write only the report; change no record |
+| `--report` | `path` |  | Where to write the report (default: &lt;JOB_DIR&gt;/backfill-report.json); each run's is also kept beside it, named by its UTC time |
 
 ## bench skills
 
@@ -2211,7 +2217,7 @@ bench train convert [OPTIONS] JOBS_DIR
 | Option | Type | Default | Help |
 |---|---|---|---|
 | `--out`, `-o` | `path` |  | Output path: JSONL, or parquet for verl-sft Required. |
-| `--format` | `text` | `prime-sft` | Trainer format: prime-sft, trl-sft, branch-tree (one row per branch child: shared prefix, continuation, reward, advantage), verl-sft (parquet for verl's multi-turn SFT trainer), skyrl-sft (rows for SkyRL's SFT trainer) or openenv-episodes (OpenEnv episode records). 0.9.3 writes prime-sft, trl-sft and branch-tree only. |
+| `--format` | `text` | `prime-sft` | Trainer format: prime-sft, trl-sft, branch-tree (one row per branch child: shared prefix, continuation, reward, advantage), verl-sft (parquet for verl's multi-turn SFT trainer), skyrl-sft (rows for SkyRL's SFT trainer) or openenv-episodes (OpenEnv episode records) |
 | `--pairs` | `path` |  | branch-tree only: also write one row per sibling pair whose rewards differ (chosen/rejected, margin) to this JSONL path |
 | `--pairs-any-request` | flag |  | branch-tree only: also pair siblings that were asked different things (default: only siblings with the same first user message) |
 | `--include-oracle` | flag |  | branch-tree only: keep oracle children as rows (skipped by default; their only message is the solution script's exit code) |
@@ -2274,7 +2280,7 @@ bench train stream [OPTIONS] JOB_DIR
 | `--timeout` | `number` |  | Stop after this many seconds (exit 3) |
 | `--group-size` | `integer` |  | Hold rollouts until N of a group finished, then emit them with a GRPO advantage |
 | `--group-by` | `text` |  | Grouping key, comma-separated from task, agent, model, task_digest, job (default task,agent,model,job) |
-| `--withheld` (0.10) | `path` |  | --group-size: write the records of groups withheld from the trainer (a member unscored or without the others' token sequence, or the group still short at the end) to this JSONL file, each with its reason |
+| `--withheld` | `path` |  | --group-size: write the records of groups withheld from the trainer (a member unscored or without the others' token sequence, or the group still short at the end) to this JSONL file, each with its reason |
 
 ## bench train validate
 
@@ -2292,7 +2298,7 @@ bench train validate [OPTIONS] JSONL
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--format` | `text` | `prime-sft` | Trainer format. 0.9.3 and 0.10.0rc2 check prime-sft, trl-sft and branch-tree rows only. |
+| `--format` | `text` | `prime-sft` | Trainer format |
 | `--expected-rows` | `integer` |  | Fail unless this many rows are present |
 | `--source-jobs` | `path` |  | Source BenchFlow jobs dir to audit |
 | `--source-canonical-selection` | `path` |  | Canonical selection JSON used for this trainer data |
@@ -2358,7 +2364,7 @@ bench train run sft [OPTIONS]
 | `--publish-artifacts` | `text` |  | Upload BenchFlow train run artifacts to this HF dataset repo (a new one is private unless --public) |
 | `--hf-prefix` | `text` |  | Path prefix for --publish-artifacts |
 | `--hf-public-read-check` | flag |  | Verify public HF reads after upload |
-| `--public` (0.10) | flag |  | Make a new HF repo public: what --publish-model and --publish-artifacts create on Hugging Face is private unless this is given. A repo that already exists is not changed |
+| `--public` | flag |  | Make a new HF repo public: what --publish-model and --publish-artifacts create on Hugging Face is private unless this is given. A repo that already exists is not changed |
 
 ## bench hub
 
@@ -2373,8 +2379,8 @@ bench hub [OPTIONS] COMMAND [ARGS]...
 | [`list`](#bench-hub-list) | List a hub's datasets or environments (benchflow or primeintellect). |
 | [`show`](#bench-hub-show) | Show a dataset's tasks, or a hosted environment's metadata. |
 | [`inspect`](#bench-hub-inspect) | Inspect a file from a hub environment package. |
-| [`publish`](#bench-hub-publish-010) (0.10) | Publish a folder of tasks as an immutable dataset version on a BenchFlow Hub. |
-| [`push`](#bench-hub-push-010) (0.10) | Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub. |
+| [`publish`](#bench-hub-publish) | Publish a folder of tasks as an immutable dataset version on a BenchFlow Hub. |
+| [`push`](#bench-hub-push) | Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub. |
 | [`check`](#bench-hub-check) | Inventory or structurally check representative registry tasks. |
 
 ## bench hub list
@@ -2414,7 +2420,7 @@ bench hub show [OPTIONS] SOURCE_ENV
 | `--version` | `text` |  | Version (of the dataset or hosted environment) |
 | `--provider` | `text` |  | Where to read it without a Hub: 'benchflow' (BenchFlow's registry; lists the dataset's tasks) or 'primeintellect' (default: benchflow for name@version, primeintellect for owner/name) |
 | `--json` | flag |  | Print the dataset's entry as JSON (for a Hub version, the version and its controls) |
-| `--hub` (0.10) | `text` |  | A BenchFlow Hub to read org/name@version from, with its control results (default: $BENCHFLOW_HUB_URL when set) |
+| `--hub` | `text` |  | A BenchFlow Hub to read org/name@version from, with its control results (default: $BENCHFLOW_HUB_URL when set) |
 
 ## bench hub inspect
 
@@ -2435,7 +2441,7 @@ bench hub inspect [OPTIONS] SOURCE_ENV
 | `--version` | `text` |  | Hosted environment version |
 | `--path` | `text` | `README.md` | File inside the hosted environment package |
 
-## bench hub publish (0.10)
+## bench hub publish
 
 Publish a folder of tasks as an immutable dataset version on a BenchFlow Hub.
 
@@ -2451,16 +2457,16 @@ bench hub publish [OPTIONS] TASKS_DIR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--name` (0.10) | `text` |  | The version to publish, as org/name@version (e.g. robouse/metaworld-sample@0.6.1) Required. |
-| `--hub` (0.10) | `text` |  | Hub address (default: $BENCHFLOW_HUB_URL) |
-| `--description` (0.10) | `text` |  | One line on what it is |
-| `--license` (0.10) | `text` |  | The tasks' license, as an SPDX expression (e.g. Apache-2.0 AND MIT) |
-| `--kind` (0.10) | `text` |  | What its tasks are, e.g. embodied |
-| `--source-repo` (0.10) | `text` |  | Where the tasks came from (a repository URL) |
-| `--source-commit` (0.10) | `text` |  | The commit they came from |
-| `--exporter` (0.10) | `text` |  | What wrote the packages, e.g. 'robouse-export@d05027fb' (the tool and its commit) |
+| `--name` | `text` |  | The version to publish, as org/name@version (e.g. robouse/metaworld-sample@0.6.1) Required. |
+| `--hub` | `text` |  | Hub address (default: $BENCHFLOW_HUB_URL) |
+| `--description` | `text` |  | One line on what it is |
+| `--license` | `text` |  | The tasks' license, as an SPDX expression (e.g. Apache-2.0 AND MIT) |
+| `--kind` | `text` |  | What its tasks are, e.g. embodied |
+| `--source-repo` | `text` |  | Where the tasks came from (a repository URL) |
+| `--source-commit` | `text` |  | The commit they came from |
+| `--exporter` | `text` |  | What wrote the packages, e.g. 'robouse-export@d05027fb' (the tool and its commit) |
 
-## bench hub push (0.10)
+## bench hub push
 
 Push a finished run (traces, results, an embodied trial's record and video) to a BenchFlow Hub.
 
@@ -2476,9 +2482,12 @@ bench hub push [OPTIONS] JOB_DIR
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--hub` (0.10) | `text` |  | Hub address (default: $BENCHFLOW_HUB_URL) |
-| `--dataset` (0.10) | `text` |  | The dataset version the job ran, org/name@version (default: what the job recorded) |
-| `--label` (0.10) | `text` |  | A label for the run on the Hub |
+| `--hub` | `text` |  | Hub address (default: $BENCHFLOW_HUB_URL) |
+| `--dataset` | `text` |  | The dataset version the job ran, org/name@version (default: what the job recorded) |
+| `--slot-map` (0.10) | `file` |  | Campaign slot map JSON (default: job-local lineage) |
+| `--label` | `text` |  | A label for the run on the Hub |
+| `--to` (0.10) | `text` |  | Submit to a pinned dataset (name@version or owner/name@version) |
+| `--dry-run` (0.10) | flag |  | With --to, preview the contribution without uploading |
 
 ## bench hub check
 
@@ -2499,7 +2508,7 @@ bench hub check [OPTIONS]
 | `--cache-dir` | `path` | `.cache/hub/registry` | Cache directory for sparse clones. |
 | `--limit` | `integer range` |  | Optional cap on selected task refs. |
 
-## bench hosted (0.10)
+## bench hosted
 
 Hosted evals: run a benchmark on BenchFlow's servers instead of this machine (BENCHFLOW_HOSTED_URL, BENCHFLOW_HUB_KEY).
 
@@ -2509,20 +2518,20 @@ bench hosted [OPTIONS] COMMAND [ARGS]...
 
 | Command | What it does |
 |---|---|
-| [`run`](#bench-hosted-run-010) (0.10) | Queue a run of a hub version on the hosted service; print its id and page. |
-| [`submit`](#bench-hosted-submit-010) (0.10) | Queue a run: `bench hosted run` with the version as --version. |
-| [`estimate`](#bench-hosted-estimate-010) (0.10) | Ask what a run would likely take and whether it fits, without starting it (JSON). |
-| [`status`](#bench-hosted-status-010) (0.10) | Show a run's status, its trials so far and its mean reward. |
-| [`wait`](#bench-hosted-wait-010) (0.10) | Wait for a run to finish; exits 1 when it failed or was cancelled. |
-| [`results`](#bench-hosted-results-010) (0.10) | Show a finished run's rewards: the summary, each reward key, and each trial. |
-| [`trajectories`](#bench-hosted-trajectories-010) (0.10) | Save a run's trajectories, one JSON document per line, to a file. |
-| [`download`](#bench-hosted-download-010) (0.10) | Save a run's trajectories to a file: `bench hosted trajectories`. |
-| [`events`](#bench-hosted-events-010) (0.10) | Show what happened to a run, event by event. |
-| [`logs`](#bench-hosted-logs-010) (0.10) | Print a run's log. |
-| [`cancel`](#bench-hosted-cancel-010) (0.10) | Ask the service to stop a run. |
-| [`secret`](#bench-hosted-secret-010) (0.10) | Your workspace's own model keys on the service: a provider key, or an endpoint (a CLIProxyAPI you run) with its key. |
+| [`run`](#bench-hosted-run) | Queue a run of a hub version on the hosted service; print its id and page. |
+| [`submit`](#bench-hosted-submit) | Queue a run: `bench hosted run` with the version as --version. |
+| [`estimate`](#bench-hosted-estimate) | Ask what a run would likely take and whether it fits, without starting it (JSON). |
+| [`status`](#bench-hosted-status) | Show a run's status, its trials so far and its mean reward. |
+| [`wait`](#bench-hosted-wait) | Wait for a run to finish; exits 1 when it failed or was cancelled. |
+| [`results`](#bench-hosted-results) | Show a finished run's rewards: the summary, each reward key, and each trial. |
+| [`trajectories`](#bench-hosted-trajectories) | Save a run's trajectories, one JSON document per line, to a file. |
+| [`download`](#bench-hosted-download) | Save a run's trajectories to a file: `bench hosted trajectories`. |
+| [`events`](#bench-hosted-events) | Show what happened to a run, event by event. |
+| [`logs`](#bench-hosted-logs) | Print a run's log. |
+| [`cancel`](#bench-hosted-cancel) | Ask the service to stop a run. |
+| [`secret`](#bench-hosted-secret) | Your workspace's own model keys on the service: a provider key, or an endpoint (a CLIProxyAPI you run) with its key. |
 
-## bench hosted run (0.10)
+## bench hosted run
 
 Queue a run of a hub version on the hosted service; print its id and page.
 
@@ -2538,26 +2547,26 @@ bench hosted run [OPTIONS] VERSION
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--agent`, `-a` (0.10) | `text` | `oracle` | The agent (default: oracle, the reference solution) |
-| `--model`, `-m` (0.10) | `text` |  | The agent's model |
-| `--n-tasks`, `-n` (0.10) | `integer range` |  | Run at most N of the version's tasks |
-| `--include`, `-i` (0.10) | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
-| `--trials` (0.10) | `integer range` | `1` | Trials per task |
-| `--concurrency`, `-j` (0.10) | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
-| `--name` (0.10) | `text` |  | A name for the run |
-| `--max-sandbox-seconds` (0.10) | `integer range` |  | Stop the run past this much sandbox time |
-| `--secret` (0.10) | `text (repeatable)` |  | A secret stored on the service, by name, for the run's agent (repeatable) |
-| `--model-key` (0.10) | `text (repeatable)` |  | Your own provider key for this run only, as KIND=SOURCE: KIND is anthropic, deepseek, kimi, zai or mimo; SOURCE is file:PATH, env:VAR or - (stdin), never the key itself. The service keeps it until the run ends and the sandbox never sees it (repeatable: keys of one kind are tried in turn) |
-| `--endpoint` (0.10) | `text` |  | Your own model endpoint for this run only: a CLIProxyAPI you run, or any Anthropic-compatible https URL |
-| `--endpoint-key` (0.10) | `text` |  | Where --endpoint's key is: file:PATH, env:VAR or - (stdin) |
-| `--max-cost-usd` (0.10) | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
-| `--wait` (0.10) | flag |  | Wait for the run to finish |
-| `--timeout` (0.10) | `float range` |  | Stop waiting after this many seconds (the run goes on) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--agent`, `-a` | `text` | `oracle` | The agent (default: oracle, the reference solution) |
+| `--model`, `-m` | `text` |  | The agent's model |
+| `--n-tasks`, `-n` | `integer range` |  | Run at most N of the version's tasks |
+| `--include`, `-i` | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
+| `--trials` | `integer range` | `1` | Trials per task |
+| `--concurrency`, `-j` | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
+| `--name` | `text` |  | A name for the run |
+| `--max-sandbox-seconds` | `integer range` |  | Stop the run past this much sandbox time |
+| `--secret` | `text (repeatable)` |  | A secret stored on the service, by name, for the run's agent (repeatable) |
+| `--model-key` | `text (repeatable)` |  | Your own provider key for this run only, as KIND=SOURCE: KIND is anthropic, deepseek, kimi, zai or mimo; SOURCE is file:PATH, env:VAR or - (stdin), never the key itself. The service keeps it until the run ends and the sandbox never sees it (repeatable: keys of one kind are tried in turn) |
+| `--endpoint` | `text` |  | Your own model endpoint for this run only: a CLIProxyAPI you run, or any Anthropic-compatible https URL |
+| `--endpoint-key` | `text` |  | Where --endpoint's key is: file:PATH, env:VAR or - (stdin) |
+| `--max-cost-usd` | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
+| `--wait` | flag |  | Wait for the run to finish |
+| `--timeout` | `float range` |  | Stop waiting after this many seconds (the run goes on) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted submit (0.10)
+## bench hosted submit
 
 Queue a run: `bench hosted run` with the version as --version.
 
@@ -2569,27 +2578,27 @@ bench hosted submit [OPTIONS]
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--version` (0.10) | `text` |  | The hub version to run, e.g. PKG-TERMINALBENCH-2-0 Required. |
-| `--agent`, `-a` (0.10) | `text` | `oracle` | The agent (default: oracle, the reference solution) |
-| `--model`, `-m` (0.10) | `text` |  | The agent's model |
-| `--n-tasks`, `-n` (0.10) | `integer range` |  | Run at most N of the version's tasks |
-| `--include`, `-i` (0.10) | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
-| `--trials` (0.10) | `integer range` | `1` | Trials per task |
-| `--concurrency`, `-j` (0.10) | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
-| `--name` (0.10) | `text` |  | A name for the run |
-| `--max-sandbox-seconds` (0.10) | `integer range` |  | Stop the run past this much sandbox time |
-| `--secret` (0.10) | `text (repeatable)` |  | A secret stored on the service, by name, for the run's agent (repeatable) |
-| `--model-key` (0.10) | `text (repeatable)` |  | Your own provider key for this run only, as KIND=SOURCE: KIND is anthropic, deepseek, kimi, zai or mimo; SOURCE is file:PATH, env:VAR or - (stdin), never the key itself. The service keeps it until the run ends and the sandbox never sees it (repeatable: keys of one kind are tried in turn) |
-| `--endpoint` (0.10) | `text` |  | Your own model endpoint for this run only: a CLIProxyAPI you run, or any Anthropic-compatible https URL |
-| `--endpoint-key` (0.10) | `text` |  | Where --endpoint's key is: file:PATH, env:VAR or - (stdin) |
-| `--max-cost-usd` (0.10) | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
-| `--wait` (0.10) | flag |  | Wait for the run to finish |
-| `--timeout` (0.10) | `float range` |  | Stop waiting after this many seconds (the run goes on) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--version` | `text` |  | The hub version to run, e.g. PKG-TERMINALBENCH-2-0 Required. |
+| `--agent`, `-a` | `text` | `oracle` | The agent (default: oracle, the reference solution) |
+| `--model`, `-m` | `text` |  | The agent's model |
+| `--n-tasks`, `-n` | `integer range` |  | Run at most N of the version's tasks |
+| `--include`, `-i` | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
+| `--trials` | `integer range` | `1` | Trials per task |
+| `--concurrency`, `-j` | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
+| `--name` | `text` |  | A name for the run |
+| `--max-sandbox-seconds` | `integer range` |  | Stop the run past this much sandbox time |
+| `--secret` | `text (repeatable)` |  | A secret stored on the service, by name, for the run's agent (repeatable) |
+| `--model-key` | `text (repeatable)` |  | Your own provider key for this run only, as KIND=SOURCE: KIND is anthropic, deepseek, kimi, zai or mimo; SOURCE is file:PATH, env:VAR or - (stdin), never the key itself. The service keeps it until the run ends and the sandbox never sees it (repeatable: keys of one kind are tried in turn) |
+| `--endpoint` | `text` |  | Your own model endpoint for this run only: a CLIProxyAPI you run, or any Anthropic-compatible https URL |
+| `--endpoint-key` | `text` |  | Where --endpoint's key is: file:PATH, env:VAR or - (stdin) |
+| `--max-cost-usd` | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
+| `--wait` | flag |  | Wait for the run to finish |
+| `--timeout` | `float range` |  | Stop waiting after this many seconds (the run goes on) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted estimate (0.10)
+## bench hosted estimate
 
 Ask what a run would likely take and whether it fits, without starting it (JSON).
 
@@ -2607,19 +2616,19 @@ bench hosted estimate [OPTIONS] VERSION
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--agent`, `-a` (0.10) | `text` | `oracle` | The agent (default: oracle, the reference solution) |
-| `--model`, `-m` (0.10) | `text` |  | The agent's model |
-| `--n-tasks`, `-n` (0.10) | `integer range` |  | Run at most N of the version's tasks |
-| `--include`, `-i` (0.10) | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
-| `--trials` (0.10) | `integer range` | `1` | Trials per task |
-| `--concurrency`, `-j` (0.10) | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
-| `--max-sandbox-seconds` (0.10) | `integer range` |  | Stop the run past this much sandbox time |
-| `--max-cost-usd` (0.10) | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer (the only output) |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--agent`, `-a` | `text` | `oracle` | The agent (default: oracle, the reference solution) |
+| `--model`, `-m` | `text` |  | The agent's model |
+| `--n-tasks`, `-n` | `integer range` |  | Run at most N of the version's tasks |
+| `--include`, `-i` | `text (repeatable)` |  | Only these tasks, by name (comma-separated or repeated) |
+| `--trials` | `integer range` | `1` | Trials per task |
+| `--concurrency`, `-j` | `integer range` | `1` | Trials at a time (the service may lower it to fit its sandbox cap) |
+| `--max-sandbox-seconds` | `integer range` |  | Stop the run past this much sandbox time |
+| `--max-cost-usd` | `float range` |  | The run's model budget: the service refuses its model calls past it (its own count) |
+| `--json` | flag |  | Print the service's JSON answer (the only output) |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted status (0.10)
+## bench hosted status
 
 Show a run's status, its trials so far and its mean reward.
 
@@ -2635,11 +2644,11 @@ bench hosted status [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted wait (0.10)
+## bench hosted wait
 
 Wait for a run to finish; exits 1 when it failed or was cancelled.
 
@@ -2655,12 +2664,12 @@ bench hosted wait [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--timeout` (0.10) | `float range` |  | Stop waiting after this many seconds (the run goes on) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--timeout` | `float range` |  | Stop waiting after this many seconds (the run goes on) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted results (0.10)
+## bench hosted results
 
 Show a finished run's rewards: the summary, each reward key, and each trial.
 
@@ -2676,11 +2685,11 @@ bench hosted results [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted trajectories (0.10)
+## bench hosted trajectories
 
 Save a run's trajectories, one JSON document per line, to a file.
 
@@ -2696,12 +2705,12 @@ bench hosted trajectories [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--output`, `-o` (0.10) | `path` |  | The file to write the trajectories to Required. |
-| `--format` (0.10) | `text` | `atif` | atif (one ATIF document per line) or messages |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--output`, `-o` | `path` |  | The file to write the trajectories to Required. |
+| `--format` | `text` | `atif` | atif (one ATIF document per line) or messages |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted download (0.10)
+## bench hosted download
 
 Save a run's trajectories to a file: `bench hosted trajectories`.
 
@@ -2717,12 +2726,12 @@ bench hosted download [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--output`, `-o` (0.10) | `path` |  | The file to write the trajectories to Required. |
-| `--format` (0.10) | `text` | `atif` | atif (one ATIF document per line) or messages |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--output`, `-o` | `path` |  | The file to write the trajectories to Required. |
+| `--format` | `text` | `atif` | atif (one ATIF document per line) or messages |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted events (0.10)
+## bench hosted events
 
 Show what happened to a run, event by event.
 
@@ -2738,11 +2747,11 @@ bench hosted events [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted logs (0.10)
+## bench hosted logs
 
 Print a run's log.
 
@@ -2758,11 +2767,11 @@ bench hosted logs [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--tail` (0.10) | `integer range` |  | Only the last N characters |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--tail` | `integer range` |  | Only the last N characters |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted cancel (0.10)
+## bench hosted cancel
 
 Ask the service to stop a run.
 
@@ -2778,11 +2787,11 @@ bench hosted cancel [OPTIONS] RUN_ID
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted secret (0.10)
+## bench hosted secret
 
 Your workspace's own model keys on the service: a provider key, or an endpoint (a CLIProxyAPI you run) with its key. Runs name them with --secret; the service's key proxy uses them and the sandbox never sees them. Values are read from a file, a variable or stdin, never the command line.
 
@@ -2792,12 +2801,12 @@ bench hosted secret [OPTIONS] COMMAND [ARGS]...
 
 | Command | What it does |
 |---|---|
-| [`set`](#bench-hosted-secret-set-010) (0.10) | Store a provider key for your runs (name it in a run with --secret NAME). |
-| [`endpoint`](#bench-hosted-secret-endpoint-010) (0.10) | Store your own model endpoint with its key; the service sends a stored endpoint only the key stored with it. |
-| [`list`](#bench-hosted-secret-list-010) (0.10) | Your workspace's stored keys: names, kinds and hints, never values. |
-| [`rm`](#bench-hosted-secret-rm-010) (0.10) | Delete a stored key (an account key deletes what account keys stored). |
+| [`set`](#bench-hosted-secret-set) | Store a provider key for your runs (name it in a run with --secret NAME). |
+| [`endpoint`](#bench-hosted-secret-endpoint) | Store your own model endpoint with its key; the service sends a stored endpoint only the key stored with it. |
+| [`list`](#bench-hosted-secret-list) | Your workspace's stored keys: names, kinds and hints, never values. |
+| [`rm`](#bench-hosted-secret-rm) | Delete a stored key (an account key deletes what account keys stored). |
 
-## bench hosted secret set (0.10)
+## bench hosted secret set
 
 Store a provider key for your runs (name it in a run with --secret NAME).
 
@@ -2813,13 +2822,13 @@ bench hosted secret set [OPTIONS] NAME
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--kind` (0.10) | `text` |  | anthropic, deepseek, kimi, zai or mimo Required. |
-| `--from` (0.10) | `text` | `-` | Where the value is: file:PATH, env:VAR or - (stdin, the default) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--kind` | `text` |  | anthropic, deepseek, kimi, zai or mimo Required. |
+| `--from` | `text` | `-` | Where the value is: file:PATH, env:VAR or - (stdin, the default) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted secret endpoint (0.10)
+## bench hosted secret endpoint
 
 Store your own model endpoint with its key; the service sends a stored endpoint only the key stored with it.
 
@@ -2835,13 +2844,13 @@ bench hosted secret endpoint [OPTIONS] NAME
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--url` (0.10) | `text` |  | The endpoint, https (a CLIProxyAPI or any Anthropic-compatible URL) Required. |
-| `--from` (0.10) | `text` | `-` | Where the value is: file:PATH, env:VAR or - (stdin, the default) |
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--url` | `text` |  | The endpoint, https (a CLIProxyAPI or any Anthropic-compatible URL) Required. |
+| `--from` | `text` | `-` | Where the value is: file:PATH, env:VAR or - (stdin, the default) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted secret list (0.10)
+## bench hosted secret list
 
 Your workspace's stored keys: names, kinds and hints, never values.
 
@@ -2853,11 +2862,11 @@ bench hosted secret list [OPTIONS]
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
-## bench hosted secret rm (0.10)
+## bench hosted secret rm
 
 Delete a stored key (an account key deletes what account keys stored).
 
@@ -2873,9 +2882,9 @@ bench hosted secret rm [OPTIONS] NAME
 
 | Option | Type | Default | Help |
 |---|---|---|---|
-| `--json` (0.10) | flag |  | Print the service's JSON answer |
-| `--hub` (0.10) | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
-| `--key-file` (0.10) | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
+| `--json` | flag |  | Print the service's JSON answer |
+| `--hub` | `text` |  | The hosted service's address (default: $BENCHFLOW_HOSTED_URL) |
+| `--key-file` | `path` |  | A file holding the key, mode 600 (default: $BENCHFLOW_HUB_KEY, then ~/.config/benchflow/hub-key) |
 
 ## bench daemon
 
@@ -2934,8 +2943,8 @@ bench sandbox [OPTIONS] COMMAND [ARGS]...
 |---|---|
 | [`create`](#bench-sandbox-create) | Create an environment from a task directory (does not start it). |
 | [`list`](#bench-sandbox-list) | List active Daytona sandboxes (kept Docker sandboxes: their trial folders hold kept-sandbox.json). |
-| [`attach`](#bench-sandbox-attach-010) (0.10) | Open a root shell in a kept sandbox; with a command after --, run it there and exit with its status. |
-| [`release`](#bench-sandbox-release-010) (0.10) | Delete a sandbox kept with --keep-sandbox. |
+| [`attach`](#bench-sandbox-attach) | Open a root shell in a kept sandbox; with a command after --, run it there and exit with its status. |
+| [`release`](#bench-sandbox-release) | Delete a sandbox kept with --keep-sandbox. |
 | [`cleanup`](#bench-sandbox-cleanup) | Clean up orphaned sandboxes and stale shared runtimes. |
 
 ## bench sandbox create
@@ -2971,7 +2980,7 @@ bench sandbox list [OPTIONS]
 | `--all` | flag |  | Every sandbox on the account, not only BENCHFLOW_DAYTONA_OWNER's |
 | `--json` | flag |  | Print the sandboxes as JSON |
 
-## bench sandbox attach (0.10)
+## bench sandbox attach
 
 Open a root shell in a kept sandbox; with a command after --, run it there and exit with its status.
 
@@ -2983,7 +2992,7 @@ bench sandbox attach [OPTIONS] TRIAL
 |---|---|---|---|
 | `TRIAL` | `path` | yes | The trial folder of a run with --keep-sandbox, or its kept-sandbox.json |
 
-## bench sandbox release (0.10)
+## bench sandbox release
 
 Delete a sandbox kept with --keep-sandbox.
 
@@ -3023,7 +3032,7 @@ bench sandbox cleanup [OPTIONS]
 | `bench agent create` | Scaffold benchmarks/&lt;name&gt;/ for a new benchmark adoption (deprecated alias). |
 | `bench agent run` | Drive the conversion workflow by launching the host codex CLI (deprecated alias). |
 | `bench agent verify` | Run the parity gate for an adopted benchmark; emit a verdict (deprecated alias). |
-| `bench agent validate` (0.10) | Check an agent manifest against the contract, without Docker: its contract_version, every key and its type, with the line of each problem. |
+| `bench agent validate` | Check an agent manifest against the contract, without Docker: its contract_version, every key and its type, with the line of each problem. |
 | `bench hub env` | Alias of `bench hub`: use `bench hub list/show/inspect`. |
 | `bench hub env list` | List a hub's datasets or environments (benchflow or primeintellect). |
 | `bench hub env show` | Show a dataset's tasks, or a hosted environment's metadata. |
@@ -3031,7 +3040,7 @@ bench sandbox cleanup [OPTIONS]
 | `bench embodied` | Embodied rollouts (robots and simulators): reports, evidence checks, export, specs. |
 | `bench embodied report` | Per task: rewards by seed, mean, std, pass@k and reset reproducibility. |
 | `bench embodied export` | Write every trial's per-step transitions and episode index (steps.jsonl, episodes.jsonl). |
-| `bench embodied verify` (0.10) | Check each trial's files against its verdict now: record hashes, video copies, reward vs the record. |
+| `bench embodied verify` | Check each trial's files against its verdict now: record hashes, video copies, reward vs the record. |
 | `bench embodied check-spec` | Validate an embodiment spec. |
 | `bench embodied robo-path` | Print the path of the agent-side `robo` script (standard library only). |
 | `bench continue` | Resume a previous unfinished (timed-out) OpenHands run to completion. (DEPRECATED) |

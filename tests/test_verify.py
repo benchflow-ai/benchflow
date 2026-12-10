@@ -797,7 +797,7 @@ class TestJobRunLogs:
         assert summary["errored"] == summary["error"] == 1
 
     @pytest.mark.asyncio
-    async def test_verifier_error_takes_precedence_over_agent_error_in_counts(
+    async def test_agent_error_takes_precedence_in_summary_score_counts(
         self, job_factory
     ):
         job, _ = job_factory(n_tasks=1)
@@ -810,8 +810,9 @@ class TestJobRunLogs:
         )
         await job.run()
         summary = json.loads((job._jobs_dir / "summary.json").read_text())
-        assert summary["errored"] == 0
-        assert summary["verifier_errored"] == 1
+        assert summary["errored"] == 1
+        assert summary["verifier_errored"] == 0
+        assert summary["verifier_error_categories"]
 
 
 # EvaluationResult invariant

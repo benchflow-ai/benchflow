@@ -1729,6 +1729,10 @@ def run_rollout_plan_gate(
             getattr(cfg, "allow_cloud_credential_file", False),
             where="allow_cloud_credential_file",
         ),
+        allow_task_processes_with_credentials=literal_grant(
+            getattr(cfg, "allow_task_processes_with_credentials", False),
+            where="allow_task_processes_with_credentials",
+        ),
         # A continuation's names are its live model's: continue_run checks them.
         scoped_credentials=()
         if (getattr(cfg, "source_provenance", None) or {}).get("kind")
@@ -2621,6 +2625,7 @@ class Rollout:
             or cfg.base_image_override
             or task_skill_policy.needs_task_copy
         ):
+            from benchflow.task.build_modes import apply_build_modes
             from benchflow.task.compose_env import host_access_allowed
             from benchflow.task.env import TaskEnvNotAllowedError
             from benchflow.task.staging import StagingRefused, copy_tree
@@ -2642,6 +2647,9 @@ class Rollout:
                 ) from None
             effective_task_path = tmp / cfg.task_path.name
             self._task_tmp = tmp
+            apply_build_modes(
+                cfg.task_path / "environment", effective_task_path / "environment"
+            )
             if task_skill_policy.strip_bundled_dir_from_copy:
                 strip_task_bundled_skills(effective_task_path)
 
@@ -3372,22 +3380,34 @@ class Rollout:
     def _record_layers(self) -> None:
         """Write the trial's ``layers`` record into its config.json.
 
-        config.json is written before the sandbox exists; the layer's key and
+        config.json is written before the sandbox exists; the layer's digest and
         whether it was a hit, a miss, fresh or unsupported are known after
         start() and after install_agent().
         """
-        records = {k: dict(v) for k, v in self._layer_records.items()}
+        from benchflow.sandbox.env_layers import layer_artifact_record
+
+        records = {
+            kind: layer_artifact_record(record)
+            for kind, record in self._layer_records.items()
+        }
         sandbox_records = getattr(self._env, "layer_records", None)
         if isinstance(sandbox_records, dict):
             for kind, record in sandbox_records.items():
                 if isinstance(record, dict):
-                    records[kind] = {**record, **records.get(kind, {})}
+                    records[kind] = {
+                        **layer_artifact_record(record),
+                        **records.get(kind, {}),
+                    }
         # How the sandbox started its containers: the direct Docker path, or
         # Compose and why (PERF-E).
         direct = getattr(self._env, "direct_docker_record", None)
         if not isinstance(direct, dict):
             direct = None
-        if not (records or direct) or self._rollout_dir is None:
+        # Whether the daemon sees this machine's files (docker-locality.json).
+        locality = getattr(self._env, "docker_locality_record", None)
+        if not isinstance(locality, dict):
+            locality = None
+        if not (records or direct or locality) or self._rollout_dir is None:
             return
         path = self._rollout_dir / "config.json"
         try:
@@ -3400,6 +3420,8 @@ class Rollout:
             data["layers"] = records
         if direct:
             data["direct_docker"] = dict(direct)
+        if locality:
+            data["docker_locality"] = dict(locality)
         from benchflow.review.persistence import write_json_atomic
 
         write_json_atomic(path, data)
@@ -4010,6 +4032,8 @@ class Rollout:
         """Connect the run's harness: the ACP adapter, or the agent's own CLI."""
         if self._config.harness == HARNESS_NATIVE:
             return await self._planes.connect_native(**kwargs)
+        if self._config.skip_agent_install:
+            kwargs["skip_agent_install"] = True
         with timing_spans.span(timing_spans.ACP_CONNECT, into=self._timing):
             return await self._planes.connect_acp(**kwargs)
 
@@ -5056,7 +5080,8 @@ class Rollout:
 
         try:
             oc.refuse_cloud_credential_file(entries, task_name=name, allowed=allowed)
-        except oc.CloudCredentialFileRefused:
+            oc.refuse_file_secret_staging(entries, task_name=name, allowed=beside)
+        except (oc.CloudCredentialFileRefused, oc.SecretsFileStagingRefused):
             self._operator_credentials = kept(refused=True)
             raise
         line = oc.warning(name, entries, granted, quiet_main=unlisted)
@@ -6238,7 +6263,11 @@ class Rollout:
         cancellation before the verifier's own run deletes the verifier
         sandbox once and keeps the trial's error as it would be without it.
         """
-        from benchflow.rollout._separate_verifier import OVERLAP, VerifierSandboxRun
+        from benchflow.rollout._separate_verifier import (
+            OVERLAP,
+            RECORD_NOTE,
+            VerifierSandboxRun,
+        )
 
         # The sandbox the warm-up started as the agent's turn began, if any.
         run = getattr(self, "_verifier_warmup", None) or VerifierSandboxRun(
@@ -6280,7 +6309,7 @@ class Rollout:
                     reason = run.record.get("custody", {}).get("agent_stop_error")
                     error = (
                         "separate verifier not started: agent sandbox release "
-                        f"was not confirmed: {reason or 'stop did not complete'}"
+                        f"was not confirmed: {reason or 'stop did not complete'} {RECORD_NOTE}"
                     )
                     run.record["error"] = error
                     await run.discard(cancelled=False)

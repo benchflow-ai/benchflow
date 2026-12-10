@@ -184,7 +184,7 @@ async def test_loader_env_skips_layer_and_installs_fresh(
         if variable is None:
             assert records[1]["status"] == "miss", records
             assert records[2]["status"] == "hit", records
-            assert records[1]["key"] == records[2]["key"]
+            assert records[1]["digest"] == records[2]["digest"]
     finally:
         for image in dict.fromkeys(reversed(images)):
             subprocess.run(
@@ -335,7 +335,7 @@ async def test_main_starts_from_the_trials_tag_on_the_layer(tmp_path, monkeypatc
     assert "docker-compose-build.yaml" not in files
     assert env["PREBUILT_IMAGE_NAME"] == call["alias"]
     assert sandbox.layer_records[AGENT]["status"] == "hit"
-    assert sandbox.layer_records[AGENT]["key"] == KEY
+    assert sandbox.layer_records[AGENT]["digest"] == f"sha256:{KEY}"
 
     await sandbox.stop(delete=True)
     removed = rig.removed()

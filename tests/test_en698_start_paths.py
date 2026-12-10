@@ -61,6 +61,10 @@ NOT_A_SANDBOX_START = {
     ): "agent process",
     ("native_harness/client.py", "NativeCLIClient.prompt", "process"): "agent process",
     ("sandbox/docker.py", "DockerSandbox.egress_container_start", "box"): "helper",
+    ("providers/litellm_runtime.py", "_start_host_litellm", "forwarder"): (
+        "pinned proxy relay that joins the already-started trial network namespace; "
+        "it runs no task code"
+    ),
     ("sandbox/docker.py", "DockerSandbox.bfx_session", "serve"): "bfx serve",
     ("sandbox/docker.py", "DockerSandbox._start_exec_channel", "channel"): "exec",
     # Host-side proxies, watchdogs and budget guards.

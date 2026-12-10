@@ -237,6 +237,10 @@ async def test_dind_resolves_every_ancestor_before_checking(
                     return "/tmp/task/work"
                 return path.replace("/tmp/task/alias/exit", "/tmp/task/other")
 
+            if shlex.split(command)[3] == "realpath":
+                answer = "".join(f"{resolve(p)}\n" for p in paths)
+                answer += f"complete {len(paths)}\n"
+                return SimpleNamespace(return_code=0, stdout=answer)
             return SimpleNamespace(return_code=0, stdout="\n".join(map(resolve, paths)))
         return SimpleNamespace(return_code=0, stdout="x$$y")
 

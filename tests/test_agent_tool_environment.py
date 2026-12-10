@@ -203,8 +203,8 @@ def test_agent_tool_environment(task_image, agent, mode, tmp_path, monkeypatch):
         trial = run.trial(task.name)
         config = h.read_json(trial / "config.json")
         layer = config.get("layers", {}).get("agent")
-        if layer and layer.get("key") and layer.get("status") in {"hit", "miss"}:
-            keys.add(layer["key"])
+        if layer and layer.get("digest") and layer.get("status") in {"hit", "miss"}:
+            keys.add(layer["digest"].removeprefix("sha256:"))
         result = h.read_json(trial / "result.json")
         assert result.get("error") is None, (result, run.output[-6000:])
         assert run.returncode == 0, run.output[-6000:]
@@ -246,4 +246,4 @@ def test_agent_tool_environment(task_image, agent, mode, tmp_path, monkeypatch):
     if mode == "cached":
         assert [layer["status"] for layer in layers] == ["miss", "hit"], layers
         assert all(layer["install"] == "from layer" for layer in layers), layers
-        assert layers[0]["key"] == layers[1]["key"], layers
+        assert layers[0]["digest"] == layers[1]["digest"], layers

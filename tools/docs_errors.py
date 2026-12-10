@@ -1065,9 +1065,11 @@ def _baselines() -> tuple[dict, dict] | None:
     paths = baseline_paths()
     if not all(path.exists() for path in paths.values()):
         return None
-    return tuple(
-        json.loads(path.read_text(encoding="utf-8")) for path in paths.values()
+    # With no candidate newer than the release, both are the release's.
+    release, pre_release = (
+        json.loads(paths[v].read_text(encoding="utf-8")) for v in _releases()
     )
+    return release, pre_release
 
 
 def _since(section: str, text: str) -> str:
@@ -1101,11 +1103,13 @@ def render(fixes: _Fixes | None = None) -> str:
         "[When a trial fails](../evaluate/failed-trials.md).",
         "",
         "These messages come from BenchFlow's source on the 0.10 line. A message "
-        f"{release} doesn't print has `(0.10)` after it"
+        f"{release} doesn't print has "
         + (
-            "."
+            "`(0.10)` after it."
             if _releasing()
-            else f" when {pre_release} prints it, or `(unreleased)` when no release does yet."
+            else f"`(0.10)` after it when {pre_release} prints it, or `(unreleased)` when no release does yet."
+            if pre_release != release
+            else "`(unreleased)` after it."
         ),
         "",
         "<!-- This page is generated from the code by tools/docs_errors.py, so it lists what this "

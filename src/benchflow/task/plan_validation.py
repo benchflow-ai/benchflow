@@ -172,6 +172,7 @@ def validate_task_plan(
     usage_tracking: UsageTrackingConfig | str | None = None,
     integrity: str | None = None,
     allow_cloud_credential_file: bool = False,
+    allow_task_processes_with_credentials: bool = False,
     scoped_credentials: tuple[str, ...] = (),
 ) -> dict[str, object] | None:
     """Refuse a task this run cannot honor, without creating a sandbox.
@@ -354,17 +355,19 @@ def validate_task_plan(
     if not is_scripted_agent(agent) and agent != "task-runtime":
         from benchflow.agents import operator_credentials
 
-        operator_credentials.refuse_cloud_credential_file(
-            operator_credentials.in_sandbox(
-                agent,
-                model,
-                dict(agent_env or {}),
-                proxy_in_sandbox=operator_credentials.proxy_in_sandbox(
-                    sandbox, force_sandbox_local=sandbox_local
-                ),
+        entries = operator_credentials.in_sandbox(
+            agent,
+            model,
+            dict(agent_env or {}),
+            proxy_in_sandbox=operator_credentials.proxy_in_sandbox(
+                sandbox, force_sandbox_local=sandbox_local
             ),
-            task_name=task.name,
-            allowed=allow_cloud_credential_file,
+        )
+        operator_credentials.refuse_cloud_credential_file(
+            entries, task_name=task.name, allowed=allow_cloud_credential_file
+        )
+        operator_credentials.refuse_file_secret_staging(
+            entries, task_name=task.name, allowed=allow_task_processes_with_credentials
         )
         operator_credentials.refuse_unscopable(
             scoped_credentials,

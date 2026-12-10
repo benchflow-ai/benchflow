@@ -25,11 +25,13 @@ A task's Compose project is checked once and launched as checked, on the backend
   (:func:`compose_process_env`: PATH and HOME of the operator's, the
   variables named with ``--allow-task-env``, the task's values, BenchFlow's
   own) and a docker client configuration without the operator's proxies
-  (:func:`hermetic_docker_config`). Where the daemon is goes on the command
-  line (:func:`docker_connection_args`).
+  (:func:`hermetic_docker_config`); the task's files see private stand-ins
+  for PATH and HOME (:func:`_resolution_env`). Where the daemon is goes on
+  the command line (:func:`docker_connection_args`).
 * The resolved project, its ``$$`` escaping undone, is checked for what
   reaches this machine (:class:`_ProjectCheck`): bind and volume sources,
-  bind-backed and reused volumes, build contexts and Dockerfiles, secret and
+  bind-backed and reused volumes, build contexts (any outside the task's
+  folder, whatever Dockerfile builds from it) and Dockerfiles, secret and
   config files, and the service settings that hand a container this machine.
   No writable mount may contain another launch source's directory entry or
   an ancestor, including through aliases and bind-backed volume subpaths:
@@ -61,6 +63,7 @@ import contextlib
 import contextvars
 import hashlib
 import json
+import logging
 import os
 import posixpath
 import re
@@ -72,16 +75,18 @@ import sys
 import tempfile
 import threading
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from benchflow.sandbox._compose import (
     DIND_ENVIRONMENT_DIR,
     DIND_LOGS_DIR,
     DIND_TASK_DIR,
 )
-from benchflow.task.env import TaskEnvRequest, allowed_task_env
+from benchflow.task.env import ALLOW_TASK_ENV_FLAG, TaskEnvRequest, allowed_task_env
+
+logger = logging.getLogger(__name__)
 
 COMPOSE_FILE = "docker-compose.yaml"
 PRE_COMPOSE_HOOK = "benchflow-pre-compose.sh"
@@ -105,6 +110,21 @@ _HOST_REMEDY = (
     "benchflow-pre-compose.sh runs on this "
     f"machine as you: edit the task, or set {ALLOW_HOST_ACCESS_VAR}=1 if you "
     "trust it with this machine"
+)
+
+_BUILD_CONTEXT_REMEDY = (
+    "A build sends every file under its context to the Docker daemon, "
+    "whatever its Dockerfile copies, so a task's build context must be in the "
+    "task's folder: move it there, or let this task read that folder by "
+    "naming a variable that holds its absolute path (--allow-task-env NAME), "
+    f"or set {ALLOW_HOST_ACCESS_VAR}=1 if you trust the task with this machine"
+)
+
+_VM_BUILD_CONTEXT_REMEDY = (
+    "A build sends every file under its context to the Docker daemon, "
+    "whatever its Dockerfile copies, so a task's build context must be in the "
+    "uploaded task folder: move it there, or set "
+    f"{ALLOW_HOST_ACCESS_VAR}=1 if you trust the task with the sandbox's VM"
 )
 
 _BENCHFLOW_REMEDY = (
@@ -431,33 +451,82 @@ def docker_connection_args(environ: Mapping[str, str] | None = None) -> list[str
     return args
 
 
-def daemon_filesystem_local(environ: Mapping[str, str], args: Iterable[str]) -> bool:
-    """Only the implicit native daemon can use this process's filesystem proof.
+class DaemonLocality(NamedTuple):
+    """Whether a Docker connection's daemon sees this machine's files, why,
+    and for which daemon."""
 
-    Endpoints and contexts (including the saved context) can name another
-    filesystem. Do not infer locality from a URL spelling or a context name.
-    Unknown global flags also fail closed (S1-CONF-8 at 6dfad9e5).
+    reason: str
+    #: The explicit Unix socket and its listening daemon the reason holds
+    #: for (``_docker_locality.identity``); None for any other connection.
+    identity: tuple[int, ...] | None = None
+
+    @property
+    def local(self) -> bool:
+        return self.reason in ("implicit-native", "proved")
+
+    @property
+    def settled(self) -> bool:
+        """False when the probe could not finish: the next use tries again."""
+        return self.reason not in ("probe-failed", "socket-changed")
+
+
+def daemon_locality(environ: Mapping[str, str], args: Iterable[str]) -> DaemonLocality:
+    """Classify the connection without treating a socket spelling as proof.
+
+    The implicit native daemon is local. An explicit ``unix://`` socket is
+    local only when proved (``_docker_locality.prove``), and every call
+    checks the socket and its daemon again by identity. Endpoints and
+    contexts (including the saved context) can name another filesystem, and
+    unknown global flags fail closed (S1-CONF-8 at 6dfad9e5).
     """
-    if sys.platform != "linux" or any(
-        environ.get(key) for key in ("DOCKER_HOST", "DOCKER_CONTEXT")
-    ):
-        return False
+    if sys.platform != "linux" or environ.get("DOCKER_CONTEXT"):
+        return DaemonLocality("unproved-endpoint")
     config = operator_docker_config_dir(environ)
+    host = None
     flags = iter(args)
     for flag in flags:
-        if flag != "--config":
-            return False
-        folder = next(flags, None)
-        if folder is None:
-            return False
-        config = Path(folder)
+        value = next(flags, None)
+        if not value:
+            return DaemonLocality("unproved-endpoint")
+        if flag == "--config":
+            config = Path(value)
+        elif flag in ("-H", "--host") and host is None:
+            host = value
+        else:
+            return DaemonLocality("unproved-endpoint")
     try:
         data = json.loads((config / "config.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return True
+        data = {}
     except (OSError, ValueError):
-        return False
-    return isinstance(data, dict) and not data.get("currentContext")
+        return DaemonLocality("unproved-endpoint")
+    if not isinstance(data, dict) or data.get("currentContext"):
+        return DaemonLocality("unproved-endpoint")
+    if host is None:
+        if environ.get("DOCKER_HOST"):
+            return DaemonLocality("unproved-endpoint")
+        return DaemonLocality("implicit-native")
+    if not host.startswith("unix:///"):
+        return DaemonLocality("unproved-endpoint")
+    from benchflow.sandbox import _docker_locality
+
+    return DaemonLocality(*_docker_locality.prove(host.removeprefix("unix://")))
+
+
+def daemon_filesystem_local(environ: Mapping[str, str], args: Iterable[str]) -> bool:
+    """Whether the native daemon or a proved Unix socket sees our files."""
+    return daemon_locality(environ, args).local
+
+
+def _socket_identity(environ: Mapping[str, str]) -> tuple[int, ...] | str | None:
+    """The explicit Unix socket ``DOCKER_HOST`` names and its daemon as they
+    are now (no container), for keys that a swapped socket must change."""
+    host = environ.get("DOCKER_HOST") or ""
+    if not host.startswith("unix:///"):
+        return None
+    from benchflow.sandbox import _docker_locality
+
+    return _docker_locality.identity(host.removeprefix("unix://"))
 
 
 #: The keys of the operator's docker ``config.json`` that the client
@@ -646,10 +715,12 @@ def _remote(value: str) -> bool:
     return "://" in value or value.startswith(("git@", "github.com/"))
 
 
-def _host_refusal(field_name: str, what: str) -> TaskEnvRequest:
-    return TaskEnvRequest(
-        field_name, "", None, f"{field_name} {what}", remedy=_host_remedy()
-    )
+def _host_refusal(
+    field_name: str, what: str, remedy: str | None = None
+) -> TaskEnvRequest:
+    if remedy is None or host_access_refused_on_cloud():
+        remedy = _host_remedy()
+    return TaskEnvRequest(field_name, "", None, f"{field_name} {what}", remedy=remedy)
 
 
 # Running `docker compose config`
@@ -1023,6 +1094,18 @@ def _host_settings(
             yield f"gives {where} the host device {shown}"
         if service.get("device_cgroup_rules"):
             yield f"gives {where} device_cgroup_rules"
+        # Docker runs no task that asks for GPUs (Modal does): a request in
+        # the Compose file hands the container the machine's GPU devices
+        # and, under the NVIDIA runtime, its driver libraries.
+        if service.get("gpus"):
+            yield f"gives {where} the machine's GPUs (gpus)"
+        deploy = service.get("deploy")
+        resources = deploy.get("resources") if isinstance(deploy, dict) else None
+        reserved = (
+            resources.get("reservations") if isinstance(resources, dict) else None
+        )
+        if isinstance(reserved, dict) and reserved.get("devices"):
+            yield f"gives {where} the machine's devices (deploy reservations)"
         for source in _as_list(service.get("volumes_from")):
             if isinstance(source, str) and source.strip().startswith("container:"):
                 yield f"gives {where} the volumes of {source.strip()}"
@@ -1243,6 +1326,10 @@ class _ProjectCheck:
     #: refused. ``None`` (the VM's check): not checked.
     project: str | None = None
     machine: str = "this machine"
+    #: Daytona's DinD: Compose, and so every build context it reads, is in
+    #: the sandbox's VM. Elsewhere Compose reads a build context on this
+    #: machine, remote-docker included.
+    in_vm: bool = False
     field_name: str = f"environment/{COMPOSE_FILE}"
     #: The run stacks BenchFlow's kept-service freezer, whose
     #: ``writable-cgroups=true`` on main is BenchFlow's own.
@@ -1630,23 +1717,32 @@ class _ProjectCheck:
             dockerfile = posixpath.join(
                 self.place(context), str(build.get("dockerfile") or "Dockerfile")
             )
-            if not self.outside(context):
-                if not inline and self.outside(dockerfile):
-                    self.refuse(
-                        f"builds {where} with the Dockerfile {dockerfile}, "
-                        "outside the task's folder"
-                    )
-            elif inline or not self.outside(dockerfile):
-                # The build copies from this machine's folder with a
-                # Dockerfile the task wrote.
-                self.refuse(
-                    f"builds {where} from {context}, outside the task's "
-                    "folder, with a Dockerfile of the task's"
+            # Both are read before either is judged, so a resolver that
+            # collects the paths first (the VM's) is asked for each.
+            context_outside = self.outside(context)
+            dockerfile_outside = not inline and self.outside(dockerfile)
+            if context_outside:
+                # Compose sends the whole context to the daemon, whatever
+                # the Dockerfile (the task's, an inline one, or one already
+                # in that folder) then copies into the image.
+                machine = "the sandbox's VM" if self.in_vm else "this machine"
+                read = (
+                    "an inline Dockerfile" if inline else f"the Dockerfile {dockerfile}"
                 )
-            elif not self.within(dockerfile, (self.resolve(self.place(context)),)):
+                self.refused.append(
+                    _host_refusal(
+                        self.field_name,
+                        f"builds {where} from {context}, a folder of {machine} "
+                        f"outside the task's folder, with {read}",
+                        _VM_BUILD_CONTEXT_REMEDY
+                        if self.in_vm
+                        else _BUILD_CONTEXT_REMEDY,
+                    )
+                )
+            elif dockerfile_outside:
                 self.refuse(
-                    f"builds {where} from {context}, outside the task's "
-                    f"folder, with the Dockerfile {dockerfile} from elsewhere"
+                    f"builds {where} with the Dockerfile {dockerfile}, "
+                    "outside the task's folder"
                 )
         contexts = build.get("additional_contexts")
         if isinstance(contexts, dict):
@@ -2138,6 +2234,200 @@ def _environment_sources(
     return None
 
 
+def _stage_build_contexts(printed: dict, staged: Any) -> None:
+    """Give sibling build contexts portable modes without changing bind sources."""
+    from benchflow.task.build_modes import apply_build_modes
+    from benchflow.task.staging import copy_tree
+
+    mirror: Path | None = None
+    normalized: set[Path] = set()
+
+    def copy_context(value: str) -> Path | None:
+        nonlocal mirror
+        source = Path(decode_dollars(value))
+        if not source.is_relative_to(staged.task_dir):
+            return None
+        source = source.resolve()
+        if (
+            not source.is_relative_to(staged.task_dir)
+            or source.is_relative_to(staged.environment_dir)
+            or not source.is_dir()
+        ):
+            return None
+        # Keep the task layout: the Dockerfile or a context's .dockerignore
+        # can be a relative link to a sibling. Bind sources stay in the
+        # original snapshot, with their original permissions.
+        if mirror is None:
+            mirror = (
+                Path(tempfile.mkdtemp(prefix=".benchflow-build-", dir=staged.root))
+                / "task"
+            )
+            copy_tree(staged.task_dir, mirror, preserve_link_text=True)
+        relative = source.relative_to(staged.task_dir)
+        destination = mirror / relative
+        if source not in normalized:
+            apply_build_modes(staged.original_task_dir / relative, destination)
+            normalized.add(source)
+        return destination
+
+    for service in printed.get("services", {}).values():
+        build = service.get("build")
+        if not isinstance(build, dict):
+            continue
+        context = build.get("context")
+        if isinstance(context, str) and (copy := copy_context(context)) is not None:
+            # Relative Dockerfiles still refer to their checked paths, even
+            # when the original context was an alias or the file is external.
+            dockerfile = build.get("dockerfile")
+            if isinstance(dockerfile, str):
+                build["dockerfile"] = str(Path(context) / dockerfile)
+            build["context"] = str(copy).replace("$", "$$")
+        # Compose config prints list and map inputs as a name-to-context map.
+        for name, value in (build.get("additional_contexts") or {}).items():
+            if (copy := copy_context(value)) is not None:
+                build["additional_contexts"][name] = str(copy).replace("$", "$$")
+
+
+def _program(name: str, search: str) -> str | None:
+    """Where *name* is on the PATH *search*, as exec would find it."""
+    for folder in search.split(os.pathsep):
+        found = os.path.join(folder or ".", name)
+        if os.path.isfile(found) and os.access(found, os.X_OK):
+            return found
+    return None
+
+
+def _resolution_env(
+    env: Mapping[str, str], staged: Any, names: frozenset[str]
+) -> tuple[dict[str, str], dict[str, str], str]:
+    """Compose's environment for resolving a task's files, the variable each
+    stand-in path stands for, and the docker CLI to resolve with.
+
+    Compose fills a task's ``${HOME}`` and ``${PATH}``, and copies HOME or
+    PATH into a container for an ``environment:`` entry with no value, from
+    its own environment, which holds this machine's: the docker CLI and the
+    credential helpers a launch runs need them. Resolving needs neither (the
+    client configuration is a flag, plugins are found through it, and
+    ``config`` reaches no daemon), so, unless the operator named the
+    variable, a task's files see an empty private folder as HOME and another
+    as PATH, the CLI is called by the path PATH gives it, and DOCKER_BUILDKIT
+    and DOCKER_DEFAULT_PLATFORM, which ``config`` does not read, are left out.
+    The launch reads the frozen project, where no reference to any of them is
+    left; its Compose still has the operator's DOCKER_DEFAULT_PLATFORM, which
+    it applies when it builds and creates each service with no platform.
+    """
+    resolve_env = dict(env)
+    stand_ins: dict[str, str] = {}
+    docker = "docker"
+    if os.name == "nt":
+        return resolve_env, stand_ins, docker
+    if "HOME" in env and "HOME" not in names:
+        home = str(staged.private_folder("compose-home"))
+        resolve_env["HOME"] = home
+        stand_ins[home] = "${HOME}"
+    for name in ("DOCKER_BUILDKIT", "DOCKER_DEFAULT_PLATFORM"):
+        if name not in names:
+            resolve_env.pop(name, None)
+    if "PATH" in env and "PATH" not in names:
+        docker = _program("docker", env["PATH"]) or docker
+        folder = str(staged.private_folder("compose-path"))
+        resolve_env["PATH"] = folder
+        stand_ins[folder] = "${PATH}"
+    return resolve_env, stand_ins, docker
+
+
+def _spelled(request: TaskEnvRequest, stand_ins: Mapping[str, str]) -> TaskEnvRequest:
+    """A refusal that names a stand-in path names the variable instead."""
+    text = request.shown or ""
+    for path, name in stand_ins.items():
+        text = text.replace(path, name)
+    if text == (request.shown or ""):
+        return request
+    return replace(request, shown=text)
+
+
+_STAND_INS_WARNED: set[tuple[str, str]] = set()
+
+
+_PLAIN_KEY = re.compile(r"[A-Za-z0-9_.-]{1,64}\Z")
+
+
+def _holds(value: Any, folder: str) -> bool:
+    if isinstance(value, dict):
+        return any(_holds(k, folder) or _holds(v, folder) for k, v in value.items())
+    if isinstance(value, list):
+        return any(_holds(item, folder) for item in value)
+    return isinstance(value, str) and folder in value
+
+
+def _shown_name(key: Any) -> str:
+    """A name a task chose, shown only when it is a plain name."""
+    key = str(key)
+    if key.startswith("x-"):
+        return "<extension>"
+    return key if _PLAIN_KEY.match(key) else "<name>"
+
+
+def _stand_in_fields(project: Any, folder: str) -> Iterator[str]:
+    """Where in a resolved project a value holds the stand-in *folder*, by
+    the schema's fields only: ``services.<service>.<field>`` for a service,
+    ``<section>.<name>`` for a top-level volume, network, secret or config,
+    else the top-level field. Nothing below a field is named, so no key or
+    value the task resolved is shown."""
+    if not isinstance(project, dict):
+        return
+    for section, value in project.items():
+        top = _shown_name(section)
+        if section == "services" and isinstance(value, dict):
+            for service, fields in value.items():
+                at = f"services.{_shown_name(service)}"
+                if not isinstance(fields, dict):
+                    if _holds(fields, folder):
+                        yield at
+                    continue
+                for field, item in fields.items():
+                    if _holds(field, folder) or _holds(item, folder):
+                        yield f"{at}.{_shown_name(field)}"
+        elif section in ("volumes", "networks", "secrets", "configs") and isinstance(
+            value, dict
+        ):
+            for name, item in value.items():
+                if _holds(name, folder) or _holds(item, folder):
+                    yield f"{top}.{_shown_name(name)}"
+        elif _holds(section, folder) or _holds(value, folder):
+            yield top
+
+
+def _warn_stand_ins(task: str, project: dict, stand_ins: Mapping[str, str]) -> None:
+    """Once per task: the fields that got a stand-in for HOME or PATH, which
+    a task written for a machine's own value would not expect."""
+    used: dict[str, list[str]] = {}
+    for folder, spelled in stand_ins.items():
+        fields = list(_stand_in_fields(project, folder))
+        if fields:
+            used[spelled.strip("${}")] = fields
+    if not used:
+        return
+    names = sorted(used)
+    fields = sorted({f for found in used.values() for f in found})
+    shown = ", ".join(fields[:3]) + (
+        f" and {len(fields) - 3} more" if len(fields) > 3 else ""
+    )
+    message = (
+        f"the task {task}'s environment/{COMPOSE_FILE} uses "
+        f"{' and '.join('${' + name + '}' for name in names)} ({shown}): "
+        f"BenchFlow does not give your {' or '.join(names)} to a task's files, "
+        "so there it is an empty private folder. Write a path inside the "
+        "container instead, or pass yours with "
+        f"{' '.join(f'{ALLOW_TASK_ENV_FLAG} {name}' for name in names)}"
+    )
+    key = (task, message)
+    if key in _STAND_INS_WARNED:
+        return
+    _STAND_INS_WARNED.add(key)
+    logger.warning("warning: %s", message)
+
+
 def freeze_compose(
     *,
     staged: Any,
@@ -2155,6 +2445,7 @@ def freeze_compose(
     map_paths: Callable[[str], str] | None = None,
     read_alias: tuple[str, Path] | None = None,
     agent_security: bool = False,
+    warn_stand_ins: bool = True,
 ) -> ComposeCheck:
     """Read, resolve, check and freeze a staged task's Compose project once
     .
@@ -2170,7 +2461,8 @@ def freeze_compose(
      no-new-privileges once, in place of any spelling the task gave it
      (:func:`~benchflow.sandbox._compose_runtime.with_no_new_privileges`):
      the launch of every start, recovery included, creates each service with
-     it, and no file stacked before the task's sets it.
+     it, and no file stacked before the task's sets it. With *warn_stand_ins*,
+     a project that got a stand-in for HOME or PATH is logged once per task.
     """
     from benchflow.task.compose_load import read_compose
 
@@ -2206,11 +2498,21 @@ def freeze_compose(
     ]
     for path in files:
         command += ["-f", str(path)]
-    resolved = _run_config(command, env)
+    resolve_env, stand_ins, docker = (
+        (dict(env), {}, "docker")
+        if host_access
+        else _resolution_env(env, staged, names)
+    )
+    resolve_command = [docker, *command[1:]]
+    resolved = _run_config(resolve_command, resolve_env)
     if resolved.error is not None or resolved.project is None:
         result.refused.append(_config_refusal(resolved.error))
         return result
     reads = sorted(resolved.variables)
+    if stand_ins and warn_stand_ins:
+        _warn_stand_ins(
+            Path(staged.original_task_dir).name, resolved.project, stand_ins
+        )
     # A task value Compose is not given (it steers a program Compose runs
     # here) that the files read: they get nothing. Say so up front.
     result.refused += [
@@ -2238,7 +2540,9 @@ def freeze_compose(
         for name in reads
         if name in transport and name not in names
     ]
-    given = resolved.environment | set(env)
+    # A name left out of the resolution (DOCKER_DEFAULT_PLATFORM, say) gets
+    # its default even though the run's own Compose has it.
+    given = resolved.environment | set(resolve_env)
     for name in reads:
         if name in given:
             continue
@@ -2270,18 +2574,24 @@ def freeze_compose(
         )
         return result
     if check is not None:
-        result.refused += check.check(project)
+        result.refused += [_spelled(r, stand_ins) for r in check.check(project)]
     if result.refused:
         return result
     result.project = project
     frozen_sources: dict[str, str] = {}
     error = _environment_sources(
-        printed, command, env, staged, frozen=frozen_sources if freeze else None
+        printed,
+        resolve_command,
+        resolve_env,
+        staged,
+        frozen=frozen_sources if freeze else None,
     )
     if error is not None:
         result.refused.append(_config_refusal(error))
     if result.refused or not freeze:
         return result
+    _stage_build_contexts(printed, staged)
+    result.project = decode_dollars(printed)
     if agent_security:
         from benchflow.sandbox._compose_runtime import with_no_new_privileges
 
@@ -2704,6 +3014,8 @@ def _check_key(
             config,
             sorted(environ.items()),
             _client_inputs(environ),
+            # A socket swapped after a check is another daemon: check again.
+            _socket_identity(environ),
         ]
     )
     return hashlib.sha256(text.encode()).hexdigest()
@@ -2856,7 +3168,10 @@ def _check_compose(
             **transport,
         }
         remote = sandbox_type == "remote-docker"
-        local_proof = daemon_filesystem_local(environ, docker_args)
+        locality = daemon_locality(environ, docker_args)
+        if not locality.settled:
+            _note_transient("docker locality")
+        local_proof = locality.local
         project = f"benchflow-check-{os.getpid()}-{os.urandom(4).hex()}"
         from benchflow.sandbox._metadata_helper import old_start_reason
 
@@ -2935,9 +3250,16 @@ def refused_compose_env(
 def _compose_cli_available() -> bool:
     if shutil.which("docker") is None:
         return False
+    # The flags the preflight's own Compose call gets: the operator's
+    # DOCKER_CONFIG, where a Compose plugin may be the only one, reaches the
+    # CLI as --config, never through the environment.
+    docker_args, _ = gate_connection("docker", os.environ)
     try:
         found = subprocess.run(
-            ["docker", "compose", "version"],
+            ["docker", *docker_args, "compose", "version"],
+            # The environment every Compose call of a task gets, without the
+            # task's values: the plugin is a program like any other here.
+            env=compose_process_env(allowed=(), host_access=False),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=_CONFIG_TIMEOUT_SEC,
@@ -3043,6 +3365,7 @@ def _dind_preflight(
         identity=lambda path: _dind_local_identity(path, environment_dir),
         defer_filesystem=True,
         machine="the sandbox's VM",
+        in_vm=True,
     )
     checked = freeze_compose(
         staged=resolver,
@@ -3059,6 +3382,8 @@ def _dind_preflight(
         freeze=False,
         map_paths=lambda path: _dind_vm_path(path, resolver_dir),
         read_alias=(DIND_ENVIRONMENT_DIR, resolver_dir),
+        # The VM's Compose fills HOME and PATH with the VM's own values.
+        warn_stand_ins=False,
     )
     result.refused += checked.refused
     return result
@@ -3229,13 +3554,20 @@ _VM_PROBE = (
 )
 
 # Prints where each argument lands with links followed: the longest part
-# that exists, resolved, then the rest as written.
+# that exists, resolved, then the rest as written; then `complete N`, so a
+# cut answer (a last line short of its end) is never read as a whole one.
+# readlink's answer is kept byte for byte (a command substitution would
+# drop a link target's trailing line breaks): one holding a line break
+# fails the batch, so it is refused rather than read as a shorter path.
 _VM_REALPATH = (
+    'nl=$(printf "\\nx"); nl=${nl%x}; '
     'for p in "$@"; do q=$p; rest=; '
     'while [ ! -e "$q" ] && [ ! -L "$q" ] && [ "$q" != / ] && [ "$q" != . ]; do '
     'rest="/$(basename "$q")$rest"; q=$(dirname "$q"); done; '
-    'r=$(readlink -f -- "$q" 2>/dev/null) || exit 1; '
-    'q=${r%/}$rest; printf "%s\\n" "${q:-/}"; done'
+    'r=$(readlink -f -- "$q" 2>/dev/null && printf x) || exit 1; '
+    'r=${r%x}; r=${r%"$nl"}; case $r in *"$nl"*) exit 1;; esac; '
+    'q=${r%/}$rest; printf "%s\\n" "${q:-/}"; done; '
+    'printf "complete %s\\n" "$#"'
 )
 
 # Prints what each argument is, links followed (device:inode, the same
@@ -3287,6 +3619,22 @@ def _vm_identity_line(line: str) -> bool:
     return re.fullmatch(r"[0-9]+:[0-9]+", line) is not None
 
 
+def _unverified_paths_refusal(paths: list[str]) -> TaskEnvRequest:
+    """The VM did not say where the project's paths land (links followed):
+    nothing shows they are inside the task, so the build does not start."""
+    shown = paths[0] + (f" and {len(paths) - 1} more" if len(paths) > 1 else "")
+    return _host_refusal(
+        f"environment/{COMPOSE_FILE}",
+        f"uses {shown}, and BenchFlow could not verify that "
+        f"{'it is' if len(paths) == 1 else 'they are'} inside the task's folder: "
+        "the sandbox's VM did not resolve the paths",
+        "BenchFlow resolves each path in the sandbox's VM (links followed) "
+        "before Compose reads it; retry, and if this persists check that the "
+        "VM's shell runs readlink, dirname and basename, or set "
+        f"{ALLOW_HOST_ACCESS_VAR}=1 if you trust the task with the sandbox's VM",
+    )
+
+
 async def check_compose_in_vm(
     run: Callable[[str], Awaitable[Any]],
     compose: list[str],
@@ -3326,28 +3674,33 @@ async def check_compose_in_vm(
         project_dir,
         tuple(_clean_path(f) for f in folders),
         machine="the sandbox's VM",
+        in_vm=True,
         kept_freezer_main=kept_freezer_main,
     )
     paths = sorted(p for p in check.paths(project) if "\n" not in p)
     landed: dict[str, str] = {}
-    resolved_known = not paths
     if paths:
         resolved = await run(shlex.join(["sh", "-c", _VM_REALPATH, "realpath", *paths]))
         # Only LF is a record separator; every other whitespace character
         # can be part of an honest host path.
         lines = (resolved.stdout or "").split("\n")
-        if lines[-1] == "":
-            lines.pop()
-        if not resolved.return_code and len(lines) == len(paths):
-            landed = dict(zip(paths, lines, strict=True))
-            resolved_known = True
-    # A path the VM could not resolve is taken as written, except one with a
-    # line break, which lands nowhere the check knows: outside.
-    check.resolve = lambda path: landed.get(path, path if "\n" not in path else "/")
+        if (
+            resolved.return_code
+            or len(lines) != len(paths) + 2
+            or lines[-2:] != [f"complete {len(paths)}", ""]
+        ):
+            # Without where each path lands, and the record that the answer
+            # is whole, nothing shows it is inside the task: refuse rather
+            # than judge the paths (or a cut last line) as written.
+            return [_unverified_paths_refusal(paths)]
+        landed = dict(zip(paths, lines[: len(paths)], strict=True))
+    # A path with a line break was never asked about (it lands nowhere the
+    # check knows), and neither was one the check reaches only now: outside.
+    check.resolve = lambda path: landed.get(path, "/")
     # The same identity rule as this machine's check (S1-CONF-2). Without
     # the VM's answer, a project with a writable mount is refused.
     identities: dict[str, str] = {}
-    known = resolved_known
+    known = True
     if paths:
         stats = await run(shlex.join(["sh", "-c", _VM_IDENTITY, "identity", *paths]))
         lines = (stats.stdout or "").splitlines()

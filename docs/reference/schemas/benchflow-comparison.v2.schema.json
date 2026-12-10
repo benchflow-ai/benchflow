@@ -251,7 +251,7 @@
             }
           ],
           "default": null,
-          "description": "over scored runs only, as mean_reward was in 1.x (2.0)",
+          "description": "over scored runs, counting no_usable_reward as 0 and excluding infra_refused (2.0)",
           "title": "Mean Reward Scored Only"
         },
         "pass_rate_attempted": {

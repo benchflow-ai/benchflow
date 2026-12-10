@@ -2,7 +2,7 @@
 
 ``docs/reference/commands.md``, ``python.md``, ``cli-python.md``,
 ``files.md`` and ``docs/versions/changelog.md`` are written by
-``tools/docs_reference.py`` from the live CLI app (and the 0.9.2 command
+``tools/docs_reference.py`` from the live CLI app (and the release's command
 inventory in ``tools/cli_baseline_<release>.json``), ``benchflow.__all__``,
 ``benchflow.cli_parity``, the task and run config loaders, the schema files
 and ``CHANGELOG.md``. A branch that changes a flag, a docstring, a field or a
@@ -82,42 +82,49 @@ def test_command_reference_covers_the_commands_the_journeys_use(
         assert f"| `{command}` |" in hidden, command
 
 
-def test_command_reference_labels_what_0_9_2_lacked(generated: dict[str, str]) -> None:
-    """A command or flag absent from the 0.9.2 inventory is labelled; one
-    0.9.2 had, hidden or not, is not."""
+def test_command_reference_labels_what_the_release_lacked(
+    generated: dict[str, str],
+) -> None:
+    """A command or flag absent from the release's inventory is labelled; one
+    the release had, hidden or not, is not."""
     page = generated["commands"]
-    label = f" ({NEW_LABEL})"
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    assert "bench preferences" not in baseline and "bench assess" not in baseline
-    assert f"\n## bench preferences{label}\n" in page
-    assert f"\n## bench sandbox attach{label}\n" in page
-    assert "\n## bench sandbox list\n" in page
-    run = _section(page, "## bench run")
-    assert f"| `--keep-sandbox`{label} |" in run
-    assert f"| `--accept-deviations`{label} |" in run
-    # Hidden in 0.9.2's bench run, so not new.
-    assert "--trials" in baseline["bench run"]
-    for flag in ("--trials", "--integrity", "--max-cost-usd", "--max-tokens"):
-        assert f"| `{flag}` |" in run, flag
-    # Every label names something the baseline lacks.
     for line in page.splitlines():
-        m = re.match(
-            r"^## (bench(?: [\w-]+)*) \(" + re.escape(NEW_LABEL) + r"\)$", line
-        )
+        m = re.match(r"^## (bench(?: [\w-]+)*)(?: \((.+)\))?$", line)
         if m:
-            assert m.group(1) not in baseline, m.group(1)
+            assert (m.group(2) is None) == (m.group(1) in baseline), line
+    known = set(baseline["bench run"])
+    for line in _section(page, "## bench run").splitlines():
+        m = re.match(r"^\| ((?:`-[^`]+`(?:, )?)+)(?: \((.+?)\))? \|", line)
+        if m:
+            names = set(re.findall(r"`(-[^`]+)`", m.group(1)))
+            assert (m.group(2) is None) == bool(names & known), line
+
+
+def test_the_labels_against_0_9_3_and_0_10_0rc5() -> None:
+    """With 0.9.3 the release and 0.10.0rc5 the candidate, what rc5 added was
+    labelled (0.10), and the flags 0.9.3's bench run hid were not new."""
+    tools = Path(__file__).resolve().parents[1] / "tools"
+    labels = _Labels(
+        json.loads((tools / "cli_baseline_0.9.3.json").read_text(encoding="utf-8")),
+        json.loads((tools / "cli_baseline_0.10.0rc5.json").read_text(encoding="utf-8")),
+    )
+    for path in (("preferences",), ("hub", "push"), ("sandbox", "attach")):
+        assert labels.command(path) == f" ({NEW_LABEL})", path
+    assert labels.command(("sandbox", "list")) == ""
+    for flag in ("--keep-sandbox", "--accept-deviations"):
+        assert labels.flag("bench run", {flag}) == f" ({NEW_LABEL})", flag
+    for flag in ("--trials", "--integrity", "--max-cost-usd", "--max-tokens"):
+        assert labels.flag("bench run", {flag}) == "", flag
 
 
 def test_command_reference_labels_what_no_release_has(
     generated: dict[str, str],
 ) -> None:
-    """A command 0.10.0rc3 has is labelled (0.10); one it lacks too is
+    """A command the candidate has is labelled (0.10); one it lacks too is
     labelled (unreleased), so the page never says a release has it."""
     page = generated["commands"]
     prerelease = json.loads(PRE_BASELINE.read_text(encoding="utf-8"))
-    assert "bench preferences" in prerelease and "bench hub push" in prerelease
-    assert f"\n## bench preferences ({NEW_LABEL})\n" in page
-    assert f"\n## bench hub push ({NEW_LABEL})\n" in page
     for line in page.splitlines():
         m = re.match(r"^## (bench(?: [\w-]+)*) \((.+)\)$", line)
         if m:

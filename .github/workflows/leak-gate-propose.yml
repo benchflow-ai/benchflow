@@ -26,7 +26,14 @@ concurrency:
 jobs:
   propose:
     name: Propose leak gate exceptions
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: >-
+      ${{ fromJSON(
+        github.event.repository.private &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+        vars.CI_RUNS_ON_DOCKER || '["ubuntu-latest"]'
+      ) }}
     environment: pypi-public
 
     steps:

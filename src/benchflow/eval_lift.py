@@ -12,7 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from benchflow._utils.result_paths import iter_task_result_paths
-from benchflow._utils.scoring import classify_score_outcome, extract_reward
+from benchflow._utils.scoring import (
+    classify_score_outcome,
+    counted_verifier_failure,
+    extract_reward,
+)
 
 METADATA_GROUP_FIELDS = ("difficulty_level", "reward_mode_initial")
 _ERROR_FIELDS = ("error", "verifier_error", "export_error")
@@ -27,6 +31,7 @@ class LiftRollout:
     metadata: dict[str, Any]
     excluded_reason: str | None
     gate_passed: bool | None = None
+    counted_failure: bool = False
 
     @property
     def healthy(self) -> bool:
@@ -258,13 +263,17 @@ def _load_rollouts(job_dir: Path) -> list[LiftRollout]:
         if result is None:
             continue
         reward = _reward(result)
+        counted_failure = reward is None and counted_verifier_failure(result)
         rollouts.append(
             LiftRollout(
                 task_id=_task_id(result, rollout_dir),
                 rollout_dir=rollout_dir,
                 reward=reward,
                 metadata=_extract_metadata(result, rollout_dir),
-                excluded_reason=_excluded_reason(result, reward),
+                excluded_reason=_excluded_reason(
+                    result, 0.0 if counted_failure else reward
+                ),
+                counted_failure=counted_failure,
                 gate_passed=classify_score_outcome(result) == "passed"
                 if result.get("scoring") is not None
                 else None,
@@ -526,8 +535,8 @@ def _pair_payload(pair: LiftPair) -> dict[str, Any]:
         "task_id": pair.task_id,
         "baseline_rollout_dir": str(pair.baseline.rollout_dir),
         "trained_rollout_dir": str(pair.trained.rollout_dir),
-        "reward_base": base_reward,
-        "reward_trained": trained_reward,
+        "reward_base": pair.baseline.reward,
+        "reward_trained": pair.trained.reward,
         "reward_delta": trained_reward - base_reward,
         "passed_base": pair.baseline.passed,
         "passed_trained": pair.trained.passed,
@@ -569,6 +578,8 @@ def _mean_float_values(values: Sequence[float]) -> float | None:
 
 
 def _required_reward(rollout: LiftRollout) -> float:
+    if rollout.counted_failure:
+        return 0.0
     if rollout.reward is None:
         raise ValueError(f"paired rollout is missing reward: {rollout.rollout_dir}")
     return float(rollout.reward)

@@ -306,7 +306,7 @@ async def test_the_trial_export_and_bench_results_carry_the_marker(
         ).read_text()
     )
     assert set(marker) <= set(schema["$defs"]["UsageExport"]["properties"])
-    assert SCHEMA_MINOR["trial"] == 5
+    assert SCHEMA_MINOR["trial"] >= 5
 
     runner = CliRunner()
     wide = {"COLUMNS": "300"}
@@ -314,7 +314,7 @@ async def test_the_trial_export_and_bench_results_carry_the_marker(
     assert shown.exit_code == 0, shown.output
     document = json.loads(shown.stdout)
     jsonschema.validate(document, schema)
-    assert document["schema_minor"] == 5
+    assert document["schema_minor"] == SCHEMA_MINOR["trial"]
     assert {key: document["usage"].get(key) for key in marker} == marker
 
     table = runner.invoke(app, ["results", str(trial.parent)], env=wide)

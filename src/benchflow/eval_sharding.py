@@ -14,6 +14,7 @@ import math
 import os
 import sys
 import tempfile
+from collections import Counter
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,7 +23,7 @@ from typing import Any
 
 from benchflow._utils.config_redaction import _should_record_env_entry
 from benchflow._utils.evaluation_results import merge_usage_summaries
-from benchflow._utils.scoring import pass_rate, pass_rate_excl_errors
+from benchflow._utils.scoring import pass_rate
 from benchflow.build_info import benchflow_build
 from benchflow.evaluation import (
     EmptyTaskSelectionError,
@@ -322,9 +323,13 @@ WORKER_STOP_TIMEOUT_SEC = 120.0
 
 
 async def _run_worker_once(payload_path: Path, log_path: Path) -> int:
+    from benchflow._secrets_file import SECRETS_FILE_ENV, source_path
     from benchflow.task.env import ALLOW_TASK_ENV_VAR, allowed_task_env
 
     env = os.environ.copy()
+    private = source_path()
+    if private is not None:
+        env[SECRETS_FILE_ENV] = str(private)
     # Names allowed through benchflow.task.env.allow_task_env live in this
     # process's context; the worker gets them as its variable.
     allowed = allowed_task_env()
@@ -437,8 +442,30 @@ def _aggregate_result(
         )
         for i, r in enumerate(shard_results)
     )
+
+    def pooled_mean(key: str) -> tuple[float | None, int]:
+        measures = [
+            (r[key], r[key + "_n"])
+            for r in shard_results
+            if r.get(key) is not None and r.get(key + "_n")
+        ]
+        n = sum(count for _, count in measures)
+        return (
+            math.fsum(value * count for value, count in measures) / n if n else None,
+            n,
+        )
+
+    mean, n = pooled_mean("mean_reward")
+    scored_mean, scored_n = pooled_mean("mean_reward_scored_only")
+    refusals = [
+        row for shard in shard_results for row in shard.get("verifier_refusals", [])
+    ]
     result = EvaluationResult(
         job_name="worker-sharded",
+        mean_reward=mean,
+        mean_reward_n=n,
+        mean_reward_scored_only=scored_mean,
+        mean_reward_scored_only_n=scored_n,
         config=config,
         run_checks=run_checks,
         total=sum(int(r.get("total", 0)) for r in shard_results),
@@ -446,6 +473,9 @@ def _aggregate_result(
         failed=sum(int(r.get("failed", 0)) for r in shard_results),
         errored=sum(int(r.get("errored", 0)) for r in shard_results),
         verifier_errored=sum(int(r.get("verifier_errored", 0)) for r in shard_results),
+        task_unusable_rewards=sum(
+            int(r.get("task_unusable_rewards", 0)) for r in shard_results
+        ),
         guard_refused=sum(int(r.get("guard_refused", 0)) for r in shard_results),
         unusable_rewards=sum(int(r.get("unusable_rewards", 0)) for r in shard_results),
         # Planned trials a worker never finished: a run check, a budget or a
@@ -461,14 +491,18 @@ def _aggregate_result(
         "failed": result.failed,
         "errored": result.errored,
         "verifier_errored": result.verifier_errored,
+        "task_unusable_rewards": result.task_unusable_rewards,
+        "unscored": result.total - result.passed - result.failed - result.guard_refused,
+        "verifier_refusals": refusals,
+        "verifier_status_counts": dict(Counter(row["status"] for row in refusals)),
+        "mean_reward": mean,
+        "mean_reward_n": n,
+        "mean_reward_scored_only": scored_mean,
+        "mean_reward_scored_only_n": scored_n,
         "score": result.score,
         "score_ratio": pass_rate(passed=result.passed, total=result.total),
         "score_excl_errors": result.score_excl_errors,
-        "score_excl_errors_ratio": pass_rate_excl_errors(
-            passed=result.passed,
-            failed=result.failed,
-            refused=result.guard_refused + result.unusable_rewards,
-        ),
+        "score_excl_errors_ratio": result.score_excl_errors,
         "planned": result.planned,
         "not_run": result.not_run,
         "score_of_plan": result.score_of_plan,
@@ -530,6 +564,7 @@ async def run_sharded_evaluation(
     # The workers each get an exact shard list, so only this discovery sees
     # the user's patterns.
     discovery.warn_unmatched_selection()
+    discovery._check_cloud_credential_files()
     # Refuse a task reading an unnamed variable once, here, rather than in
     # every worker (which inherit BENCHFLOW_ALLOW_TASK_ENV from this process).
     from benchflow.evaluation import _refuse_unnamed_task_env

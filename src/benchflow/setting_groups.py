@@ -744,11 +744,11 @@ def scoring_document(job_dir: Path) -> dict[str, Any] | None:
     split by setting with each row's figures, and the seeds. The same code
     ``bench eval metrics`` and ``bench results`` use. None for a folder with
     no trial."""
-    from benchflow.jobs import load_job
+    from benchflow.hub._job_archive import load_job_for_upload
     from benchflow.scoring import rule_record, score
 
     try:
-        job = load_job(job_dir)
+        job = load_job_for_upload(job_dir)
     except (FileNotFoundError, ValueError):
         return None
     summaries = job_summaries(Path(job_dir), job.trials)
