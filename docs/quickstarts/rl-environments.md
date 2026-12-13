@@ -141,7 +141,7 @@ bench run -d terminal-bench-science@0.1 -i 3x2pt-inference \
   --agent-env BENCHFLOW_CAPTURE_TOKEN_LOGPROBS=1
 ```
 
-BenchFlow fetches the release at its pinned commit and checks each task against its digest before it runs. These are long research tasks: the agent's limit is up to 8 hours per task, many images are large, and a small policy will solve few of them, so start with the oracle (`--agent oracle`) to check your sandbox, and with a model that solves some tasks some of the time. `gpqa-diamond@1.0` (198 multiple-choice science questions) is a short, single-answer alternative. [Feynman-0 Flash](https://www.benchflow.ai/feynman) was trained with agentic RL on physics research tasks and evaluated on Terminal-Bench-Science through BenchFlow.
+BenchFlow fetches the release at its pinned commit and checks each task against its digest before it runs. The first run downloads the whole release, about 3.2 GB of task files, before any image builds, even when `-i` picks one task; later runs reuse it. These are long research tasks: the agent's limit is up to 8 hours per task, many images are large, and a small policy will solve few of them, so start with the oracle (`--agent oracle`) to check your sandbox, and with a model that solves some tasks some of the time. `gpqa-diamond@1.0` (198 multiple-choice science questions) is a short, single-answer alternative. [Feynman-0 Flash](https://www.benchflow.ai/feynman) was trained with agentic RL on physics research tasks and evaluated on Terminal-Bench-Science through BenchFlow.
 
 ## Hand the rollouts to a trainer
 

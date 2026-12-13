@@ -10,7 +10,7 @@ These messages come from BenchFlow's source on the 0.10 line. A message 0.10.4 d
 |---|---|
 | [Causes a run names](#causes-a-run-names) | 68 |
 | [`bench doctor` warnings and failures](#bench-doctor-warnings-and-failures) | 23 |
-| [Errors that say what to do](#errors-that-say-what-to-do) | 533 |
+| [Errors that say what to do](#errors-that-say-what-to-do) | 535 |
 | [Command errors](#command-errors) | 263 |
 | [Problems in a task or config file](#problems-in-a-task-or-config-file) | 82 |
 | [Tasks a sandbox can't run](#tasks-a-sandbox-cant-run) | 50 |
@@ -223,6 +223,8 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `DatasetResolutionError` | `Dataset … not found in registry (available: …)` | check this machine's network, or pick a dataset that BenchFlow's registry lists (bench hub list --provider benchflow), or name a registry that has it with --registry &lt;URL or file&gt; |
 | `DatasetResolutionError` | `Dataset … pins git_commit_id …, which is neither a full commit id nor HEAD` | Set `git_commit_id` to a full 40- or 64-character commit id, or to `HEAD` to follow the default branch. |
 | `DatasetResolutionError` | `Dataset … spans … git snapshots — only single-snapshot datasets are supported` | Give every task in the entry the same `git_url` and `git_commit_id`, or split the dataset into one entry per snapshot. |
+| `DatasetResolutionError` | `Dataset … task path … is not a relative path inside its repository` (0.10) | Write the task's `path` relative to the repository root, such as `tasks/<domain>/<task>`, with no leading `/` and no `..` that climbs out of the repository. |
+| `DatasetResolutionError` | `Dataset … task path … leaves the checkout` (0.10) | A folder on the task's `path` is a link out of the repository checkout: point the entry at a commit whose task folders are real folders, or remove that repository's folders under `.cache/datasets-v2/<org>/` if you made the link yourself. |
 | `DatasetResolutionError` | `Dataset … tasks live under … parent directories — a dataset whose tasks are in more than one directory must pin a digest for every task` (0.10) | Give every task in the entry a `digest` (`sha256:` of `task_digest`), or move the tasks under one folder so every `path` has the same parent. |
 | `DatasetResolutionError` | `Dataset …: … is a symbolic link; remove it and run again` (0.10) | Remove the link the message names in the source cache (`.cache/datasets-v2/.flat/`); BenchFlow makes the folder again on the next run. |
 | `DatasetResolutionError` | `Invalid dataset spec … — expected <name>@<version> (e.g. skillsbench@1.1)` | Pass the dataset as `<name>@<version>`, such as `-d skillsbench@1.1`; `bench hub list --provider benchflow` lists the datasets. |

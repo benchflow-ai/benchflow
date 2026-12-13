@@ -8,6 +8,8 @@ pinned digests like a checkout.
 """
 
 import json
+import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -88,12 +90,14 @@ def test_nested_dataset_resolves_to_a_flat_verified_folder(tmp_path, nested):
     registry = _registry(tmp_path, nested.checkout)
     resolved = resolve_dataset("science@0.1", registry=str(registry))
     assert nested.calls == [{"repo": "acme/science", "path": "tasks", "ref": COMMIT}]
-    assert resolved.tasks_dir == nested.cache / ".flat" / "acme" / "science" / COMMIT
+    assert resolved.tasks_dir.parent == nested.cache / ".flat" / "acme" / "science"
+    assert resolved.tasks_dir.name.startswith(COMMIT + "-")
     assert sorted(p.name for p in resolved.tasks_dir.iterdir()) == sorted(LAYOUT)
     assert resolved.task_names == set(LAYOUT)
     for name, field in LAYOUT.items():
         entry = resolved.tasks_dir / name
         assert entry.is_symlink()
+        assert not os.path.isabs(os.readlink(entry))
         assert entry.resolve() == (nested.checkout / "tasks" / field / name).resolve()
         # bench run's rule for a tasks root takes each link as its task.
         assert tasks_root_entry_refusal(resolved.tasks_dir, name) is None
@@ -192,3 +196,184 @@ def test_packaged_terminal_bench_science_entry_is_pinned():
         assert task["path"].startswith("tasks/")
         assert task["path"].endswith("/" + task["name"])
         assert task["digest"].startswith("sha256:") and len(task["digest"]) == 71
+
+
+def _write_entry(path: Path, checkout: Path, names: list[str], **overrides) -> Path:
+    tasks = []
+    for name in names:
+        field = LAYOUT[name]
+        tasks.append(
+            {
+                "name": name,
+                "git_url": "https://github.com/acme/science.git",
+                "git_commit_id": COMMIT,
+                "path": f"tasks/{field}/{name}",
+                "digest": task_digest(checkout / "tasks" / field / name),
+                **overrides.get(name, {}),
+            }
+        )
+    path.write_text(json.dumps([{"name": "science", "version": "0.1", "tasks": tasks}]))
+    return path
+
+
+def test_a_smaller_task_list_at_the_same_commit_does_not_poison_the_full_one(
+    tmp_path, nested
+):
+    """Review S1 of PR #1274: the flat folder was named by commit only.
+
+    A registry naming 2 of the 3 tasks made ``.flat/<org>/<repo>/<sha>`` with
+    two links, and the full entry at the same commit then failed with
+    "phase-diagram: missing from snapshot" on every run until the folder was
+    deleted by hand."""
+    subset = _write_entry(
+        tmp_path / "subset.json", nested.checkout, ["gene-count", "orbit-fit"]
+    )
+    full = _write_entry(tmp_path / "full.json", nested.checkout, sorted(LAYOUT))
+    small = resolve_dataset("science@0.1", registry=str(subset))
+    assert sorted(p.name for p in small.tasks_dir.iterdir()) == [
+        "gene-count",
+        "orbit-fit",
+    ]
+    whole = resolve_dataset("science@0.1", registry=str(full))
+    assert whole.tasks_dir != small.tasks_dir
+    assert sorted(p.name for p in whole.tasks_dir.iterdir()) == sorted(LAYOUT)
+    # And back again: each list keeps its own folder.
+    assert resolve_dataset("science@0.1", registry=str(subset)).tasks_dir == (
+        small.tasks_dir
+    )
+
+
+def test_flat_folder_survives_moving_the_project_folder(tmp_path, monkeypatch):
+    """Review S2 of PR #1274: absolute links broke when the project moved.
+
+    The cache sits in the project (``<git root>/.cache/datasets-v2``) with the
+    checkout inside it; after ``mv project project-moved`` every task reported
+    "missing from snapshot" because the links still named the old path."""
+    state = SimpleNamespace(root=tmp_path / "project")
+    cache_rel = Path(".cache") / "datasets-v2"
+    checkout_rel = cache_rel / "acme" / "science"
+    for name, field in LAYOUT.items():
+        _make_task(state.root / checkout_rel / "tasks" / field, name)
+
+    def fake_resolve(repo, path=None, ref=None):
+        checkout = state.root / checkout_rel
+        return SimpleNamespace(
+            path=checkout / path,
+            provenance={
+                "resolved_sha": COMMIT,
+                "path": path,
+                "local_path": str(checkout / path),
+            },
+        )
+
+    monkeypatch.setattr(
+        "benchflow._utils.benchmark_repos.resolve_source_with_metadata",
+        fake_resolve,
+    )
+    monkeypatch.setattr(benchmark_repos, "_cache_dir", lambda: state.root / cache_rel)
+    registry = _write_entry(
+        tmp_path / "registry.json", state.root / checkout_rel, sorted(LAYOUT)
+    )
+    first = resolve_dataset("science@0.1", registry=str(registry))
+    shutil.move(state.root, tmp_path / "project-moved")
+    state.root = tmp_path / "project-moved"
+    again = resolve_dataset("science@0.1", registry=str(registry))
+    assert again.tasks_dir.name == first.tasks_dir.name
+    assert again.tasks_dir.is_relative_to(state.root)
+    for name, field in LAYOUT.items():
+        assert (again.tasks_dir / name).resolve() == (
+            state.root / checkout_rel / "tasks" / field / name
+        ).resolve()
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "/abs/physical-sciences/astronomy/orbit-fit",
+        "tasks/x/../../../outside/orbit-fit",
+        "../orbit-fit",
+    ],
+)
+def test_a_task_path_outside_the_repository_is_refused(tmp_path, nested, bad_path):
+    """Review S3 of PR #1274: an absolute path crashed in commonpath with a raw
+    ValueError, and a ``..`` path linked outside the checkout."""
+    registry = _write_entry(
+        tmp_path / "registry.json",
+        nested.checkout,
+        sorted(LAYOUT),
+        **{"orbit-fit": {"path": bad_path}},
+    )
+    with pytest.raises(DatasetResolutionError, match="not a relative path inside"):
+        resolve_dataset("science@0.1", registry=str(registry))
+    assert nested.calls == []
+
+
+def test_a_task_that_resolves_outside_the_checkout_is_refused(tmp_path, nested):
+    """A folder on the path that is a link out of the checkout is refused."""
+    outside = tmp_path / "outside"
+    _make_task(outside, "orbit-fit")
+    field = nested.checkout / "tasks" / "physical-sciences" / "astronomy"
+    shutil.rmtree(field)
+    field.symlink_to(outside, target_is_directory=True)
+    registry = _write_entry(
+        tmp_path / "registry.json",
+        nested.checkout,
+        sorted(LAYOUT),
+    )
+    with pytest.raises(DatasetResolutionError, match="leaves the checkout"):
+        resolve_dataset("science@0.1", registry=str(registry))
+
+
+def test_task_names_that_differ_only_in_case_are_refused(tmp_path, nested):
+    """Review S5 of PR #1274: ``Spin-Glass`` and ``spin-glass`` are one folder
+    entry on a case-insensitive disk (macOS's default)."""
+    checkout = nested.checkout
+    _make_task(checkout / "tasks" / "physical-sciences" / "physics", "Spin-Glass")
+    _make_task(checkout / "tasks" / "life-sciences" / "ecology", "spin-glass")
+    tasks = [
+        {
+            "name": name,
+            "git_url": "https://github.com/acme/science.git",
+            "git_commit_id": COMMIT,
+            "path": f"tasks/{field}/{name}",
+            "digest": task_digest(checkout / "tasks" / field / name),
+        }
+        for name, field in [
+            ("Spin-Glass", "physical-sciences/physics"),
+            ("spin-glass", "life-sciences/ecology"),
+        ]
+    ]
+    registry = tmp_path / "registry.json"
+    registry.write_text(
+        json.dumps([{"name": "science", "version": "0.1", "tasks": tasks}])
+    )
+    with pytest.raises(
+        DatasetResolutionError,
+        match="two tasks named 'Spin-Glass' and 'spin-glass'",
+    ):
+        resolve_dataset("science@0.1", registry=str(registry))
+
+
+def test_a_link_clash_while_building_the_folder_is_a_clean_error(
+    tmp_path, nested, monkeypatch
+):
+    """The backstop: a FileExistsError from os.symlink (what a case-insensitive
+    disk raises for the second of two clashing names) becomes the same "two
+    tasks named" error, and leaves no staging folder behind."""
+    from benchflow._utils import dataset_registry
+
+    registry = _write_entry(tmp_path / "registry.json", nested.checkout, sorted(LAYOUT))
+    real_symlink = os.symlink
+    made = []
+
+    def clashing_symlink(src, dst, target_is_directory=False):
+        if made:
+            raise FileExistsError(17, "File exists", str(dst))
+        made.append(dst)
+        real_symlink(src, dst, target_is_directory=target_is_directory)
+
+    monkeypatch.setattr(dataset_registry.os, "symlink", clashing_symlink)
+    with pytest.raises(DatasetResolutionError, match="two tasks named"):
+        resolve_dataset("science@0.1", registry=str(registry))
+    flat_parent = nested.cache / ".flat" / "acme" / "science"
+    assert list(flat_parent.iterdir()) == []
