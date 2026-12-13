@@ -3,8 +3,8 @@
 Terminal-Bench-Science sorts its tasks by domain and field
 (``tasks/<domain>/<field>/<task>``). 0.10.5 refused such an entry with "only a
 single tasks directory is supported". A fully pinned nested entry now resolves
-to a flat copy of its tasks in the source cache, checked against the pinned
-digests like a checkout.
+to a flat folder of links to its tasks in the source cache, checked against the
+pinned digests like a checkout.
 """
 
 import json
@@ -19,7 +19,7 @@ from benchflow._utils.dataset_registry import (
     DatasetResolutionError,
     resolve_dataset,
 )
-from benchflow._utils.task_authoring import task_digest
+from benchflow._utils.task_authoring import task_digest, tasks_root_entry_refusal
 
 COMMIT = "a" * 40
 LAYOUT = {
@@ -50,7 +50,11 @@ def nested(tmp_path, monkeypatch):
         calls.append({"repo": repo, "path": path, "ref": ref})
         return SimpleNamespace(
             path=checkout / path,
-            provenance={"resolved_sha": COMMIT, "path": path},
+            provenance={
+                "resolved_sha": COMMIT,
+                "path": path,
+                "local_path": str(checkout / path),
+            },
         )
 
     monkeypatch.setattr(
@@ -79,7 +83,7 @@ def _registry(tmp_path: Path, checkout: Path, *, pin: bool = True) -> Path:
     return path
 
 
-def test_nested_dataset_resolves_to_a_flat_verified_copy(tmp_path, nested):
+def test_nested_dataset_resolves_to_a_flat_verified_folder(tmp_path, nested):
     """Guards PR #1274: a nested, fully pinned entry runs from one folder."""
     registry = _registry(tmp_path, nested.checkout)
     resolved = resolve_dataset("science@0.1", registry=str(registry))
@@ -87,14 +91,19 @@ def test_nested_dataset_resolves_to_a_flat_verified_copy(tmp_path, nested):
     assert resolved.tasks_dir == nested.cache / ".flat" / "acme" / "science" / COMMIT
     assert sorted(p.name for p in resolved.tasks_dir.iterdir()) == sorted(LAYOUT)
     assert resolved.task_names == set(LAYOUT)
-    for name in LAYOUT:
-        assert task_digest(resolved.tasks_dir / name) == resolved.task_digests[name]
+    for name, field in LAYOUT.items():
+        entry = resolved.tasks_dir / name
+        assert entry.is_symlink()
+        assert entry.resolve() == (nested.checkout / "tasks" / field / name).resolve()
+        # bench run's rule for a tasks root takes each link as its task.
+        assert tasks_root_entry_refusal(resolved.tasks_dir, name) is None
+        assert task_digest(entry) == resolved.task_digests[name]
     # The checkout itself is left as git wrote it.
     assert not any(p.name.startswith(".") for p in nested.checkout.iterdir())
 
 
-def test_flat_copy_is_reused_and_still_verified(tmp_path, nested):
-    """A second resolve reuses the copy; a changed copy is refused, not run."""
+def test_flat_folder_is_reused_and_still_verified(tmp_path, nested):
+    """A second resolve reuses the folder; a changed task is refused, not run."""
     registry = _registry(tmp_path, nested.checkout)
     first = resolve_dataset("science@0.1", registry=str(registry))
     again = resolve_dataset("science@0.1", registry=str(registry))
@@ -105,10 +114,44 @@ def test_flat_copy_is_reused_and_still_verified(tmp_path, nested):
 
 
 def test_nested_dataset_without_every_digest_is_refused(tmp_path, nested):
-    """A copy is outside git: only a digest can vouch for a nested task."""
+    """The flat folder is outside git: only a digest vouches for a nested task."""
     registry = _registry(tmp_path, nested.checkout, pin=False)
     with pytest.raises(DatasetResolutionError, match="must pin a digest"):
         resolve_dataset("science@0.1", registry=str(registry))
+
+
+def test_each_task_records_its_real_path_in_the_repository(tmp_path, nested):
+    """Guards PR #1274: a trial of a nested task gets the task's own source.
+
+    The first version copied the tasks out of the checkout, and every trial
+    stopped with "Task path ... is outside source local_path ..." (seen on a
+    Docker oracle run of terminal-bench-science@0.1)."""
+    registry = _registry(tmp_path, nested.checkout)
+    resolved = resolve_dataset("science@0.1", registry=str(registry))
+    for name, field in LAYOUT.items():
+        provenance = benchmark_repos.task_source_provenance(
+            resolved.provenance, resolved.tasks_dir / name
+        )
+        real = (nested.checkout / "tasks" / field / name).resolve()
+        assert provenance["path"] == f"tasks/{field}/{name}"
+        assert provenance["resolved_sha"] == COMMIT
+        assert provenance["local_path"] == str(real)
+        assert provenance["file_hashes"] == benchmark_repos.task_file_hashes(real)
+
+
+def test_a_link_out_of_the_source_is_still_refused(tmp_path, nested):
+    """The resolved folder is used only when it is inside the source."""
+    outside = _make_task(tmp_path / "elsewhere", "orbit-fit")
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / "orbit-fit").symlink_to(outside, target_is_directory=True)
+    provenance = {
+        "resolved_sha": COMMIT,
+        "path": "tasks",
+        "local_path": str(nested.checkout / "tasks"),
+    }
+    with pytest.raises(ValueError, match="outside source local_path"):
+        benchmark_repos.task_source_provenance(provenance, store / "orbit-fit")
 
 
 def test_nested_task_missing_from_checkout_is_reported(tmp_path, nested):
