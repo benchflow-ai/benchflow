@@ -6,6 +6,10 @@ What changed in each BenchFlow release: 0.10.5 is the current release. Under `[0
 
 ## Unreleased
 
+### Docs
+
+- **Install on macOS.** On Apple silicon, `uv tool install --python 3.12 benchflow` failed building `cryptography` when uv picked an Intel (x86_64) Python 3.12: cryptography 49 and later publish no wheel for Intel Macs. [Install](../start/install.md#macos) shows how to name the native Python, and what an Intel Mac needs.
+
 ## [0.10.5]
 
 0.10.5 is 0.10.5rc1, the first release candidate for 0.10.5, with the version alone changed. It reads provider keys from a private file instead of the environment (`--secrets-file`), writes a `lineage.json` for each job, and can submit a job to a pinned dataset version on BenchFlow Hub. A trial whose verifier leaves no usable grade, or whose grade BenchFlow can't trace to test.sh, now has no reward where 0.10.4 recorded 0. A task's Compose files can no longer build from a folder of your machine outside the task, read your `HOME` or `PATH`, or ask Docker for a GPU.
