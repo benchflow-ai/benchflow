@@ -20,6 +20,19 @@ uv fetches Python 3.12 if you don't have it. Keep `--python 3.12`: with an older
 
 Without `--constraints`, uv installs the newest version of every dependency that BenchFlow allows today, which can be newer than the versions the release was tested with. The tested versions can have flaws found later: on 7 November 2026, pip-audit 2.9.0 found no known vulnerability among 0.9.2's. Each release's known issues are in the [Changelog](../versions/changelog.md).
 
+## macOS
+
+On a Mac with Apple silicon, BenchFlow needs a native (arm64) Python. If the install stops while building `cryptography` (`maturin failed`, `can't find crate for core`, `the x86_64-apple-darwin target may not be installed`), uv chose an Intel (x86_64) Python 3.12, for example one installed under Rosetta with a newer patch release than your arm64 3.12. cryptography 49 and later publish no wheel for Intel Macs, and BenchFlow needs cryptography 50 or newer, so uv tries to build it from source. Name the native Python instead:
+
+```bash
+uv tool install --python cpython-3.12-macos-aarch64 'benchflow==0.10.5' \
+  --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5/constraints.txt
+```
+
+`uv python find 3.12` shows which Python `--python 3.12` picks; `file "$(uv python find 3.12)"` says whether it is `arm64` or `x86_64`.
+
+On an Intel Mac, uv has to build cryptography from source, which needs Rust and OpenSSL (`brew install rust openssl@3`; see cryptography's [installation guide](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)). Running BenchFlow on Linux, or in WSL2, avoids the build.
+
 ## Docker on Linux
 
 BenchFlow runs tasks in Docker, with Compose and buildx. On Ubuntu 24.04, Ubuntu's own packages are the ones BenchFlow's release tests run on:

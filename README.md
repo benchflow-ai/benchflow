@@ -29,7 +29,7 @@ uv tool install --python 3.12 benchflow
 bench doctor    # needs 0.8 or newer; checks Docker, agent logins and network, with a fix for each problem
 ```
 
-The examples use `bench`; the installed `benchflow` command is the same CLI.
+The examples use `bench`; the installed `benchflow` command is the same CLI. On a Mac, if the install tries to build `cryptography` from source, uv picked an Intel (x86_64) Python: [use a native one](./docs/start/install.md#macos).
 
 Before you log in to an agent, `bench doctor` reports that no agent can run. That is expected: step 2 needs no login.
 
