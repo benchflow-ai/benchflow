@@ -6,6 +6,8 @@ import hashlib
 import os
 import shutil
 import tempfile
+import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 
 from benchflow.errors import UserError
@@ -99,15 +101,27 @@ def _nested_task_view(root: Path, task_dirs: list[Path]) -> Path:
     from benchflow._utils import benchmark_repos
 
     by_name: dict[str, Path] = {}
+    by_folded: dict[str, Path] = {}
     for task in task_dirs:
-        if task.name in by_name:
+        # Names that differ only in case (or in Unicode form) are one entry
+        # on a case-insensitive disk, macOS's default: refuse them on every
+        # disk, so a tree runs the same everywhere.
+        folded = unicodedata.normalize("NFC", task.name).casefold()
+        if folded in by_folded:
+            other = by_folded[folded]
+            name = (
+                repr(task.name)
+                if other.name == task.name
+                else f"{other.name!r} and {task.name!r}"
+            )
             raise NestedTaskDiscoveryError(
-                f"Two tasks below {root} are named {task.name!r}: "
-                f"{by_name[task.name].relative_to(root)} and "
+                f"Two tasks below {root} are named {name}: "
+                f"{other.relative_to(root)} and "
                 f"{task.relative_to(root)}",
                 hint="run a folder that holds only one of them",
             )
         by_name[task.name] = task
+        by_folded[folded] = task
     real_root = root.resolve()
     listing = "\n".join(
         [str(real_root)] + [t.relative_to(root).as_posix() for t in task_dirs]
@@ -124,7 +138,16 @@ def _nested_task_view(root: Path, task_dirs: list[Path]) -> Path:
     staging = Path(tempfile.mkdtemp(prefix=f".{key}-", dir=view.parent))
     try:
         for name, task in sorted(by_name.items()):
-            os.symlink(task.resolve(), staging / name, target_is_directory=True)
+            try:
+                os.symlink(task.resolve(), staging / name, target_is_directory=True)
+            except FileExistsError:
+                # The disk folds two names the check above kept apart.
+                other = "a task whose name this disk treats as the same"
+                raise NestedTaskDiscoveryError(
+                    f"Two tasks below {root} are named {name!r}: "
+                    f"{task.relative_to(root)} and {other}",
+                    hint="run a folder that holds only one of them",
+                ) from None
         try:
             os.rename(staging, view)
         except OSError:
@@ -160,25 +183,89 @@ def resolve_task_collection_root(path: str | Path) -> Path:
     return root
 
 
-def resolve_run_tasks_root(path: str | Path) -> Path:
+@dataclass(frozen=True)
+class RunTasksRoot:
+    """What :func:`plan_run_tasks_root` found: the tasks root to run, and a
+    line for the user when the run searched subfolders (or skipped a
+    ``tasks`` link), so a surprise shows before any image builds."""
+
+    path: Path
+    note: str | None = None
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def plan_run_tasks_root(path: str | Path) -> RunTasksRoot:
     """The tasks root ``bench run`` runs: :func:`resolve_task_collection_root`,
     or, for a tree that sorts its tasks into subfolders (Terminal-Bench-
     Science's ``tasks/<domain>/<field>/<task>``), a flat folder of links to
     every task below *path*'s ``tasks/`` folder when that holds any, else
     below *path* (:func:`find_nested_task_dirs`), made in the source cache.
     Two tasks with one name raise :class:`NestedTaskDiscoveryError`.
+
+    The note says how many tasks a nested search found and where it looked;
+    that ``tasks/`` won over task folders elsewhere below *path*; and that a
+    ``tasks`` folder which is a link was not searched.
     """
 
     root = Path(path)
     resolved = resolve_task_collection_root(root)
     if is_task_dir(resolved) or contains_immediate_task(resolved):
-        return resolved
+        return RunTasksRoot(resolved)
+    tasks = root / "tasks"
+    linked = ""
+    if tasks.is_symlink():
+        linked = (
+            f"{tasks} is a link to {os.path.realpath(tasks)} and was not "
+            f"searched (links are never followed); name that folder to run "
+            f"its tasks"
+        )
     # A ``tasks/`` folder is searched first, as for a flat snapshot: a
     # repository root also holds fixtures and archived tasks (Terminal-Bench-
     # Science keeps 81 test fixtures under ``ci_checks/``).
-    for base in (root / "tasks", root):
-        if base.is_dir() and not base.is_symlink():
-            task_dirs = find_nested_task_dirs(base)
-            if task_dirs:
-                return _nested_task_view(base, task_dirs)
-    return resolved
+    if tasks.is_dir() and not tasks.is_symlink():
+        task_dirs = find_nested_task_dirs(tasks)
+        if task_dirs:
+            note = (
+                f"Found {_plural(len(task_dirs), 'task')} below {tasks} "
+                f"(searched {tasks} only)"
+            )
+            try:
+                elsewhere = [
+                    t
+                    for t in find_nested_task_dirs(root)
+                    if not t.is_relative_to(tasks)
+                ]
+            except NestedTaskDiscoveryError:
+                elsewhere = []
+            if elsewhere:
+                note += (
+                    f"; {_plural(len(elsewhere), 'more task folder')} below "
+                    f"{root} outside tasks/ (such as "
+                    f"{elsewhere[0].relative_to(root)}) will not run: name "
+                    f"their folder to run them"
+                )
+            return RunTasksRoot(_nested_task_view(tasks, task_dirs), note)
+    if root.is_dir() and not root.is_symlink():
+        task_dirs = find_nested_task_dirs(root)
+        if task_dirs:
+            if linked:
+                why = linked
+            elif tasks.is_dir():
+                why = "its tasks/ folder holds no task"
+            else:
+                why = "it has no tasks/ folder"
+            note = (
+                f"Found {_plural(len(task_dirs), 'task')} below {root} "
+                f"(searched all of {root}, as {why})"
+            )
+            return RunTasksRoot(_nested_task_view(root, task_dirs), note)
+    return RunTasksRoot(resolved, linked or None)
+
+
+def resolve_run_tasks_root(path: str | Path) -> Path:
+    """The tasks root ``bench run`` runs (:func:`plan_run_tasks_root`)."""
+
+    return plan_run_tasks_root(path).path

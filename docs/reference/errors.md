@@ -10,7 +10,7 @@ These messages come from BenchFlow's source on the 0.10 line. A message 0.10.4 d
 |---|---|
 | [Causes a run names](#causes-a-run-names) | 68 |
 | [`bench doctor` warnings and failures](#bench-doctor-warnings-and-failures) | 23 |
-| [Errors that say what to do](#errors-that-say-what-to-do) | 534 |
+| [Errors that say what to do](#errors-that-say-what-to-do) | 535 |
 | [Command errors](#command-errors) | 263 |
 | [Problems in a task or config file](#problems-in-a-task-or-config-file) | 82 |
 | [Tasks a sandbox can't run](#tasks-a-sandbox-cant-run) | 50 |
@@ -502,6 +502,7 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `MissingCredentialError` | `Vertex AI model … requires ADC credentials.` | gcloud auth application-default login |
 | `MissingCredentialError` | ``muse-code runs on a Muse Code subscription login: set MUSE_AUTH_JSON to the contents of the auth.json that `TBH_CREDENTIAL_BACKEND=file muse login` writes. A META_API_KEY (pay-as-you-go) run has no BenchFlow proxy route, and BenchFlow never sends API-key traffic around the proxy.`` | run `TBH_CREDENTIAL_BACKEND=file muse login`, then `export MUSE_AUTH_JSON="$(cat ~/.config/muse/auth.json)"` (or put MUSE_AUTH_JSON in .env) |
 | `MissingCredentialError` | `…Export it in your shell or put it in a .env file (a key typed into a command stays in your shell history).` | `bench doctor` lists the logins and keys it finds |
+| `NestedTaskDiscoveryError` | `Two tasks below … are named …: … and a task whose name this disk treats as the same` (0.10) | run a folder that holds only one of them |
 | `NestedTaskDiscoveryError` | `Two tasks below … are named …: … and …` (0.10) | run a folder that holds only one of them |
 | `NestedTaskDiscoveryError` | `… holds more than … folders within … levels` (0.10) | name the folder that holds the tasks |
 | `NestedTaskDiscoveryError` | `… is a symbolic link; remove it and run again` (0.10) | Remove the link the message names in the source cache (`.cache/datasets-v2/.task-views/`); BenchFlow makes the folder again on the next run. |

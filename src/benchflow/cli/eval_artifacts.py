@@ -520,7 +520,8 @@ def run_matrix_eval(
     """
     import re
 
-    from benchflow.task.discovery import resolve_run_tasks_root
+    from benchflow.cli._shared import err_console
+    from benchflow.task.discovery import plan_run_tasks_root
 
     req = plan.request
     overrides = config_overrides or {}
@@ -548,7 +549,10 @@ def run_matrix_eval(
         )
         raise typer.Exit(2) from None
     root = Path(plan.output_jobs_dir)
-    task_collection_dir = resolve_run_tasks_root(resolved_tasks_dir)
+    found = plan_run_tasks_root(resolved_tasks_dir)
+    if found.note:
+        err_console.print(found.note, markup=False, highlight=False, soft_wrap=True)
+    task_collection_dir = found.path
     _write_matrix_task_manifest(
         plan, task_collection_dir, plan.make_eval_config(**overrides)
     )

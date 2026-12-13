@@ -19,6 +19,7 @@ from benchflow.evaluation import Evaluation, EvaluationConfig
 from benchflow.task.discovery import (
     NestedTaskDiscoveryError,
     find_nested_task_dirs,
+    plan_run_tasks_root,
     resolve_run_tasks_root,
     resolve_task_collection_root,
 )
@@ -165,6 +166,8 @@ def test_bench_run_dry_run_lists_the_nested_tasks(tree, tmp_path, monkeypatch):
         ["run", str(tree), "--agent", "oracle", "--sandbox", "docker", "--dry-run"],
     )
     assert "Tasks:     3 from" in result.output, result.output
+    # The run says what it found and where it looked before anything builds.
+    assert f"Found 3 tasks below {tree} (searched all of {tree}" in result.output
 
 
 def test_bench_run_names_both_tasks_that_share_a_name(tree, tmp_path, monkeypatch):
@@ -189,3 +192,90 @@ def test_bench_run_names_both_tasks_that_share_a_name(tree, tmp_path, monkeypatc
     text, step = expected_error_parts(exc)
     assert "named 'spin-glass'" in text
     assert step == "run a folder that holds only one of them"
+
+
+def test_names_that_differ_only_in_case_are_refused(tree):
+    """Review S5 of PR #1276: on a case-insensitive disk (macOS's default)
+    ``Spin-Glass`` and ``spin-glass`` are one folder entry, and making the view
+    crashed with a raw FileExistsError. They are refused on every disk."""
+    _task(tree / "earth-sciences" / "geology" / "Spin-Glass")
+    with pytest.raises(NestedTaskDiscoveryError) as caught:
+        resolve_run_tasks_root(tree)
+    text = str(caught.value)
+    assert "named 'Spin-Glass' and 'spin-glass'" in text
+    assert "earth-sciences/geology/Spin-Glass" in text
+    assert "physical-sciences/physics/spin-glass" in text
+
+
+def test_a_link_clash_while_making_the_view_is_a_clean_error(tree, monkeypatch):
+    """The backstop: the FileExistsError a case-insensitive disk raises for a
+    clashing link becomes the same usage error, and no staging folder stays."""
+    from benchflow.task import discovery
+
+    real_symlink = os.symlink
+    made = []
+
+    def clashing_symlink(src, dst, target_is_directory=False):
+        if made:
+            raise FileExistsError(17, "File exists", str(dst))
+        made.append(dst)
+        real_symlink(src, dst, target_is_directory=target_is_directory)
+
+    monkeypatch.setattr(discovery.os, "symlink", clashing_symlink)
+    with pytest.raises(NestedTaskDiscoveryError, match=r"Two tasks below .* named"):
+        resolve_run_tasks_root(tree)
+    views = br._cache_path(".task-views")
+    assert not views.exists() or list(views.iterdir()) == []
+
+
+def test_a_repository_root_says_how_many_tasks_it_found_and_where(tmp_path):
+    """Review S6 of PR #1276: ``bench run .`` at a repository root with no
+    ``tasks/`` folder used to find no task; it now runs every task below, so
+    the run names the count and the folder it searched."""
+    repo = tmp_path / "repo"
+    _task(repo / "docs" / "examples" / "primes")
+    _task(repo / "benchmarks" / "demo" / "tasks" / "shipping")
+    found = plan_run_tasks_root(repo)
+    assert sorted(p.name for p in found.path.iterdir()) == ["primes", "shipping"]
+    assert found.note == (
+        f"Found 2 tasks below {repo} (searched all of {repo}, as it has no "
+        f"tasks/ folder)"
+    )
+
+
+def test_tasks_folder_wins_and_names_the_tasks_left_out(tmp_path):
+    """Review S7 of PR #1276: the ``tasks/``-first rule dropped tasks outside
+    ``tasks/`` with no message."""
+    repo = tmp_path / "repo"
+    _task(repo / "tasks" / "dom" / "t1")
+    _task(repo / "extra" / "dom" / "t2")
+    found = plan_run_tasks_root(repo)
+    assert [p.name for p in found.path.iterdir()] == ["t1"]
+    assert found.note is not None
+    assert found.note.startswith(
+        f"Found 1 task below {repo / 'tasks'} (searched {repo / 'tasks'} only); "
+        f"1 more task folder below {repo} outside tasks/ (such as extra/dom/t2)"
+    )
+
+
+def test_a_tasks_folder_that_is_a_link_is_named(tmp_path):
+    """Review S7 of PR #1276: a ``tasks`` link was skipped silently, and the
+    run then found no task with no reason given."""
+    real = tmp_path / "real-tasks"
+    _task(real / "dom" / "field" / "t1")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "tasks").symlink_to(real, target_is_directory=True)
+    found = plan_run_tasks_root(repo)
+    assert found.path == repo
+    assert found.note == (
+        f"{repo / 'tasks'} is a link to {os.path.realpath(real)} and was not "
+        f"searched (links are never followed); name that folder to run its tasks"
+    )
+    # Named directly, the folder runs.
+    assert [p.name for p in resolve_run_tasks_root(real).iterdir()] == ["t1"]
+
+
+def test_a_flat_folder_prints_no_note(tmp_path, tree):
+    leaf = tree / "physical-sciences" / "physics"
+    assert plan_run_tasks_root(leaf).note is None
