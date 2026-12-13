@@ -22,14 +22,24 @@ Without `--constraints`, uv installs the newest version of every dependency that
 
 ## macOS
 
-On a Mac with Apple silicon, BenchFlow needs a native (arm64) Python. If the install stops while building `cryptography` (`maturin failed`, `can't find crate for core`, `the x86_64-apple-darwin target may not be installed`), uv chose an Intel (x86_64) Python 3.12, for example one installed under Rosetta with a newer patch release than your arm64 3.12. cryptography 49 and later publish no wheel for Intel Macs, and BenchFlow needs cryptography 50 or newer, so uv tries to build it from source. Name the native Python instead:
+On a Mac with Apple silicon, BenchFlow needs a native (arm64) Python. If the install stops while building `cryptography` (`maturin failed`, `can't find crate for core`, `the x86_64-apple-darwin target may not be installed`), `--python 3.12` picked an Intel (x86_64) Python 3.12, for example one uv installed under Rosetta with a newer patch release than your arm64 3.12. cryptography 49 and later publish no wheel for Intel Macs, and BenchFlow needs cryptography 50 or newer, so uv tries to build it from source.
+
+See which Python `--python 3.12` picks:
 
 ```bash
-uv tool install --python cpython-3.12-macos-aarch64 'benchflow==0.10.5' \
+file "$(uv python find 3.12)"
+```
+
+If it says `x86_64`, and the path is under `~/.local/share/uv/python/`, remove that Python, install the native one, and run the install line again:
+
+```bash
+uv python uninstall cpython-3.12-macos-x86_64
+uv python install cpython-3.12-macos-aarch64
+uv tool install --python 3.12 'benchflow==0.10.5' \
   --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5/constraints.txt
 ```
 
-`uv python find 3.12` shows which Python `--python 3.12` picks; `file "$(uv python find 3.12)"` says whether it is `arm64` or `x86_64`.
+An Intel Python from elsewhere (an Intel Homebrew in `/usr/local`, or python.org's) is picked the same way: take its folder off your `PATH` while you install.
 
 On an Intel Mac, uv has to build cryptography from source, which needs Rust and OpenSSL (`brew install rust openssl@3`; see cryptography's [installation guide](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)). Running BenchFlow on Linux, or in WSL2, avoids the build.
 

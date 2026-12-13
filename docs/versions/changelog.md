@@ -8,7 +8,7 @@ What changed in each BenchFlow release: 0.10.5 is the current release. Under `[0
 
 ### Docs
 
-- **Install on macOS.** On Apple silicon, `uv tool install --python 3.12 benchflow` failed building `cryptography` when uv picked an Intel (x86_64) Python 3.12: cryptography 49 and later publish no wheel for Intel Macs. [Install](../start/install.md#macos) shows how to name the native Python, and what an Intel Mac needs.
+- **Install on macOS.** On Apple silicon, `uv tool install --python 3.12 benchflow` failed building `cryptography` when uv picked an Intel (x86_64) Python 3.12: cryptography 49 and later publish no wheel for Intel Macs. [Install](../start/install.md#macos) shows how to switch to the native Python, and what an Intel Mac needs.
 
 ## [0.10.5]
 
