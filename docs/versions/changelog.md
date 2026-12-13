@@ -6,6 +6,10 @@ What changed in each BenchFlow release: 0.10.5 is the current release. Under `[0
 
 ## Unreleased
 
+### What's new
+
+- **`bench run <folder>` finds tasks in subfolders.** A folder whose tasks sit deeper than its own entries (Terminal-Bench-Science's `tasks/<domain>/<field>/<task>`) found no task; only a leaf folder ran. BenchFlow now searches below the folder, its `tasks/` folder first, in name order, up to 6 levels and 20,000 folders, skipping hidden folders, links and the inside of tasks. It runs the tasks it finds from one folder of links named as the tasks (`.cache/datasets-v2/.task-views/`), so each task keeps its own path as its source. Two tasks with one name are refused, naming both.
+
 ## [0.10.5]
 
 0.10.5 is 0.10.5rc1, the first release candidate for 0.10.5, with the version alone changed. It reads provider keys from a private file instead of the environment (`--secrets-file`), writes a `lineage.json` for each job, and can submit a job to a pinned dataset version on BenchFlow Hub. A trial whose verifier leaves no usable grade, or whose grade BenchFlow can't trace to test.sh, now has no reward where 0.10.4 recorded 0. A task's Compose files can no longer build from a folder of your machine outside the task, read your `HOME` or `PATH`, or ask Docker for a GPU.

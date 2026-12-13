@@ -1249,10 +1249,10 @@ def _print_dry_run(
         evaluation = _config_file_evaluation(plan)
     elif tasks_dir is not None and Path(tasks_dir).is_dir():
         from benchflow.evaluation import Evaluation
-        from benchflow.task.discovery import resolve_task_collection_root
+        from benchflow.task.discovery import resolve_run_tasks_root
 
         evaluation = Evaluation(
-            tasks_dir=str(resolve_task_collection_root(Path(tasks_dir))),
+            tasks_dir=str(resolve_run_tasks_root(Path(tasks_dir))),
             jobs_dir=plan.output_jobs_dir,
             config=plan.make_eval_config(),
             job_name=plan.job_name,
@@ -3162,9 +3162,9 @@ def run_batch_eval(
         Evaluation,
         ResumeMismatchError,
     )
-    from benchflow.task.discovery import resolve_task_collection_root
+    from benchflow.task.discovery import resolve_run_tasks_root
 
-    task_collection_dir = resolve_task_collection_root(resolved_tasks_dir)
+    task_collection_dir = resolve_run_tasks_root(resolved_tasks_dir)
     if eval_config.source_provenance is None:
         from benchflow._utils.hf_datasets import load_source_sidecar
 
