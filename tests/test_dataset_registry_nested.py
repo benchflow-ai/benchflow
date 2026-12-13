@@ -1,4 +1,4 @@
-"""Registry datasets whose tasks sit in more than one folder (EN-1585).
+"""Registry datasets whose tasks sit in more than one folder (PR #1274).
 
 Terminal-Bench-Science sorts its tasks by domain and field
 (``tasks/<domain>/<field>/<task>``). 0.10.5 refused such an entry with "only a
@@ -80,7 +80,7 @@ def _registry(tmp_path: Path, checkout: Path, *, pin: bool = True) -> Path:
 
 
 def test_nested_dataset_resolves_to_a_flat_verified_copy(tmp_path, nested):
-    """Guards EN-1585: a nested, fully pinned entry runs from one folder."""
+    """Guards PR #1274: a nested, fully pinned entry runs from one folder."""
     registry = _registry(tmp_path, nested.checkout)
     resolved = resolve_dataset("science@0.1", registry=str(registry))
     assert nested.calls == [{"repo": "acme/science", "path": "tasks", "ref": COMMIT}]
@@ -129,7 +129,7 @@ def test_nested_task_missing_from_checkout_is_reported(tmp_path, nested):
 
 
 def test_packaged_terminal_bench_science_entry_is_pinned():
-    """Guards EN-1585: terminal-bench-science@0.1 is the v0.1.0 release."""
+    """Guards PR #1274: terminal-bench-science@0.1 is the v0.1.0 release."""
     registry = Path(benchmark_repos.__file__).with_name("dataset_registry.json")
     entry = next(
         e
