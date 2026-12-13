@@ -546,16 +546,19 @@ def _flat_tasks_dir(
     repo: str,
     sha: str,
 ) -> Path:
-    """A flat folder of a nested dataset's tasks, copied from ``source``.
+    """A flat folder of links to a nested dataset's tasks in ``source``.
 
     ``source`` is the checkout's ``parent`` folder and each value of
-    ``task_paths`` a task's path in the repository, under ``parent``. The copy
-    lives in the source cache, outside the checkout, under the repository and
-    the commit it was copied at (``.flat/<org>/<repo>/<sha>``), and is made
-    once: a temporary folder renamed into place, so a run never sees half a
-    copy. Every task in it is then checked against its pinned digest by the
-    caller, so a copy that differs from the registry is refused like a
-    checkout that does.
+    ``task_paths`` a task's path in the repository, under ``parent``. Each
+    entry is a link named as its task, to the task's folder in the checkout:
+    ``bench run`` takes a tasks root of same-named links like one of folders,
+    and a task's recorded source path is still its real path in the
+    repository (``tasks/<domain>/<field>/<task>``), since the link resolves
+    inside the checkout. The folder lives in the source cache, outside the
+    checkout, under the repository and the commit
+    (``.flat/<org>/<repo>/<sha>``), and is made once: a temporary folder
+    renamed into place, so a run never sees half of it. Every task it reaches
+    is then checked against its pinned digest by the caller.
     """
     org, repo_name = repo.split("/", 1)
     flat = benchmark_repos._cache_path(".flat", org, repo_name, sha)
@@ -573,13 +576,13 @@ def _flat_tasks_dir(
             src = source / rel
             if not src.is_dir() or src.is_symlink():
                 continue  # reported as missing from the snapshot by the caller
-            shutil.copytree(src, staging / base, symlinks=True)
+            os.symlink(src.resolve(), staging / base, target_is_directory=True)
         try:
             os.rename(staging, flat)
         except OSError:
             if not flat.is_dir():
                 raise
-            # Another run made the copy first: use its copy, drop this one.
+            # Another run made the folder first: use it, drop this one.
             shutil.rmtree(staging, ignore_errors=True)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
@@ -660,8 +663,8 @@ def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
     parents = {posixpath.dirname(path) for path in task_paths.values()}
     nested = len(parents) != 1
     if nested and not all(isinstance(t, dict) and t.get("digest") for t in tasks):
-        # A nested dataset is run from a flat copy of its tasks; a copy is
-        # outside git, so only a content digest can vouch for each task.
+        # A nested dataset is run from a flat folder of links outside the
+        # checkout's git tree, so only a content digest vouches for each task.
         raise DatasetResolutionError(
             f"Dataset {spec!r} tasks live under {len(parents)} parent "
             f"directories — a dataset whose tasks are in more than one "
@@ -710,7 +713,7 @@ def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
             resolved_sha
         ):
             raise DatasetResolutionError(
-                f"Snapshot for {spec!r} has no commit id to name its flat copy by"
+                f"Snapshot for {spec!r} has no commit id to name its flat folder by"
             )
         tasks_dir = _flat_tasks_dir(
             resolved.path, parent, task_paths, spec, repo, resolved_sha
