@@ -96,6 +96,11 @@ def _nested_task_view(root: Path, task_dirs: list[Path]) -> Path:
     lives in the source cache under a name hashed from *root* and its task
     list, and is made once (a temporary folder renamed into place), so the
     same tree gives the same folder on every run and a resume finds it.
+
+    A changed tree (a task added or removed) gets a new view, and the old one
+    stays: ``bench run <folder>`` again resumes its job with the new view,
+    while :meth:`Evaluation.resume` without ``tasks_dir`` reads the view the
+    job recorded, so it resumes the task list the job started with.
     """
 
     from benchflow._utils import benchmark_repos

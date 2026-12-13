@@ -279,3 +279,26 @@ def test_a_tasks_folder_that_is_a_link_is_named(tmp_path):
 def test_a_flat_folder_prints_no_note(tmp_path, tree):
     leaf = tree / "physical-sciences" / "physics"
     assert plan_run_tasks_root(leaf).note is None
+
+
+def test_a_changed_tree_gets_a_new_view_and_the_old_one_stays(tree):
+    """Review S8 of PR #1276: a view is never removed, so a job resumed from
+    its record (``Evaluation.resume(job_dir)`` with no ``tasks_dir``) reads
+    the task list it started with, while the same ``bench run <folder>``
+    again builds a view of the tree as it is now."""
+    first = resolve_run_tasks_root(tree)
+    assert resolve_run_tasks_root(tree) == first
+    _task(tree / "earth-sciences" / "geology" / "core-sample")
+    second = resolve_run_tasks_root(tree)
+    assert second != first
+    assert sorted(p.name for p in first.iterdir()) == [
+        "gene-panel",
+        "orbit-fit",
+        "spin-glass",
+    ]
+    assert sorted(p.name for p in second.iterdir()) == [
+        "core-sample",
+        "gene-panel",
+        "orbit-fit",
+        "spin-glass",
+    ]
