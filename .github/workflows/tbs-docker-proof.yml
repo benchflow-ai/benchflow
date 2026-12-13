@@ -34,6 +34,31 @@ jobs:
           version: "0.13.4"
           checksum: "2b428396f12572d4429cf210ca234dd599a33b3af0958a4d5ed569d63e3f344f"
 
+      - name: Use the release gate's Docker
+        run: |
+          mapfile -t want < <(sed -n '/^UBUNTU_PACKAGES=(/,/^)/{/^ /p}' tools/release_gate/bootstrap_vm.sh | tr -d ' ')
+          test "${#want[@]}" -ge 5
+          sudo systemctl stop docker.socket docker.service containerd.service || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y -q docker-ce docker-ce-cli docker-ce-rootless-extras containerd.io docker-buildx-plugin docker-compose-plugin || true
+          for d in /usr/libexec/docker/cli-plugins /usr/local/lib/docker/cli-plugins "$HOME/.docker/cli-plugins"; do
+            sudo rm -f "$d/docker-compose" "$d/docker-buildx"
+          done
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades "${want[@]}"
+          sudo systemctl restart docker
+          sudo usermod -aG docker "$USER" || true
+          sudo chmod 666 /var/run/docker.sock
+          docker version --format 'docker {{.Server.Version}}'
+          docker compose version
+
+      - name: Install the bfx toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' bfx/rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target x86_64-unknown-linux-musl
+
+      - name: Build bfx (pinned)
+        run: BFX_REQUIRE_PIN=1 BFX_ARCHES=x86_64 scripts/build_bfx.sh
+
       - name: Install bench from this branch
         run: |
           uv tool install --python 3.12 .
