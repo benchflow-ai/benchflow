@@ -10,7 +10,7 @@ These messages come from BenchFlow's source on the 0.10 line. A message 0.10.4 d
 |---|---|
 | [Causes a run names](#causes-a-run-names) | 68 |
 | [`bench doctor` warnings and failures](#bench-doctor-warnings-and-failures) | 23 |
-| [Errors that say what to do](#errors-that-say-what-to-do) | 531 |
+| [Errors that say what to do](#errors-that-say-what-to-do) | 534 |
 | [Command errors](#command-errors) | 263 |
 | [Problems in a task or config file](#problems-in-a-task-or-config-file) | 82 |
 | [Tasks a sandbox can't run](#tasks-a-sandbox-cant-run) | 50 |
@@ -502,6 +502,9 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `MissingCredentialError` | `Vertex AI model … requires ADC credentials.` | gcloud auth application-default login |
 | `MissingCredentialError` | ``muse-code runs on a Muse Code subscription login: set MUSE_AUTH_JSON to the contents of the auth.json that `TBH_CREDENTIAL_BACKEND=file muse login` writes. A META_API_KEY (pay-as-you-go) run has no BenchFlow proxy route, and BenchFlow never sends API-key traffic around the proxy.`` | run `TBH_CREDENTIAL_BACKEND=file muse login`, then `export MUSE_AUTH_JSON="$(cat ~/.config/muse/auth.json)"` (or put MUSE_AUTH_JSON in .env) |
 | `MissingCredentialError` | `…Export it in your shell or put it in a .env file (a key typed into a command stays in your shell history).` | `bench doctor` lists the logins and keys it finds |
+| `NestedTaskDiscoveryError` | `Two tasks below … are named …: … and …` (0.10) | run a folder that holds only one of them |
+| `NestedTaskDiscoveryError` | `… holds more than … folders within … levels` (0.10) | name the folder that holds the tasks |
+| `NestedTaskDiscoveryError` | `… is a symbolic link; remove it and run again` (0.10) | Remove the link the message names in the source cache (`.cache/datasets-v2/.task-views/`); BenchFlow makes the folder again on the next run. |
 | `NoEvaluationRecordError` | `… is not a job folder: it has no evaluation.json and no trials.` | pass a job folder, &lt;jobs-dir&gt;/&lt;job name&gt;; `bench results <jobs-dir>` lists them |
 | `NoEvaluationRecordError` | `… …: it has no evaluation.json, so its run cannot be rebuilt from the folder. In Python, pass the run again: Evaluation(tasks_dir=..., jobs_dir=…, config=..., job_name=…).` | re-run the command that started it, which resumes this job and reuses its finished trials: `…` plus any other flags it had (--agent-env, --sandbox-user, a source, skills); a setting that differs refuses the run, and --restart-changed sets those trials aside and runs them again |
 | `NotADirectoryError` | `Not a directory: …` | check the path, and that you can read it |
@@ -695,6 +698,7 @@ These errors stop a command or a run. Each row is one message an error class is 
 | `KeptServiceFreezerUnavailable` | `benchflow.sandbox.protocol` | The sandbox cannot hold the services a task keeps: raised by the freezer probe before agent code runs, and, once identities are measured, for a non-root agent that keeps services where the sandbox or its Engine cannot give the freezer, or on a sandbox that bind-mounts the trial folders for an agent user with BenchFlow's own uid. |
 | `MalformedTaskError` | `benchflow.evaluation` | A single-task input whose ``task.md`` (or legacy ``task.toml``) exists but fails to parse (#3). |
 | `MissingCredentialError` | `benchflow.errors` | The agent's model needs a login or an API key that is not set. |
+| `NestedTaskDiscoveryError` | `benchflow.task.discovery` | A folder's nested tasks can't be listed as one flat set of tasks. |
 | `NoEvaluationRecordError` | `benchflow.evaluation` | ``Evaluation.resume`` was given a folder with no evaluation.json. |
 | `NotADirectoryError` | `builtins` | Operation only works on directories. |
 | `OwnModelRouteError` | `benchflow.task.plan_validation` | A run an agent that routes its own model calls cannot honor. |
