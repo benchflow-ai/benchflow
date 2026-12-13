@@ -129,6 +129,20 @@ log-summary-date-ranges  reward 0.0  advantage +0.00  jobs/rl-python/2026-12-09_
 
 `uv run` gives the script a Python with BenchFlow 0.10.5; any environment where `import benchflow` works will do. Each `result` is the rollout's `RolloutResult`: `reward` is None when the verifier never scored it, and such a rollout is left out of its group, never counted as 0. `rollout_dir` holds its files: `trajectory/llm_trajectory.jsonl` has each model call, with `metadata.token_capture` holding its token ids and logprobs.
 
+## Science tasks
+
+The same loop runs on science tasks. `terminal-bench-science@0.1` in BenchFlow's registry is [Terminal-Bench-Science](https://www.terminal-bench-science.ai/) v0.1.0: 70 research tasks written and reviewed by domain experts, each with a Docker environment, a reference solution and tests that write the reward. They cover the physical sciences (astronomy, physics, chemistry, materials science), the life sciences (biology, medicine, neuroscience, ecology), the earth sciences, engineering and mathematics. Four rollouts of one astronomy task:
+
+```bash
+bench run -d terminal-bench-science@0.1 -i 3x2pt-inference \
+  -a pi -m vllm/my-policy --trials 4 --jobs-dir jobs/rl-science \
+  --agent-env BENCHFLOW_PROVIDER_BASE_URL=http://localhost:8000/v1 \
+  --agent-env BENCHFLOW_PROVIDER_API_KEY=dummy-key \
+  --agent-env BENCHFLOW_CAPTURE_TOKEN_LOGPROBS=1
+```
+
+BenchFlow fetches the release at its pinned commit and checks each task against its digest before it runs. These are long research tasks: the agent's limit is up to 8 hours per task, many images are large, and a small policy will solve few of them, so start with the oracle (`--agent oracle`) to check your sandbox, and with a model that solves some tasks some of the time. `gpqa-diamond@1.0` (198 multiple-choice science questions) is a short, single-answer alternative. [Feynman-0 Flash](https://www.benchflow.ai/feynman) was trained with agentic RL on physics research tasks and evaluated on Terminal-Bench-Science through BenchFlow.
+
 ## Hand the rollouts to a trainer
 
 - A trainer that learns from rollouts as they finish reads `bench train stream` or `bf.stream_rollouts(job_dir, group_size=4)` ([Connect a trainer](../train/trainer.md)).

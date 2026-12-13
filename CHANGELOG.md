@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### What's new
+
+- **Terminal-Bench-Science is in the registry: `bench run -d terminal-bench-science@0.1`.** Its 70 research tasks across the life, physical, earth, mathematical and engineering sciences, pinned to the v0.1.0 release of [Terminal-Bench-Science](https://www.terminal-bench-science.ai/) (Apache-2.0) with a content digest per task. Like any registry dataset, it runs as an evaluation or as RL environments: `--trials N` gives each task a group of rollouts, and `bench train stream` or `bench train convert` hands their rewards and group advantages to a trainer ([Turn benchmark tasks into RL environments](docs/quickstarts/rl-environments.md#science-tasks)).
+- **A registry dataset may keep its tasks in more than one folder.** 0.10.5 refused an entry whose tasks sat under different parent folders (Terminal-Bench-Science sorts them as `tasks/<domain>/<field>/<task>`) with "only a single tasks directory is supported". When every task pins a digest, BenchFlow now copies the tasks once into one folder of the source cache (`.cache/datasets-v2/.flat/<org>/<repo>/<commit>`) and checks every copy against its digest before it runs; a nested entry that leaves a task unpinned is still refused.
+
 ## [0.10.5]
 
 0.10.5 is 0.10.5rc1, the first release candidate for 0.10.5, with the version alone changed. It reads provider keys from a private file instead of the environment (`--secrets-file`), writes a `lineage.json` for each job, and can submit a job to a pinned dataset version on BenchFlow Hub. A trial whose verifier leaves no usable grade, or whose grade BenchFlow can't trace to test.sh, now has no reward where 0.10.4 recorded 0. A task's Compose files can no longer build from a folder of your machine outside the task, read your `HOME` or `PATH`, or ask Docker for a GPU.

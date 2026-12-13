@@ -14,7 +14,7 @@
 
 BenchFlow runs AI agents on tasks in sandboxes and scores them. Point it at a benchmark's tasks and pick an agent: Claude Code, Codex, Gemini CLI, OpenHands and more, over [ACP](https://agentclientprotocol.com). Each run records its reward, cost and full trajectory.
 
-Tasks run on Docker (local or remote), Daytona, Modal or AgentCore. The same runtime serves evaluation and RL training.
+Tasks run on Docker (local or remote), Daytona, Modal or AgentCore. The same runtime serves evaluation and RL training: a task is an RL environment, each attempt a rollout with a verifiable reward, and `bench train` hands groups of rollouts to TRL, verl, SkyRL, Prime-RL or OpenEnv. For RL environments for science, the registry has Terminal-Bench-Science's 70 research tasks (`bench run -d terminal-bench-science@0.1`) and GPQA Diamond ([Turn benchmark tasks into RL environments](./docs/quickstarts/rl-environments.md)).
 
 These docs describe BenchFlow 0.10. `bench --version` prints the version you have; [What's new in 0.9](./docs/versions/upgrade-from-0.7.md) lists what changed since 0.7, and the [changelog](./CHANGELOG.md) what 0.10 adds.
 
