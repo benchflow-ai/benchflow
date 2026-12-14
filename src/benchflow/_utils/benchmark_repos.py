@@ -1076,6 +1076,11 @@ def task_source_provenance(
     base_local_raw = provenance.get("local_path")
     source_path = str(provenance.get("path") or "").strip("/")
     task_source_path = source_path
+    # A task reached through a link (a tasks root of same-named links, such
+    # as a nested registry dataset's flat folder) is recorded and hashed at
+    # the folder the link reaches, once that folder is checked to be inside
+    # the source.
+    task_files = task_path
     if isinstance(base_local_raw, str) and base_local_raw:
         base_local = Path(base_local_raw).resolve(strict=True)
         task_resolved = task_path.resolve(strict=True)
@@ -1089,9 +1094,11 @@ def task_source_provenance(
             rel = ""
         if rel and rel != ".":
             task_source_path = f"{source_path}/{rel}" if source_path else rel
+        if task_path.is_symlink():
+            task_files = task_resolved
     provenance["path"] = task_source_path
-    provenance["local_path"] = str(task_path)
-    provenance["file_hashes"] = task_file_hashes(task_path)
+    provenance["local_path"] = str(task_files)
+    provenance["file_hashes"] = task_file_hashes(task_files)
     return provenance
 
 

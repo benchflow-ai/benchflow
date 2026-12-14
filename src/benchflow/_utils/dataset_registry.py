@@ -17,9 +17,11 @@ import json
 import os
 import posixpath
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -537,6 +539,113 @@ def _task_matches_commit(candidate: Path, commit: str) -> bool:
     return not walk_errors and seen == expected.keys()
 
 
+def _fold(name: str) -> str:
+    """*name* as a case-insensitive disk (macOS's default) compares it."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _case_clash(base: str, names: object) -> str:
+    """``'Spin-Glass' and 'spin-glass'``: *base* and the names it clashes with."""
+    others = sorted(
+        n for n in cast("Any", names) if n != base and _fold(n) == _fold(base)
+    )
+    return " and ".join(repr(n) for n in [*others, base])
+
+
+def _task_path(spec: str, path: str) -> str:
+    """A registry task's ``path``, refused when it is absolute or leaves the checkout."""
+    path = path.rstrip("/")
+    normal = posixpath.normpath(path) if path else path
+    if (
+        path.startswith("/")
+        or "\\" in path
+        or re.match(r"^[A-Za-z]:", path)
+        or normal == ".."
+        or normal.startswith("../")
+    ):
+        raise DatasetResolutionError(
+            f"Dataset {spec!r} task path {path!r} is not a relative path "
+            f"inside its repository"
+        )
+    return path
+
+
+def _flat_tasks_dir(
+    source: Path,
+    parent: str,
+    task_paths: dict[str, str],
+    spec: str,
+    repo: str,
+    sha: str,
+) -> Path:
+    """A flat folder of links to a nested dataset's tasks in ``source``.
+
+    ``source`` is the checkout's ``parent`` folder and each value of
+    ``task_paths`` a task's path in the repository, under ``parent``. Each
+    entry is a link named as its task, to the task's folder in the checkout:
+    ``bench run`` takes a tasks root of same-named links like one of folders,
+    and a task's recorded source path is still its real path in the
+    repository (``tasks/<domain>/<field>/<task>``), since the link resolves
+    inside the checkout. The folder lives in the source cache, outside the
+    checkout, under the repository, the commit and a hash of the task list
+    (``.flat/<org>/<repo>/<sha>-<hash>``), so two entries that pin the same
+    commit with different tasks never share one. Each link is relative (the
+    checkout and the folder share the cache root), so the folder survives a
+    move of the project folder. It is made once: a temporary folder renamed
+    into place, so a run never sees half of it. Every task it reaches is then
+    checked against its pinned digest by the caller.
+    """
+    org, repo_name = repo.split("/", 1)
+    listing = json.dumps(sorted(task_paths.items()), separators=(",", ":"))
+    key = hashlib.sha256(listing.encode("utf-8")).hexdigest()[:16]
+    flat = benchmark_repos._cache_path(".flat", org, repo_name, f"{sha}-{key}")
+    if flat.is_symlink():
+        raise DatasetResolutionError(
+            f"Dataset {spec!r}: {flat} is a symbolic link; remove it and run again"
+        )
+    if flat.is_dir():
+        return flat
+    flat.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{sha[:12]}-", dir=flat.parent))
+    real_source = source.resolve()
+    real_staging = staging.resolve()
+    try:
+        for base, path in sorted(task_paths.items()):
+            rel = posixpath.relpath(path, parent) if parent else path
+            src = source / rel
+            if not src.is_dir() or src.is_symlink():
+                continue  # reported as missing from the snapshot by the caller
+            real_src = src.resolve()
+            if not real_src.is_relative_to(real_source):
+                raise DatasetResolutionError(
+                    f"Dataset {spec!r} task path {path!r} leaves the checkout"
+                )
+            try:
+                os.symlink(
+                    os.path.relpath(real_src, real_staging),
+                    staging / base,
+                    target_is_directory=True,
+                )
+            except FileExistsError:
+                # Two names that differ only in case, on a case-insensitive
+                # disk (the default on macOS).
+                raise DatasetResolutionError(
+                    f"Dataset {spec!r} has two tasks named "
+                    f"{_case_clash(base, task_paths)}"
+                ) from None
+        try:
+            os.rename(staging, flat)
+        except OSError:
+            if not flat.is_dir():
+                raise
+            # Another run made the folder first: use it, drop this one.
+            shutil.rmtree(staging, ignore_errors=True)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return flat
+
+
 def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
     """Resolve ``<name>@<version>`` to digest-verified task dirs on disk.
 
@@ -601,23 +710,41 @@ def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
         )
     git_url, commit = next(iter(snapshots))
 
-    parents = {posixpath.dirname(_require(t, "path").rstrip("/")) for t in tasks}
-    if len(parents) != 1:
+    task_paths = {
+        posixpath.basename(_task_path(spec, _require(t, "path"))): _task_path(
+            spec, _require(t, "path")
+        )
+        for t in tasks
+    }
+    parents = {posixpath.dirname(path) for path in task_paths.values()}
+    nested = len(parents) != 1
+    if nested and not all(isinstance(t, dict) and t.get("digest") for t in tasks):
+        # A nested dataset is run from a flat folder of links outside the
+        # checkout's git tree, so only a content digest vouches for each task.
         raise DatasetResolutionError(
             f"Dataset {spec!r} tasks live under {len(parents)} parent "
-            f"directories — only a single tasks directory is supported"
+            f"directories — a dataset whose tasks are in more than one "
+            f"directory must pin a digest for every task"
         )
-    parent = next(iter(parents))
+    # One folder holds every task: the common folder of a nested dataset
+    # (Terminal-Bench-Science sorts its tasks by domain and field).
+    parent = posixpath.commonpath(sorted(parents)) if nested else next(iter(parents))
 
     task_names: set[str] = set()
+    folded: set[str] = set()
     task_digests: dict[str, str] = {}
     for t in tasks:
-        base = posixpath.basename(_require(t, "path").rstrip("/"))
-        if base in task_names:
+        base = posixpath.basename(_task_path(spec, _require(t, "path")))
+        if _fold(base) in folded:
+            # Names that differ only in case clash on a case-insensitive disk.
+            clash = (
+                _case_clash(base, task_names) if base not in task_names else repr(base)
+            )
             raise DatasetResolutionError(
-                f"Dataset {spec!r} has two tasks named {base!r}"
+                f"Dataset {spec!r} has two tasks named {clash}"
             )
         task_names.add(base)
+        folded.add(_fold(base))
         digest = cast("dict[str, Any]", t).get("digest")
         if digest is None or digest == "":
             continue  # not pinned: run, but not checked
@@ -642,9 +769,21 @@ def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
             f"registry pins {commit}"
         )
 
+    tasks_dir = resolved.path
+    if nested:
+        if not isinstance(resolved_sha, str) or not _COMMIT_ID_RE.fullmatch(
+            resolved_sha
+        ):
+            raise DatasetResolutionError(
+                f"Snapshot for {spec!r} has no commit id to name its flat folder by"
+            )
+        tasks_dir = _flat_tasks_dir(
+            resolved.path, parent, task_paths, spec, repo, resolved_sha
+        )
+
     mismatches = []
     for base in sorted(task_names):
-        candidate = resolved.path / base
+        candidate = tasks_dir / base
         if not candidate.is_dir():
             mismatches.append(f"{base}: missing from snapshot")
             continue
@@ -672,7 +811,7 @@ def resolve_dataset(spec: str, registry: str | None = None) -> ResolvedDataset:
         name=name,
         version=version,
         bench_version=entry.get("bench_version"),
-        tasks_dir=resolved.path,
+        tasks_dir=tasks_dir,
         task_names=task_names,
         task_digests=task_digests,
         provenance=resolved.provenance,
