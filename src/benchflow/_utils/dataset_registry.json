@@ -2491,5 +2491,503 @@
         "digest": "sha256:90ab02588e285c9a3f979a939b46c623efb5ae8b4d98dc300a8cb4c68314b36f"
       }
     ]
+  },
+  {
+    "name": "terminal-bench-science",
+    "version": "0.1",
+    "git_tag": "v0.1.0",
+    "description": "Terminal-Bench-Science 0.1: 70 research tasks in a terminal across the life, physical, earth, mathematical and engineering sciences, pinned to the v0.1.0 release of harbor-framework/terminal-bench-science (Apache-2.0), with a content digest per task.",
+    "tasks": [
+      {
+        "name": "sparse-network-assimilation",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/atmospheric-sciences/sparse-network-assimilation",
+        "digest": "sha256:72c19d453b1c9063a53661362f415a0d5f64e62f7d6dd3255420a7aee6d91016"
+      },
+      {
+        "name": "hysteretic-aquifer-control",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/environmental-sciences/hysteretic-aquifer-control",
+        "digest": "sha256:96dc7d7a569e1373a49b915d78a3b129b02b2778f6ab6ea6c05951cc0235aadc"
+      },
+      {
+        "name": "duan-thesis",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/geosciences/duan-thesis",
+        "digest": "sha256:56bf32fc80f00da14a6c46bb123ca1c5a66c81a7ecc7117592b1c5b93603c57f"
+      },
+      {
+        "name": "hbv-calibration-1",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/geosciences/hbv-calibration-1",
+        "digest": "sha256:75e7abc1f0b799a34f207332b6768395f12412c6af623dcc56b565261b015900"
+      },
+      {
+        "name": "mendota-ice-phenology",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/geosciences/mendota-ice-phenology",
+        "digest": "sha256:9cb9d1fe2692b6dcfba50e3dd1043465fcce75c12a37738c04985593e36e654a"
+      },
+      {
+        "name": "stereo-dem-icesat2",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/geosciences/stereo-dem-icesat2",
+        "digest": "sha256:5de94cb20002b65d4f9874bf42b8c1eead78c48a9b83f56648b5cb7d54acab41"
+      },
+      {
+        "name": "supraglacial-lake-classification",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/geosciences/supraglacial-lake-classification",
+        "digest": "sha256:bdaa71aa1919ec1cd367a9877c63bf5b712fec6f9d72140a62be737f8fac3dda"
+      },
+      {
+        "name": "masked-spherical-remap",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/earth-sciences/ocean-sciences/masked-spherical-remap",
+        "digest": "sha256:f16a88a98af7e3e7b6d88d51ca2665af3dc2836995236ef75e781bea05e9b7d7"
+      },
+      {
+        "name": "reactor-safety-control",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/chemical-engineering/reactor-safety-control",
+        "digest": "sha256:c65a608cb5efa43a89df4d594f82487554cfd689e2c1252a00967221e97f8ded"
+      },
+      {
+        "name": "rolling-shutter-oma",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/civil-engineering/rolling-shutter-oma",
+        "digest": "sha256:c5254d409a1cabd38dd7afb37e81e6752af2baf0b134a7d0d1dc8abd7b76659a"
+      },
+      {
+        "name": "microarch-modeling",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/electrical-engineering/microarch-modeling",
+        "digest": "sha256:170ab56c1bbd24e180f723f948b2a0f713ed9ca5f8544cceedc31b7d6829306b"
+      },
+      {
+        "name": "navigation-sensor-calibration",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/electrical-engineering/navigation-sensor-calibration",
+        "digest": "sha256:ecf7bfc7da69b4723bca452a66094655c06d734c80f95d0ff119dcccbdf3b746"
+      },
+      {
+        "name": "baseline-free-localization",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/mechanical-engineering/baseline-free-localization",
+        "digest": "sha256:c05bf18609bf04a81d01d55cbd9c742fed88c217e66fb7e9f335522ec621eaff"
+      },
+      {
+        "name": "guided-wave-localization",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/mechanical-engineering/guided-wave-localization",
+        "digest": "sha256:a11be25a80336633fb74843a48c10404049dd2772848649eda060df9d5438123"
+      },
+      {
+        "name": "inelastic-constitutive-discovery",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/mechanical-engineering/inelastic-constitutive-discovery",
+        "digest": "sha256:08f3f25c7d7d28a5f5d220f346d1a735674090b8e0f9c1d1c44fc5c153e74ef6"
+      },
+      {
+        "name": "tamp-skill-planning",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/mechanical-engineering/tamp-skill-planning",
+        "digest": "sha256:6516e2e53d9559e16b3cd521751ef9f3577df5937da048fd304460b6be272b99"
+      },
+      {
+        "name": "virtual-baseline-localization",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/engineering-sciences/mechanical-engineering/virtual-baseline-localization",
+        "digest": "sha256:d86f9c6df85367c675b41fbfd9d2b2e378a0dd481bc434819db5d699e062c4aa"
+      },
+      {
+        "name": "ambient-rna-correction",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/ambient-rna-correction",
+        "digest": "sha256:349f40898b9db30c71700cb4e5016f73e9f729a830718e8a3db16021b33ee817"
+      },
+      {
+        "name": "betalactam-multimodal-transfer",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/betalactam-multimodal-transfer",
+        "digest": "sha256:c68db9b350117eb3e7476f89cea547058dc589a7c6e32aca924fdffe1a30e8c5"
+      },
+      {
+        "name": "cell-lineage-reconstruction",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/cell-lineage-reconstruction",
+        "digest": "sha256:e23851bec39323a3aedda71b6ca2a10096b132e2196951093dd76bffae7b292e"
+      },
+      {
+        "name": "cilia-segmentation",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/cilia-segmentation",
+        "digest": "sha256:76d22b3f15d85c48bbeb2e94e431c6c8fd8c9217e82d9306541cd987dda8092c"
+      },
+      {
+        "name": "diag-chipseq",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/diag-chipseq",
+        "digest": "sha256:c3b802604efcc74affa1f2dac0c5d9edf9adbcbb19d7800e82aaaa05a8bd4576"
+      },
+      {
+        "name": "genomic-model-ranking",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/genomic-model-ranking",
+        "digest": "sha256:da77f3d47d2420cd4331c8055964315f21faa5f38b000506026d7c76c6a4ce0e"
+      },
+      {
+        "name": "ont-tn-qc",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/ont-tn-qc",
+        "digest": "sha256:328afa7ab7003b9fe484068b761669ac23bea6a53db07e7d70aa15e481afd42e"
+      },
+      {
+        "name": "protein-active-learning",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/biology/protein-active-learning",
+        "digest": "sha256:146008b15fb51bf9b5370045cde7ea372228217228854ed6e0e656f023368f72"
+      },
+      {
+        "name": "animal-reid",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/ecology/animal-reid",
+        "digest": "sha256:4d751f8e5deb38aa7e148e168f8be62c905b9dd15866dc6a42310aa992ce499b"
+      },
+      {
+        "name": "ankle-mri-findings",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/ankle-mri-findings",
+        "digest": "sha256:e5be1a54450e0bb06627008cda5b77514b7cf6774d7847d4541cfbff324b89e4"
+      },
+      {
+        "name": "clinical-metadata-recovery",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/clinical-metadata-recovery",
+        "digest": "sha256:1d0ca6b2f23d147dba8bad32fadaab0984ad13f2a0a9b903402cf9d7e628428e"
+      },
+      {
+        "name": "dapi-he-alignment",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/dapi-he-alignment",
+        "digest": "sha256:e5a2e2d769cb8b947c344a7d9824fdeff3210ec46538e83e8be0d6f404d67f0f"
+      },
+      {
+        "name": "longitudinal-clinical-agent",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/longitudinal-clinical-agent",
+        "digest": "sha256:5b0fc3851d710b75a1d1bda79c83bce75a0b71be322b049dc23cd13309607f3e"
+      },
+      {
+        "name": "spatial-cell-annotation",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/spatial-cell-annotation",
+        "digest": "sha256:f0b0704448f2fa9d94d40e1ce325be863eab0aa14ffbed29fbba2d5a09f0f62e"
+      },
+      {
+        "name": "tumor-immune-interface",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/medicine/tumor-immune-interface",
+        "digest": "sha256:6cb6d554457800d849fad1ced80a24f049efd03866f6aae206bc8e89ee947cc5"
+      },
+      {
+        "name": "eeg-erp-recovery",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/neuroscience/eeg-erp-recovery",
+        "digest": "sha256:33c6afa53ae39949f667e3961cfae3ab8ba6447cca81333f83e5522968127239"
+      },
+      {
+        "name": "foraging-cognitive-model",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/neuroscience/foraging-cognitive-model",
+        "digest": "sha256:faab1cbe97a2a7b06132252ee05c55d46193af5f121358e98c5fd75dd58d0354"
+      },
+      {
+        "name": "mri-harmonization",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/neuroscience/mri-harmonization",
+        "digest": "sha256:8014cc922297dc569daa5a9d4427fd5d5ace6becb3942fbc87fdbfdcde181701"
+      },
+      {
+        "name": "qsm-reconstruction",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/life-sciences/neuroscience/qsm-reconstruction",
+        "digest": "sha256:7809d9252470a690971b61ad097270950c06edb12dfdd72500e4508471021a93"
+      },
+      {
+        "name": "amr-poisson-optimize",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/amr-poisson-optimize",
+        "digest": "sha256:302eacc9277988f57b7e02944e4d73edd4691184b424a40bf22eb8d935d94916"
+      },
+      {
+        "name": "dna-storage-codec",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/dna-storage-codec",
+        "digest": "sha256:ed888750e464270f4cabfc216056e00b86c0d006695b8537b5b96ee86c0d4df9"
+      },
+      {
+        "name": "koopman-mfg-id",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/koopman-mfg-id",
+        "digest": "sha256:b07d2b299410edfe94fbdb7db99faba409465b3f7183e5e1167b691cdd78093d"
+      },
+      {
+        "name": "localized-sspd-solver",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/localized-sspd-solver",
+        "digest": "sha256:559960e8c831ba844da6aa30d2029a55920421de240f6a3def8f2414e0bb26f3"
+      },
+      {
+        "name": "ode-law-discovery",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/ode-law-discovery",
+        "digest": "sha256:268100e1057c2df5e30ccc168cf004495cfc80aec9862eaea179e3e322b90c47"
+      },
+      {
+        "name": "traffic-flux-inversion",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/applied-mathematics/traffic-flux-inversion",
+        "digest": "sha256:4da2c2da7d8041167b5177995d94b912e10cc218d4e10d37f8c08c908d38a936"
+      },
+      {
+        "name": "finite-free-stam",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/formal-mathematics/finite-free-stam",
+        "digest": "sha256:b9bc0f34b3bf0c3221498d8f5cf53e43fae64f9efa0af2489fb066cbedc8554b"
+      },
+      {
+        "name": "gen-turan-paths",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/formal-mathematics/gen-turan-paths",
+        "digest": "sha256:2ab10ec3d96092877f0ba896ba291566caa09b9a2ff0c843e53fc9e743af53ea"
+      },
+      {
+        "name": "onsager-ising-lean",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/formal-mathematics/onsager-ising-lean",
+        "digest": "sha256:7e51abd3ddf6bbe90ad0762133c619f28984b79867217e3c2252846b19cd612f"
+      },
+      {
+        "name": "certified-sparse-regression",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/operations-research/certified-sparse-regression",
+        "digest": "sha256:4f15fde592a6fa264161a97321c7009e711b0e04b77268e2aec75abd6081b3a5"
+      },
+      {
+        "name": "energy-routing",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/operations-research/energy-routing",
+        "digest": "sha256:b5dc6f82f570a168598689d0c5a1be5c32aad3bf501cc95ad7ac0a6a3bb22aaf"
+      },
+      {
+        "name": "linked-cell-suppression",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/operations-research/linked-cell-suppression",
+        "digest": "sha256:fda0ca6687e461573a6076aaf158e7407f77bb940f2c75c7d920ef656a7501f1"
+      },
+      {
+        "name": "noisy-blackbox-optimization",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/operations-research/noisy-blackbox-optimization",
+        "digest": "sha256:84f825da32dcb7b4a189c64467d9dbd74a5ba13415a37472cf773d10b3234439"
+      },
+      {
+        "name": "regularized-game-proof",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/operations-research/regularized-game-proof",
+        "digest": "sha256:9393c3703f47bf4e5cb47c60b95a77dc289181c28d92fb19ad21f117264d7620"
+      },
+      {
+        "name": "highdim-mediation-debiasing",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/statistics/highdim-mediation-debiasing",
+        "digest": "sha256:38c9657e0bff8ccd4cb17995dc6b33ee51198fbf8975c64f841d41edc428611c"
+      },
+      {
+        "name": "small-area-equivalence",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/statistics/small-area-equivalence",
+        "digest": "sha256:bf1325b183c1350259952249614d58fcf8d064995f437ce61046c55222b70000"
+      },
+      {
+        "name": "symbolic-regression",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/mathematical-sciences/statistics/symbolic-regression",
+        "digest": "sha256:41d5ad4b149e1aba1f70c61aa8a27e050a1dcf487568136f815087153e9819d7"
+      },
+      {
+        "name": "3x2pt-inference",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/3x2pt-inference",
+        "digest": "sha256:a365ca7285f68fab28c68d3cfdbcdaf208828de029762af1cb063cea95ccb62a"
+      },
+      {
+        "name": "cmb-cross-inference",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/cmb-cross-inference",
+        "digest": "sha256:8e9f7df7b02de60c33c1e6bfb59178e3285b62373a10f042a860ae72f69f7ba1"
+      },
+      {
+        "name": "neo-orbit-determination",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/neo-orbit-determination",
+        "digest": "sha256:3cfaaef11e5634ea2fe51e867fad766233999a74cb5470643f069d6223b1e79c"
+      },
+      {
+        "name": "rv-astrometry-fitting",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/rv-astrometry-fitting",
+        "digest": "sha256:0a92f5f61073425c5de99657e7f944cb06b29ff2254f0f0cd7909150a2b6b091"
+      },
+      {
+        "name": "tess-transit-vetting",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/tess-transit-vetting",
+        "digest": "sha256:5d0e5ad5c748b8fa2ca031d0f01e28422c3cd53bf8ce02f5b9818044e51fb3a0"
+      },
+      {
+        "name": "variable-star-vetting",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/astronomy/variable-star-vetting",
+        "digest": "sha256:e3ff46161367dd085ae3df42fe5542f04ce6f36abdae5e5c5d7a86406f2343c3"
+      },
+      {
+        "name": "geometric-pharmacophore-alignment",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/chemistry/geometric-pharmacophore-alignment",
+        "digest": "sha256:0b7a4dee66b3f75b49b3c05966d4156b37da849d66bf8684fae2ac9572ccb2c4"
+      },
+      {
+        "name": "rdkit-ic-constraints",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/chemistry/rdkit-ic-constraints",
+        "digest": "sha256:b7ef7a8cf9f1d55d92bd5110e0e1aeb0a25a239d01e40cc020a4e712da26e30a"
+      },
+      {
+        "name": "nanoindentation-property-extraction",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/materials-science/nanoindentation-property-extraction",
+        "digest": "sha256:c13e932e80969639512895e2e7664877e6da388fc0e8e62feaed95a918f6976f"
+      },
+      {
+        "name": "si-fracture-fbc",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/materials-science/si-fracture-fbc",
+        "digest": "sha256:8d79115157d7a66052112888dc7e730361cef22397228f1fdbdb6ad3a4950401"
+      },
+      {
+        "name": "stacking-disorder-diffraction",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/materials-science/stacking-disorder-diffraction",
+        "digest": "sha256:e214e77454e21845d0ab06cc253a9aa342701009a8437904bb07dd033835096f"
+      },
+      {
+        "name": "xrd-multiphase-qpa",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/materials-science/xrd-multiphase-qpa",
+        "digest": "sha256:9ac1724d2ad5123e08ab94a05008e2ec304fa58cf7bcce79b320a12602c94753"
+      },
+      {
+        "name": "frustrated-heisenberg-nqs",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/physics/frustrated-heisenberg-nqs",
+        "digest": "sha256:ef668d52526dafdc645aebbcbffa50367039d99e3a2c3b44f642a4455a01864d"
+      },
+      {
+        "name": "inverse-lithography",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/physics/inverse-lithography",
+        "digest": "sha256:44caeca3b706985b9b42a79d77ed5772f6bbe2187f66bd8a773aa2fe447665e3"
+      },
+      {
+        "name": "inverse-waveguide-shape",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/physics/inverse-waveguide-shape",
+        "digest": "sha256:209fa2a7a750ce345474c5ad7d8dc12538eebd3c24322aaf0a8be8432e344b91"
+      },
+      {
+        "name": "leaky-bloch-meep",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/physics/leaky-bloch-meep",
+        "digest": "sha256:4797767997a0b58e27404c42c2dd1ca6eac1416b4882c54f3df24b06a92a91e8"
+      },
+      {
+        "name": "spin-glass-groundstate",
+        "git_url": "https://github.com/harbor-framework/terminal-bench-science.git",
+        "git_commit_id": "f81afac4f11048e77a15dfc8fb1dbfb897fea0ce",
+        "path": "tasks/physical-sciences/physics/spin-glass-groundstate",
+        "digest": "sha256:ce7d3647184dcffb96b6e966ec37813d8aafc87e02bab32a53ce07277ddb48cc"
+      }
+    ]
   }
 ]

@@ -19,6 +19,11 @@ _UV_TOOL_INSTALL_BENCHFLOW = re.compile(
     r"uv tool install\b[^\n`]*\bbenchflow(?:\[[^\]\n`]+\])?\b"
 )
 
+# --python 3.12, or 3.12 for one platform (cpython-3.12-macos-aarch64).
+_PYTHON_312 = re.compile(
+    r"--python (?:cpython-)?3\.12(?:-[a-z0-9_]+-[a-z0-9_]+)?(?![\w.])"
+)
+
 
 def _slug(heading: str) -> str:
     # GitHub's anchor for a Markdown heading.
@@ -47,7 +52,9 @@ def test_install_page_gives_install_upgrade_uninstall_and_constraints():
     assert "run the install line again with the other version in both places" in text
     assert "uv tool uninstall benchflow" in text
     for command in _UV_TOOL_INSTALL_BENCHFLOW.finditer(text):
-        assert "--python 3.12" in command.group(0), command.group(0)
+        # 3.12, or 3.12 for one platform (the macOS section's
+        # cpython-3.12-macos-aarch64, which keeps an Intel Python out).
+        assert _PYTHON_312.search(command.group(0)), command.group(0)
 
 
 def test_install_page_says_which_bench_runs_and_how_to_keep_both():

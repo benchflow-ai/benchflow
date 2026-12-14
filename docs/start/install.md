@@ -20,6 +20,30 @@ uv fetches Python 3.12 if you don't have it. Keep `--python 3.12`: with an older
 
 Without `--constraints`, uv installs the newest version of every dependency that BenchFlow allows today, which can be newer than the versions the release was tested with. The tested versions can have flaws found later: on 7 November 2026, pip-audit 2.9.0 found no known vulnerability among 0.9.2's. Each release's known issues are in the [Changelog](../versions/changelog.md).
 
+## macOS
+
+On a Mac with Apple silicon, BenchFlow needs a native (arm64) Python. If the install stops while building `cryptography` (`maturin failed`, `can't find crate for core`, `the x86_64-apple-darwin target may not be installed`), `--python 3.12` picked an Intel (x86_64) Python 3.12, for example one uv installed under Rosetta with a newer patch release than your arm64 3.12 (uv prefers the newest patch release). cryptography 49 and later publish no wheel for Intel Macs, and every BenchFlow release from 0.10.5 needs cryptography 50 or newer, so uv tries to build it from source.
+
+Name the architecture in `--python`, and uv uses (or fetches) a native Python 3.12 whatever else is installed:
+
+```bash
+uv tool install --python cpython-3.12-macos-aarch64 'benchflow==0.10.5' \
+  --constraints https://raw.githubusercontent.com/benchflow-ai/benchflow/v0.10.5/constraints.txt
+```
+
+Run it from a native terminal: `uname -m` should print `arm64`. In a terminal running under Rosetta (`uname -m` prints `x86_64`), or with an Intel build of uv, a plain `--python 3.12` keeps fetching Intel Pythons.
+
+To see which Python a plain `--python 3.12` picks, and to remove the Intel one uv installed so it stops winning:
+
+```bash
+file "$(uv python find 3.12)"                   # x86_64 under ~/.local/share/uv/python/ is the culprit
+uv python uninstall cpython-3.12-macos-x86_64   # optional cleanup; the pinned line above works without it
+```
+
+An Intel Python installed elsewhere is picked the same way: an Intel Homebrew (whose `python3.12` is an x86_64 file in `/usr/local/Cellar/`), or a Python started under Rosetta. python.org's installer is universal2 and runs as arm64, so it is fine. `file` on the path tells them apart; the pinned `--python` line avoids all of them.
+
+On an Intel Mac, uv has to build cryptography from source for every BenchFlow release from 0.10.5, which needs Rust and OpenSSL (`brew install rust openssl@3`; see cryptography's [installation guide](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)). If the build then says it can't find OpenSSL, point it at Homebrew's with `export OPENSSL_DIR="$(brew --prefix openssl@3)"` and run the install line again. Running BenchFlow on Linux, or in WSL2, avoids the build.
+
 ## Docker on Linux
 
 BenchFlow runs tasks in Docker, with Compose and buildx. On Ubuntu 24.04, Ubuntu's own packages are the ones BenchFlow's release tests run on:

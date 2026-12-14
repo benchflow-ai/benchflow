@@ -36,6 +36,8 @@ bench run -d terminal-bench@2.0
 ✓ Score: 1/1 (100.0%), mean reward 1.00, errors=0
 ```
 
+Science tasks are in the registry too: `terminal-bench-science@0.1` is the 70 research tasks of [Terminal-Bench-Science](https://www.terminal-bench-science.ai/) v0.1.0, from astronomy, physics, chemistry and materials science to biology, medicine, earth sciences, engineering and mathematics, and `gpqa-diamond@1.0` is GPQA Diamond's 198 graduate-level science questions. `bench hub show terminal-bench-science@0.1` lists the tasks; `bench run -d terminal-bench-science@0.1 -i 3x2pt-inference` runs one.
+
 The version is required. `bench run -d skillsbench` stops with:
 
 ```text

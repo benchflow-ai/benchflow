@@ -258,6 +258,9 @@ _RC_WHEEL_URL_RE = re.compile(
     r"releases/download/\d+\.\d+\.\d+-rc\.\d+/"
     r"benchflow-\d+\.\d+\.\d+rc\d+-py3-none-any\.whl"
 )
+_PYTHON_312_RE = re.compile(
+    r"--python (?:cpython-)?3\.12(?:-[a-z0-9_]+-[a-z0-9_]+)?(?![\w.])"
+)
 _BENCHFLOW_UV_TOOL_INSTALL_RE = re.compile(
     r"uv tool install\b[^\n`]*\bbenchflow(?:\[[^\]\n`]+\])?\b"
 )
@@ -286,9 +289,19 @@ def test_install_docs_pin_python_312_for_uv_tool_install() -> None:
         text = (_REPO_ROOT / rel).read_text()
         for match in _BENCHFLOW_UV_TOOL_INSTALL_RE.finditer(text):
             command = match.group(0)
-            if "--python 3.12" not in command:
+            # 3.12, or 3.12 for one platform (install.md's macOS section names
+            # cpython-3.12-macos-aarch64 to keep an Intel Python out).
+            if not _PYTHON_312_RE.search(command):
                 offenders.append((rel, command))
 
+    # A platform-pinned 3.12 passes; any other version still fails.
+    assert _PYTHON_312_RE.search("--python cpython-3.12-macos-aarch64 'benchflow")
+    for other in (
+        "--python 3.11",
+        "--python 3.120",
+        "--python cpython-3.13-macos-aarch64",
+    ):
+        assert not _PYTHON_312_RE.search(other + " benchflow"), other
     assert not offenders, (
         "benchflow CLI install docs must use `uv tool install --python 3.12 ...` "
         f"to avoid old no-entrypoint wheels on Python 3.10/3.11: {offenders}"
