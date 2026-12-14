@@ -409,6 +409,7 @@ from benchflow.trajectories._capture import (
 from benchflow.trajectories._llm_capture import LiveLLMTrajectoryWriter
 from benchflow.trajectories.model_calls import (
     agent_outcome,
+    ended_on_output_cap,
     subagent_usage,
     summarize_proxy_log,
     write_model_calls,
@@ -1199,11 +1200,12 @@ def _terminal_provider_failure(rollout_dir: Path | None) -> dict[str, Any] | Non
     from benchflow.rollout._results import _model_calls_summary
 
     summary = _model_calls_summary(rollout_dir) if rollout_dir is not None else None
-    last = (summary or {}).get("last_agent_call") or {}
+    if summary is None or ended_on_output_cap(summary):
+        return None
+    last = summary.get("last_agent_call") or {}
     status = last.get("http_status")
     if not (isinstance(status, int) and (status == 429 or 500 <= status < 600)):
         return None
-    assert summary is not None
     subcategory, transient = _api_error_subcategory(status)
     counts = summary.get("http_status_counts") or {}
     return {
@@ -8188,15 +8190,25 @@ class Rollout:
                         # graded and the trial, a model refusal, is final.
                         self._error = str(e)
                         logger.error(self._error)
-                    elif not is_output_cap_error(getattr(e, "message", str(e))):
-                        raise
-                    else:
+                    elif is_output_cap_error(getattr(e, "message", str(e))):
                         # The model's answer ran past the output cap and the
                         # agent ended its turn on it: the model's own ending,
                         # so the workspace is scored as after a turn that
                         # stopped at max_tokens, and the trial is not retried.
                         self._error = str(e)
                         logger.error(self._error)
+                    elif (
+                        not isinstance(e, UsageLimitError | ModelCatalogMiss)
+                        and await self._output_cap_ended_so_far()
+                    ):
+                        # The proxy's calls show the turn ended at the output
+                        # cap (e.g. prior cap-length calls followed by a proxy
+                        # 500, #1258): same model ending as an explicit cap
+                        # error, so grade the workspace and keep it final.
+                        self._error = f"{e} | response exceeded the output token limit"
+                        logger.error(self._error)
+                    else:
+                        raise
 
             # The agent's turn is over: a timeout from here on is verify()'s.
             turn_over = True
@@ -8752,22 +8764,33 @@ class Rollout:
             await self._settle_live_capture(timeout=_BUDGET_SETTLE_TIMEOUT_SEC)
         return self._trial_budget_stop or self._trial_budget_refusal()
 
+    async def _live_proxy_summary(self) -> dict[str, Any] | None:
+        """The proxy's live model-call totals once live capture has settled."""
+        if self._rollout_dir is None or not self._usage_runtimes():
+            return None
+        await self._settle_live_capture()
+        path = self._rollout_dir / "trajectory" / "llm_trajectory.jsonl"
+        try:
+            return await asyncio.to_thread(summarize_proxy_log, path)
+        except OSError:
+            return None
+
     async def _model_refused_so_far(self) -> bool:
         """Whether the agent's own last model call so far was a refusal or
         a content filter's stop, by the rule result.json's ``agent_outcome``
         reads, from the proxy's live record of the trial's calls."""
-        if self._rollout_dir is None or not self._usage_runtimes():
-            return False
-        await self._settle_live_capture()
-        path = self._rollout_dir / "trajectory" / "llm_trajectory.jsonl"
-        try:
-            summary = await asyncio.to_thread(summarize_proxy_log, path)
-        except OSError:
-            return False
+        summary = await self._live_proxy_summary()
         return (
             summary is not None
             and agent_outcome(summary, agent_error=True)["status"] == "refusal"
         )
+
+    async def _output_cap_ended_so_far(self) -> bool:
+        """Whether the proxy's live record shows the turn ended at the output
+        cap (last call at the cap, or proxy HTTP 500 after prior cap-length
+        calls — #1258)."""
+        summary = await self._live_proxy_summary()
+        return summary is not None and ended_on_output_cap(summary)
 
     def _record_budget_stop(self, record: dict[str, Any]) -> None:
         """Record a trial its budget stopped: the trial's error (category

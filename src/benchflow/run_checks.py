@@ -62,10 +62,10 @@ from typing import Any
 
 from benchflow._utils.scoring import is_output_cap_error
 from benchflow.trajectories.model_calls import (
-    _TRUNCATED,
     CALLS_FILE,
     CLAUDE_CODE_OTEL,
     PROXY,
+    ended_on_output_cap,
 )
 
 logger = logging.getLogger(__name__)
@@ -172,7 +172,7 @@ def turn_endings(
     last_turn = turns[-1] if turns else None
     truncated: bool | None
     by: str | None = None
-    if isinstance(reason, str) and reason in _TRUNCATED:
+    if ended_on_output_cap(summary):
         truncated, by = True, "last_call"
     elif last_turn == "max_tokens":
         truncated, by = True, "stop_reason"
