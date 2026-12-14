@@ -13,7 +13,7 @@ from benchflow._utils.result_paths import iter_task_result_paths
 from benchflow._utils.scoring import below_zero_caveat, extract_reward, verifier_status
 from benchflow._utils.task_authoring import task_digest
 from benchflow.publish._snapshot import staged_folder
-from benchflow.task.discovery import is_task_dir, resolve_task_collection_root
+from benchflow.task.discovery import is_task_dir, resolve_run_tasks_root
 from benchflow.trajectories.export_prime_sft import (
     PrimeSftTrajectoryJsonlError,
     load_llm_trajectory_jsonl,
@@ -50,7 +50,7 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 def _selected_task_dirs(
     tasks_dir: Path, include_tasks: set[str], exclude_tasks: set[str]
 ) -> list[Path]:
-    root = resolve_task_collection_root(tasks_dir)
+    root = resolve_run_tasks_root(tasks_dir)
     if is_task_dir(root):
         candidates = [root]
     else:
@@ -68,7 +68,7 @@ def _selected_task_dirs(
 
 
 def build_task_manifest(options: TaskManifestOptions) -> dict[str, Any]:
-    resolved_tasks_dir = resolve_task_collection_root(options.tasks_dir)
+    resolved_tasks_dir = resolve_run_tasks_root(options.tasks_dir)
     tasks = []
     dataset_digests = options.dataset_task_digests or {}
     for task_dir in _selected_task_dirs(
