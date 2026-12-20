@@ -30,6 +30,9 @@ _KALLOC_MIN_HEADROOM = 200_000
 _DISK_MIN_GB = 5.0
 _STARTUP_TIMEOUT = 30
 _STOP_TIMEOUT = 30
+APPLE_CONTAINER_PROXY_ENV = "BENCHFLOW_APPLE_CONTAINER_PROXY"
+APPLE_CONTAINER_NO_PROXY_ENV = "BENCHFLOW_APPLE_CONTAINER_NO_PROXY"
+_DEFAULT_NO_PROXY = "localhost,127.0.0.1,::1,192.168.0.0/16"
 
 # Apple Container currently leaks data.kalloc.1024 allocations across VM
 # lifecycles. One active sandbox per BenchFlow process keeps the headroom check
@@ -158,11 +161,35 @@ def _failure_output(result: ExecResult) -> str:
     return (result.stderr or result.stdout or "no command output").strip()
 
 
+def _opt_in_proxy_env() -> dict[str, str]:
+    """Return opt-in proxy env vars when BENCHFLOW_APPLE_CONTAINER_PROXY is set."""
+
+    proxy = (os.environ.get(APPLE_CONTAINER_PROXY_ENV) or "").strip()
+    if not proxy:
+        return {}
+    no_proxy = (os.environ.get(APPLE_CONTAINER_NO_PROXY_ENV) or "").strip() or _DEFAULT_NO_PROXY
+    return {
+        "HTTP_PROXY": proxy,
+        "HTTPS_PROXY": proxy,
+        "http_proxy": proxy,
+        "https_proxy": proxy,
+        "NO_PROXY": no_proxy,
+        "no_proxy": no_proxy,
+    }
+
+
 class AppleContainerSandbox(BaseSandbox):
     """Sandbox backend for Apple Container 1.1+ micro-VMs."""
 
     _container_name: str | None = None
     _holds_run_slot: bool = False
+    _proxy_env: dict[str, str]
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._proxy_env = _opt_in_proxy_env()
+        if self._proxy_env:
+            self._persistent_env = {**self._proxy_env, **self._persistent_env}
 
     @property
     def is_mounted(self) -> bool:

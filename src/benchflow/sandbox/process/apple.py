@@ -20,8 +20,11 @@ logger = logging.getLogger(__name__)
 class AppleContainerProcess(SubprocessLiveProcess):
     """Live stdin/stdout through Apple Container's native exec transport."""
 
-    def __init__(self, container_name: str):
+    def __init__(
+        self, container_name: str, default_env: dict[str, str] | None = None
+    ):
         self._container_name = container_name
+        self._default_env = dict(default_env) if default_env else {}
         self._env_path = f"/tmp/.benchflow_agent_env_{uuid.uuid4().hex[:16]}"
 
     @classmethod
@@ -31,7 +34,9 @@ class AppleContainerProcess(SubprocessLiveProcess):
         container_name = getattr(env, "_container_name", None)
         if not isinstance(container_name, str) or not container_name:
             raise RuntimeError("Apple Container sandbox not started")
-        return cls(container_name)
+        raw_proxy_env = getattr(env, "_proxy_env", None)
+        default_env = raw_proxy_env if isinstance(raw_proxy_env, dict) else None
+        return cls(container_name, default_env=default_env)
 
     async def _write_env_to_container(self, env: dict[str, str]) -> None:
         invalid = [key for key in env if not _ENV_KEY_RE.match(key)]
@@ -78,8 +83,9 @@ class AppleContainerProcess(SubprocessLiveProcess):
         env: dict[str, str] | None = None,
         cwd: str | None = None,
     ) -> None:
-        if env:
-            await self._write_env_to_container(env)
+        merged_env = {**self._default_env, **(env or {})}
+        if merged_env:
+            await self._write_env_to_container(merged_env)
             env_path = shlex.quote(self._env_path)
             command = f". {env_path} && rm -f {env_path} && {command}"
 

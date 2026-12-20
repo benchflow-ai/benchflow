@@ -463,6 +463,31 @@ class TestExec:
             await sandbox.exec("sleep 999", timeout_sec=5)
         cleanup.assert_awaited_once()
 
+    @pytest.mark.asyncio
+    async def test_opt_in_proxy_env_flows_into_exec_and_live_process(
+        self, make_sandbox, monkeypatch
+    ):
+        monkeypatch.setenv("BENCHFLOW_APPLE_CONTAINER_PROXY", "http://192.168.64.1:7897")
+        sandbox = _started(make_sandbox)
+        assert sandbox._persistent_env["HTTP_PROXY"] == "http://192.168.64.1:7897"
+        assert sandbox._persistent_env["HTTPS_PROXY"] == "http://192.168.64.1:7897"
+        assert "192.168.0.0/16" in sandbox._persistent_env["NO_PROXY"]
+        merged = sandbox._merge_env({"HTTPS_PROXY": "http://override:8080"})
+        assert merged is not None
+        assert merged["HTTPS_PROXY"] == "http://override:8080"
+        assert merged["HTTP_PROXY"] == "http://192.168.64.1:7897"
+
+        proc = await sandbox.live_process()
+        assert proc._default_env["HTTPS_PROXY"] == "http://192.168.64.1:7897"
+
+        with patch.object(
+            apple_mod, "_run_cli", new_callable=AsyncMock, return_value=_success()
+        ) as run:
+            await sandbox.exec("uv --version")
+        call = run.await_args
+        assert call is not None
+        assert "base64 -d" in call.args[-1]
+
 
 class TestFileTransfer:
     @pytest.mark.asyncio

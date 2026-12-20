@@ -119,7 +119,7 @@ uv run bff eval run \
   --skill-mode no-skill \
   --sandbox apple-container \
   --runtime-image benchflow-fast-acp:dev \
-  --jobs-dir sci-eval/jobs
+  --jobs-dir wildskill-eval/jobs
 
 # Docker：mounted 语义完全相同
 uv run bff eval run \
@@ -128,7 +128,7 @@ uv run bff eval run \
   --skill-mode with-skill \
   --sandbox docker \
   --runtime-image benchflow-fast-acp:dev \
-  --jobs-dir sci-eval/jobs
+  --jobs-dir wildskill-eval/jobs
 ```
 
 `bff` 和 `benchflow-fast` 固定使用 mounted。传 `--provisioning` 会直接报错；非法

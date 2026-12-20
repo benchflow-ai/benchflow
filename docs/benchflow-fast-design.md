@@ -163,7 +163,7 @@ BFF task contract validation failed:
 不得挂载整个 task 根目录。Agent 阶段看不到 `oracle/`、`verifier/`；no-skill
 阶段也看不到 `environment/skills/`。
 
-实验结果统一保存到 `sci-eval/jobs/`。`/private/tmp` 只保存 rollout 临时 workspace
+实验结果统一保存到 `wildskill-eval/jobs/`。`/private/tmp` 只保存 rollout 临时 workspace
 和可丢弃缓存，不保存最终实验结果。
 
 ## 6. 通用镜像与 runtime
@@ -276,7 +276,7 @@ API key 经过 usage proxy 重跑，并单独通过 `bff-experiment-review` 训�
 - 构建并健康检查 arm64 通用镜像；
 - mounted 模式跳过 Agent binary installation，保留 AgentConfig、认证和 skills；
 - 接入 no-skill/with-skill、ACP trajectory、verifier 隔离和 credential 清理；
-- 建立 `sci-eval` 并改造 `offer-letter-generator`。
+- 建立 `sci-eval`（现已更名为 `wildskill-eval`）并改造 `offer-letter-generator`。
 
 真实运行已确认：
 

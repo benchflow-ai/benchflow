@@ -22,6 +22,7 @@ PROVIDER_REASONING_EFFORT_ENV = "BENCHFLOW_REASONING_EFFORT"
 LITELLM_MODEL_ALIAS_ENV = "BENCHFLOW_LITELLM_MODEL_ALIAS"
 LITELLM_MODEL_VIA_ENV = "BENCHFLOW_LITELLM_MODEL_VIA_ENV"
 LITELLM_MASTER_KEY_ENV = "BENCHFLOW_LITELLM_MASTER_KEY"
+LITELLM_EXTRA_BODY_ENV = "BENCHFLOW_LITELLM_EXTRA_BODY"
 _PROVIDER_REASONING_EFFORTS = frozenset(
     {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 )
@@ -109,7 +110,7 @@ class LiteLLMRoute:
     model_alias: str
     upstream_model: str
     provider_name: str
-    litellm_params: dict[str, str | int | float | bool]
+    litellm_params: dict[str, object]
     required_env: tuple[str, ...] = ()
 
     @property
@@ -205,7 +206,7 @@ def _route_registered_provider(
     env: dict[str, str],
 ) -> LiteLLMRoute:
     bare = strip_provider_prefix(model)
-    params: dict[str, str | int | float | bool]
+    params: dict[str, object]
     required_env: list[str] = []
 
     if provider_name == "aws-bedrock":
@@ -356,16 +357,52 @@ def _route_registered_provider(
     )
 
 
+def _extra_body_from_env(env: dict[str, str]) -> dict[str, object] | None:
+    """Parse optional JSON object from BENCHFLOW_LITELLM_EXTRA_BODY."""
+    raw = (env.get(LITELLM_EXTRA_BODY_ENV) or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{LITELLM_EXTRA_BODY_ENV} must be valid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{LITELLM_EXTRA_BODY_ENV} must decode to a JSON object.")
+    return parsed
+
+
+def _apply_extra_body(route: LiteLLMRoute, env: dict[str, str]) -> LiteLLMRoute:
+    extra_body = _extra_body_from_env(env)
+    if not extra_body:
+        return route
+    existing = route.litellm_params.get("extra_body")
+    merged = dict(existing) if isinstance(existing, dict) else {}
+    merged.update(extra_body)
+    params = dict(route.litellm_params)
+    params["extra_body"] = merged
+    return LiteLLMRoute(
+        requested_model=route.requested_model,
+        model_alias=route.model_alias,
+        upstream_model=route.upstream_model,
+        provider_name=route.provider_name,
+        litellm_params=params,
+        required_env=route.required_env,
+    )
+
+
 def resolve_litellm_route(model: str, env: dict[str, str]) -> LiteLLMRoute:
     """Resolve a BenchFlow model ID to one LiteLLM proxy route."""
     provider = find_provider(model)
     if provider is not None:
         provider_name, provider_cfg = provider
-        return _route_registered_provider(
-            model=model,
-            provider_name=provider_name,
-            provider_cfg=provider_cfg,
-            env=env,
+        return _apply_extra_body(
+            _route_registered_provider(
+                model=model,
+                provider_name=provider_name,
+                provider_cfg=provider_cfg,
+                env=env,
+            ),
+            env,
         )
 
     lower = model.lower()
@@ -389,7 +426,7 @@ def resolve_litellm_route(model: str, env: dict[str, str]) -> LiteLLMRoute:
         upstream = f"openai/{bare}"
         required = ("OPENAI_API_KEY",)
 
-    params: dict[str, str | int | float | bool] = {"model": upstream}
+    params: dict[str, object] = {"model": upstream}
     if upstream.lower().startswith("gemini/"):
         explicit_api_base = (env.get("BENCHFLOW_PROVIDER_BASE_URL") or "").strip()
         explicit_api_key = (env.get("BENCHFLOW_PROVIDER_API_KEY") or "").strip()
@@ -402,13 +439,16 @@ def resolve_litellm_route(model: str, env: dict[str, str]) -> LiteLLMRoute:
     key = required[0] if required else None
     if key and "api_key" not in params:
         params["api_key"] = _env_ref(key)
-    return LiteLLMRoute(
-        requested_model=model,
-        model_alias=safe_model_alias(model),
-        upstream_model=upstream,
-        provider_name="native",
-        litellm_params=params,
-        required_env=required,
+    return _apply_extra_body(
+        LiteLLMRoute(
+            requested_model=model,
+            model_alias=safe_model_alias(model),
+            upstream_model=upstream,
+            provider_name="native",
+            litellm_params=params,
+            required_env=required,
+        ),
+        env,
     )
 
 

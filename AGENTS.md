@@ -20,6 +20,6 @@
 
 - 默认使用模型支持的最高推理强度。
 - 运行前确认实际使用的 API key 有效；不要仅依据 `.env` 中的值判断。
-- 实验结果优先保存到 `sci-eval/jobs/`，不要写入源码目录。
+- 实验结果优先保存到 `wildskill-eval/jobs/`，不要写入源码目录。
 - 审计 task trajectory 时使用 `.agents/skills/benchflow-experiment-review`
   中的 `bff-experiment-review`。

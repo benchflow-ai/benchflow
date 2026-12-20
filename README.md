@@ -50,7 +50,7 @@ uv run bff eval run \
   --skill-mode with-skill \
   --sandbox apple-container \
   --runtime-image benchflow-fast-acp:dev \
-  --jobs-dir /path/to/sci-eval/jobs
+  --jobs-dir /path/to/wildskill-eval/jobs
 ```
 
 Docker 只需将 `--sandbox` 改为 `docker`。`bff` 与 `benchflow-fast` 语义相同；不要传
