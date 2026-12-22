@@ -53,6 +53,7 @@ _SENSITIVE_FILENAMES = frozenset(
         ".pypirc",
     }
 )
+_COLLECT_EXCLUDED_DIRS = frozenset({"node_modules", ".next", ".npm"})
 
 
 class BFFTaskContractError(ValueError):
@@ -117,12 +118,16 @@ def validate_mounted_workdir(workdir: str | None) -> str:
     return str(path)
 
 
-def _iter_safe_tree(source: Path):
+def _iter_safe_tree(source: Path, *, exclude_dirs: frozenset[str] = frozenset()):
     """Yield safe directories/files without following links."""
 
     for root, dirnames, filenames in os.walk(source, followlinks=False):
         root_path = Path(root)
-        for name in sorted(dirnames):
+        if exclude_dirs:
+            dirnames[:] = [name for name in sorted(dirnames) if name not in exclude_dirs]
+        else:
+            dirnames.sort()
+        for name in dirnames:
             path = root_path / name
             mode = path.lstat().st_mode
             if stat.S_ISLNK(mode):
@@ -414,13 +419,19 @@ def materialize_workspace(contract: BFFTaskContract) -> WorkspaceMount:
 
 
 def collect_workspace(mount: WorkspaceMount, rollout_dir: Path) -> Path:
-    """Persist regular workspace files under ``jobs/.../artifacts/workspace``."""
+    """Persist regular workspace files under ``jobs/.../artifacts/workspace``.
+
+    Heavy regenerable JS dependency/build/cache directories (``node_modules``,
+    ``.next``, ``.npm``) are pruned so rollouts do not bloat disk usage.
+    """
 
     destination = rollout_dir / "artifacts" / "workspace"
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
-    for path, is_dir in _iter_safe_tree(mount.source):
+    for path, is_dir in _iter_safe_tree(
+        mount.source, exclude_dirs=_COLLECT_EXCLUDED_DIRS
+    ):
         relative = path.relative_to(mount.source)
         output = destination / relative
         if is_dir:
