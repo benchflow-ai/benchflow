@@ -80,6 +80,7 @@ A `docker-compose.yaml` differs in one way: Compose runs with only the variables
 | `BENCHFLOW_MODAL_SANDBOX_TIMEOUT` | each Modal sandbox's lifetime in whole seconds, 60 to 86400; a task whose budgets do not fit is refused ([Modal](../scale/modal.md#sandbox-lifetime)) | `86400` |
 | `BENCHFLOW_DAYTONA_SNAPSHOT_TIMEOUT_SEC` | seconds a Daytona checkpoint or branch snapshot may take ([Daytona](../scale/daytona.md#limits)) | `600` |
 | `BENCHFLOW_REMOTE_DOCKER_HOST` | the host for `--sandbox remote-docker` ([Sandboxes](../scale/sandboxes.md)) | `DOCKER_HOST` |
+| `BENCHFLOW_REMOTE_DOCKER_SSH_CONFIG` | the ssh configuration read for an `ssh://` host | `~/.ssh/config` |
 | `BENCHFLOW_DOCKER_SUBNETS` | address ranges for trial networks, or `daemon` to leave them to Docker | chosen by BenchFlow |
 | `BENCHFLOW_EGRESS_GATEWAY` | the control socket of a running egress gateway: Modal then runs `denylist` tasks behind it ([Modal](../scale/modal.md#a-tasks-denylist-the-egress-gateway)) | none: Modal refuses them |
 | `BENCHFLOW_LITELLM_EXTRA_REQUIREMENTS` | extra Python packages for the model proxy | none |

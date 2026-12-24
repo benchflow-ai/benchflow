@@ -44,6 +44,15 @@ bench run tasks/ --sandbox remote-docker
 
 It behaves like the local `docker` sandbox: the same compose services, network modes and separate verifier. BenchFlow runs the model proxy inside each sandbox, since a remote container can't reach one on your machine.
 
+The host's key has to be in `known_hosts` already: BenchFlow never accepts an unknown one. To keep a host's key and login out of `~/.ssh`, name another ssh configuration in `BENCHFLOW_REMOTE_DOCKER_SSH_CONFIG`.
+
+The host can also be a cloud machine that lives as long as the run. [`pcplace-docker-host`](https://pc.place/docs/benchflow) makes a [PC Place](https://pc.place) PC, sets both variables for one command and deletes the PC after it:
+
+```bash
+export PC_TOKEN=pcp_...
+pcplace-docker-host --size 8gb -- bench run tasks/ --sandbox remote-docker
+```
+
 ## Amazon Bedrock AgentCore
 
 `--sandbox agentcore` runs each trial in an AgentCore microVM on AWS, with the `sandbox-agentcore` extra and your AWS credentials. AgentCore has no isolated network mode, so tasks that need no network, compose services or a separate verifier can't run there.
