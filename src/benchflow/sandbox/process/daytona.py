@@ -946,7 +946,7 @@ class DaytonaPtyProcess(LiveProcess):
             # SDK's own transient error (a DaytonaConnectionTimeoutError on
             # the env file's exec, a websocket that closed before it
             # connected) is no ConnectionError, so connect_acp gave up on it
-            # and the trial ended as "other" (EN-1651). Stamped, it gets
+            # and the trial ended as "other" (#1279). Stamped, it gets
             # connect_acp's bounded retries, each on a new PTY with fresh
             # staging names, and the last one reads as an infrastructure
             # failure. A ConnectionError is retried already and keeps its

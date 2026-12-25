@@ -1,6 +1,6 @@
 """A team lead waiting on its workers stays alive on the team's heartbeat.
 
-Guards the EN-1651 finding from the 2026-12-24 eval (two four-agent team
+Guards PR #1279's finding from a 2026-12-24 eval (two four-agent team
 trials). Both "Agent idle for 600s ... model requests in flight: 0" endings
 were real hangs: the team's ACP driver raised in its own stop path and never
 answered the prompt, so its once-a-minute "[team] at work" thought stopped.

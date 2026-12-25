@@ -1,6 +1,6 @@
 """A transient Daytona failure before the agent's launch is retried as one.
 
-Guards the EN-1651 fix. In the 2026-12-24 eval a trial's env-file exec in
+Guards the fix in PR #1279. In a 2026-12-24 eval a trial's env-file exec in
 ``DaytonaPtyProcess.start`` raised the SDK's
 ``DaytonaConnectionTimeoutError: Failed to execute command:``. That class is
 no ``ConnectionError``, so connect_acp's retry loop let it through as
