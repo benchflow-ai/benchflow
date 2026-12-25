@@ -1135,8 +1135,8 @@ ACP_AGENT_NAME = "@agentclientprotocol/claude-agent-acp"
 CODEX_VARIANTS = {
     "codex-hello-pass": h.TaskVariant("codex-hello-pass", "hello-pass"),
     "codex-wrong-answer": h.TaskVariant("codex-wrong-answer", "hello-wrong"),
-    # codex-acp does not notice its Codex process dying: this runs to the
-    # agent timeout on the ACP side (see _CODEX_CRASH).
+    # An adapter that does not notice its Codex process dying runs this to the
+    # agent timeout, as codex-acp did through 2.0.1.
     "codex-agent-crash": h.TaskVariant(
         "codex-agent-crash", "codex-crash", agent_timeout_sec=60.0
     ),
@@ -2080,7 +2080,9 @@ def test_codex_sends_the_requested_model_and_effort(
     effort, in reasoning.effort and in Codex's own turn metadata; the one
     other model a request may name is codex-acp's session title's. The tool
     surface is the catalogued one: apply_patch, and the multi-agent tools,
-    which Codex 0.159.3 defers behind tool_search for this model."""
+    which Codex 0.179.0 defers behind tool_search for this model, listing their
+    namespace in a developer message (0.159.3 named them in tool_search's own
+    description)."""
     job = codex_effort_jobs[harness]
     _check_effort_trial(
         job, CODEX_EFFORT_VARIANT, h.CODEX_MODEL, CODEX_EFFORT, applied=None
@@ -2105,7 +2107,14 @@ def test_codex_sends_the_requested_model_and_effort(
         )
         tools = {t.get("name") or t.get("type"): t for t in body["tools"]}
         assert tools["apply_patch"]["type"] == "custom"
-        assert "Multi-agent tools" in tools["tool_search"]["description"]
+        assert tools["tool_search"]["execution"] == "client"
+        developer = [
+            block["text"]
+            for item in body["input"]
+            if item.get("type") == "message" and item.get("role") == "developer"
+            for block in item["content"]
+        ]
+        assert any("\n- multi_agent_v1:" in text for text in developer), developer
     # The trial's record of that surface: Codex's own, not its fallback.
     surface = h.read_json(job.trial(CODEX_EFFORT_VARIANT.name) / "result.json")[
         "tool_surface"
@@ -2160,15 +2169,16 @@ _CODEX_OUTCOMES = {
     # No model response before the agent timeout (no tool call, no usage):
     # an integration failure, never a score.
     "codex-slow-model": ("integration_failed", "unscored", None),
+    # The Codex process dies mid-turn (its own tool call kills it): an agent
+    # error at once on both harnesses, as for Claude Code (the agent-crash
+    # golden). codex-acp through 2.0.1 did not report it, so the prompt ran to
+    # the agent timeout and the verifier scored the untouched workspace.
+    "codex-agent-crash": ("errored", "unscored", None),
 }
-# The one written outcome difference. When the Codex process dies mid-turn
-# (its own tool call kills it here), codex-acp (1.13.1, 2.0.1) does not report
-# it: the prompt runs to the agent timeout and the verifier scores the
-# untouched workspace. The native harness reports the CLI's death at once as
-# an agent error, as both harnesses do for Claude Code (the agent-crash golden).
-_CODEX_CRASH = {
-    "acp": ("timed_out", "scored", 0.0),
-    "native": ("errored", "unscored", None),
+# How each harness words that crash.
+_CODEX_CRASH_ERRORS = {
+    "acp": ("ACP error", "Codex app-server was killed by SIGKILL"),
+    "native": ("Native harness error (codex)", "exit code 137"),
 }
 
 
@@ -2225,25 +2235,13 @@ def test_codex_native_matches_codex_acp(codex_acp_job, codex_native_job, variant
     native_trial = codex_native_job.trial(variant)
     acp, native = _codex_facts(acp_trial), _codex_facts(native_trial)
     labels = ("execution", "assessment", "reward")
+    assert acp["outcome"] == dict(zip(labels, _CODEX_OUTCOMES[variant], strict=True))
+    assert native == acp
     if variant == "codex-agent-crash":
-        assert acp["outcome"] == dict(zip(labels, _CODEX_CRASH["acp"], strict=True))
-        assert native["outcome"] == dict(
-            zip(labels, _CODEX_CRASH["native"], strict=True)
-        )
-        error = h.read_json(native_trial / "result.json")["error"]
-        assert error.startswith("Native harness error (codex)"), error
-        assert "exit code 137" in error
-        # Up to the crash the two runs are the same: the one model call, its
-        # usage, the trajectory before ACP's timeout event.
-        assert native["usage"] == acp["usage"]
-        assert native["trajectory"] == [
-            e for e in acp["trajectory"] if e["type"] != "agent_timeout"
-        ]
-    else:
-        assert acp["outcome"] == dict(
-            zip(labels, _CODEX_OUTCOMES[variant], strict=True)
-        )
-        assert native == acp
+        for harness, trial in (("acp", acp_trial), ("native", native_trial)):
+            error = h.read_json(trial / "result.json")["error"]
+            opening, cause = _CODEX_CRASH_ERRORS[harness]
+            assert error.startswith(opening) and cause in error, error
     _check_native_contract(native_trial, "codex")
     # Usage and cost come from the proxy on both harnesses (the slow model
     # never answered, so there is none).

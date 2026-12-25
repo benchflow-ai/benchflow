@@ -71,7 +71,7 @@ networks:
 AGENT = "claude-agent-acp"
 MODEL = "claude-haiku-4-5"
 # Codex runs against the fake's Responses API route through the proxy. gpt-5.5
-# is in the model catalog of the Codex release both harnesses pin (0.159.3)
+# is in the model catalog of the Codex release both harnesses pin (0.179.0)
 # and is not code-mode-only, so Codex offers its full tool surface with a
 # shell tool the fake drives. (gpt-5.4 was the model until codex 0.158
 # dropped it from the catalog; Codex then falls back to plain function tools.)

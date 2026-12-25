@@ -504,7 +504,7 @@ async def test_a_codex_turn_the_model_gate_cuts_times_out_like_an_acp_turn(
     """The trial's time ends while Codex waits on the model. The stop closes
     the model gate first, and the gate answers the open call 400
     trial_deadline_passed; Codex then fails the turn and exits
-    (deadline.jsonl, recorded from 0.159.3). The gate answers 0.25 s after its
+    (deadline.jsonl, recorded from 0.179.0). The gate answers 0.25 s after its
     close and the stop cancels once the close is acknowledged, so under load
     either can reach the client first. Both are the wall-clock timeout, as on
     codex-acp, with nothing added to the trajectory; when the answer came

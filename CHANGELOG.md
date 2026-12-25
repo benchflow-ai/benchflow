@@ -12,6 +12,7 @@
 ### Changed
 
 - **`codex-acp` 2.17.0 with Codex CLI 0.179.0, on both harnesses.** Codex 0.159.3's model catalog has no `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra` or `gpt-6.1-terra`, and Codex gives a model its catalog lacks only the fallback tools (#1145). 2.17.0 depends on `@openai/codex` ^0.179.0; the install still puts the pinned CLI in the adapter's tree and checks that it reports `codex-cli 0.179.0`. The effort check before launch reads the 0.179.0 catalog, so these models' levels (`low` to `ultra`) are checked too. Codex also lists `persistent` for `gpt-6.3-astra`; BenchFlow takes no such effort and refuses it as before.
+- **A Codex process that dies mid-turn ends the trial at once under `codex-acp`, unscored.** 2.17.0 reports the death ("The Codex app-server was killed by SIGKILL, which usually means it ran out of memory"); 2.0.1 said nothing, so the prompt ran to the agent timeout and the verifier scored the workspace as it was, usually 0. The trial is now an `acp_error`, as it already was with `--harness native`, and a job's retry rules apply to it. A tool call's `raw_input.command` is still the command the model wrote: 2.17.0 sends it wrapped in the shell that ran it (`/bin/bash -lc '…'`), and BenchFlow records the script inside.
 
 ### Fixed
 

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -93,11 +94,11 @@ INSTALLED = response(json.dumps({"requirements_sha256": "a" * 64}))
 APPS_OFF = response("apps stable false\n")
 
 
-# The pinned adapter's own npm metadata: codex-acp 2.0.1 declares
-# ``"@openai/codex": "^0.159.1"`` (``npm view @agentclientprotocol/codex-acp@2.0.1
-# dependencies``), and npm resolves that range to codex-cli 0.159.3 (2026-10-02).
-PINNED_DECLARED = "^0.159.1"
-PINNED_NATIVE = "0.159.3"
+# The pinned adapter's own npm metadata: codex-acp 2.17.0 declares
+# ``"@openai/codex": "^0.179.0"`` (``npm view @agentclientprotocol/codex-acp@2.17.0
+# dependencies``), and the install puts codex-cli 0.179.0 in its tree.
+PINNED_DECLARED = "^0.179.0"
+PINNED_NATIVE = "0.179.0"
 # An older pin, used where a test needs an adapter the registry does not pin.
 OLD_ADAPTER, OLD_DECLARED, OLD_NATIVE = "1.6.0", "^0.148.0", "0.148.0"
 
@@ -148,7 +149,8 @@ async def test_malformed_config_aborts_before_execution(tmp_path, raw):
         ([response("0")], r"^Disabled Codex Apps requires a verified non-root UID\."),
         (
             admission(native="0.149.0"),
-            r"^Codex Apps policy requires verified native Codex \^0\.159\.1",
+            "^Codex Apps policy requires verified native Codex "
+            + re.escape(PINNED_DECLARED),
         ),
         (
             [*admission(), response(code=1)],

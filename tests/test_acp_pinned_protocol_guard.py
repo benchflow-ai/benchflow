@@ -57,7 +57,7 @@ OPUS_MODEL = "claude-opus-5-5"
 # 2.1.280 knew neither, so claude-agent-acp 0.81.2 refused them at connect.
 SONNET_MODEL = "claude-sonnet-5-5"
 HAIKU_MODEL = "claude-haiku-5-5"
-CODEX_MODEL = "gpt-6.1-sol"
+CODEX_MODEL = "gpt-6.3-astra"
 CODEX_EFFORT = "max"
 
 
@@ -302,8 +302,9 @@ async def _exercise_codex_model_selection(
 
 
 def test_pinned_codex_acp_knows_the_current_model(tmp_path):
-    """Guards the codex-acp 2.0.1 pin: codex 0.156.1 (1.13.1) has no gpt-6.1-sol,
-    so it ran on fallback metadata and set_model rejected gpt-6.1-sol[max]."""
+    """Guards the codex-acp 2.17.0 pin (PR #1279): codex 0.159.3 (2.0.1) has no
+    gpt-6.3-astra, so it ran on fallback metadata and set_model rejected
+    gpt-6.3-astra[max]."""
     npm = _tool_or_skip("npm")
     _tool_or_skip("node")
     prefix = tmp_path / "codex"

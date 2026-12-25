@@ -8,6 +8,7 @@ from copy import deepcopy
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from benchflow._utils.shell_command import unwrap_shell
 from benchflow.trajectories.metrics import is_skill_invocation_event
 
 from .types import StopReason, ToolCallStatus
@@ -40,6 +41,9 @@ def _console_progress_enabled() -> bool:
         return True
     return os.environ.get(_PROGRESS_AUTO_ENV, "1").strip() != "0"
 
+
+# The name codex-acp gives itself in ``agentInfo``.
+_CODEX_ACP = "@agentclientprotocol/codex-acp"
 
 ACPUsageSnapshot = dict[str, int | None]
 
@@ -763,6 +767,26 @@ class ACPSession:
         self._tool_receipts[record.tool_call_id] = receipt
         self.events.append({"type": "tool_call", "record": record, "receipt": receipt})
 
+    def _absorb_raw_io(self, record: ToolCallRecord, update: dict) -> None:
+        """Record an update's raw I/O, a Codex command as the model wrote it.
+
+        codex-acp 2.17.0 sends ``rawInput.command`` as the shell command Codex
+        ran, ``/bin/bash -lc '<script>'``, where 2.0.1 sent the script. The
+        title is still the script, and the native harness records the script.
+        Other agents' input is kept as sent: a ``bash -lc`` there is the
+        model's own.
+        """
+        raw = update.get("rawInput")
+        if (
+            self.agent_info is not None
+            and self.agent_info.name == _CODEX_ACP
+            and isinstance(raw, dict)
+            and isinstance(raw.get("command"), str)
+        ):
+            raw = {**raw, "command": unwrap_shell(raw["command"])}
+            update = {**update, "rawInput": raw}
+        record.absorb_raw_io(update)
+
     def _record_text(
         self, text: str, event_type: str, update: dict, receipt: dict[str, str]
     ) -> None:
@@ -854,7 +878,7 @@ class ACPSession:
             initial_content = update.get("content")
             if isinstance(initial_content, list) and initial_content:
                 record.content.extend(initial_content)
-            record.absorb_raw_io(update)
+            self._absorb_raw_io(record, update)
             record.absorb_parent_attribution(update)
             record.absorb_tool_name(update)
             # An opening call may already be terminal (codex-acp file edits
@@ -911,7 +935,7 @@ class ACPSession:
             record.update_status(
                 status, content, observed_ns=receipt["last_observed_ns"]
             )
-            record.absorb_raw_io(update)
+            self._absorb_raw_io(record, update)
             record.absorb_parent_attribution(update)
             record.absorb_tool_name(update)
             if status in (ToolCallStatus.PENDING, ToolCallStatus.IN_PROGRESS):

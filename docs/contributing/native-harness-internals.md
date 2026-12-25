@@ -76,7 +76,7 @@ The deterministic tier checks two things:
 | CLI | Pin | Constant in `agents/registry.py` |
 |---|---|---|
 | Claude Code | `@anthropic-ai/claude-code@2.1.280` | `_CLAUDE_CODE_PACKAGE`. It is the same binary `claude-agent-acp` runs (`CLAUDE_CODE_EXECUTABLE`), so the two harnesses cannot drift apart on the CLI. |
-| Codex | `@openai/codex@0.159.3` | `_CODEX_CLI_PACKAGE`. It is the release `codex-acp` 2.0.1 resolves its `^0.159.1` dependency to, so both harnesses run one Codex core. It is installed next to `codex-acp` for native runs only; `codex-acp` still runs its own nested copy. |
+| Codex | `@openai/codex@0.179.0` | `_CODEX_CLI_PACKAGE`. It is the release `codex-acp` 2.17.0 resolves its `^0.179.0` dependency to, so both harnesses run one Codex core. It is installed next to `codex-acp` for native runs only; `codex-acp` still runs its own nested copy. |
 
 Each native connect checks the CLI's `--version` against the pin and refuses another build. The [Codex Apps](../evaluate/agents.md#codex-apps) policy checks and probes the native CLI when the harness is native.
 
@@ -101,7 +101,9 @@ Claude Code native must reproduce the ACP runs' golden files field for field: ou
 
 Codex runs four scenarios on both harnesses: pass, wrong answer, a Codex CLI crash, and a model call slower than the agent timeout. The two must agree on everything but tool call ids. `codex-acp` exposes the model's call id; `codex exec` only its own item id.
 
-One written exception: when the Codex process dies mid-turn, `codex-acp` (1.13.1 and 2.0.1) does not report it. The prompt runs to the agent timeout, and then the verifier scores the workspace. The native harness reports the crash at once as an agent error, as both harnesses do for Claude Code. Up to the crash the two runs match: the model call, its usage and the trajectory.
+When the Codex process dies mid-turn, both harnesses report it at once as an agent error, as they do for Claude Code, and the trial is unscored. Only the words of the error differ. `codex-acp` through 2.0.1 did not report the death: the prompt ran to the agent timeout, and then the verifier scored the workspace.
+
+`codex-acp` 2.17.0 reports a command as the shell command Codex ran (`/bin/bash -lc '<script>'`), as `codex exec` does. BenchFlow records the script on both harnesses.
 
 ### Wire parity
 
@@ -124,8 +126,8 @@ Everything else is identical. For Claude Code that includes the system prompt, t
 Each pair also runs one passing task at a model and effort set with `--model` and `--reasoning-effort`, on both harnesses: Claude Code on `claude-opus-5-5` at `max`, Codex on `gpt-5.5` at `max`. The tier checks four things:
 
 - Every request names the run's model; for Claude Code that is the proxy's alias for it. The one other model a request may name is the one `codex-acp` hard-wires for its session title (`gpt-5.6-luna`, a turn without tools).
-- Every agent-loop request carries the effort. Claude Code 2.1.316 sends `output_config.effort` with adaptive thinking; Codex 0.159.3 sends `reasoning.effort` and names the effort in its turn metadata. The fake provider receives the same effort after the proxy, and the trial's `model-calls.jsonl` records it.
-- The sub-agent tool is offered. For Claude Code that is `Agent`. For Codex 0.159.3 on `gpt-5.5` it is the multi-agent tools, which it defers behind `tool_search`, and `apply_patch` is there too. The Claude Code task hands its file to a general-purpose sub-agent, whose own requests name the same model and effort.
+- Every agent-loop request carries the effort. Claude Code 2.1.316 sends `output_config.effort` with adaptive thinking; Codex 0.179.0 sends `reasoning.effort` and names the effort in its turn metadata. The fake provider receives the same effort after the proxy, and the trial's `model-calls.jsonl` records it.
+- The sub-agent tool is offered. For Claude Code that is `Agent`. For Codex 0.179.0 on `gpt-5.5` it is the multi-agent tools, which it defers behind `tool_search` and lists as `multi_agent_v1` in a developer message, and `apply_patch` is there too. The Claude Code task hands its file to a general-purpose sub-agent, whose own requests name the same model and effort.
 - The two harnesses' requests match, bar the written differences above.
 
 Claude Code applies an effort only to a model it knows takes one. `claude-haiku-4-5` takes none. The CLI ignores `--effort`, so a native run goes on with no effort on the wire. Over ACP the adapter offers no effort option, so BenchFlow refuses the run.

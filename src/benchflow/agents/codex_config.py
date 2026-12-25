@@ -377,7 +377,7 @@ def codex_fallback_tools(names: list[str]) -> bool:
 
     Codex takes a model's tools from its model catalog (the bundled one, or
     a provider's that ``model_catalog_json`` names). Every model the
-    pinned Codex (0.159.3) catalogues has a freeform ``apply_patch``: a
+    pinned Codex (0.179.0) catalogues has a freeform ``apply_patch``: a
     ``code_mode_only`` model reaches it through code mode, whose requests
     offer ``functions.exec`` (and the tools a script calls) instead of
     top-level tools; any other model is offered ``apply_patch`` itself. A

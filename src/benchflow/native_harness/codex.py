@@ -26,10 +26,10 @@ prefixed with the turn number.
 from __future__ import annotations
 
 import json
-import shlex
 from typing import Any
 
 from benchflow._utils.config import EFFORT_LEVELS
+from benchflow._utils.shell_command import unwrap_shell
 from benchflow.acp.types import McpServerSpec, StopReason
 from benchflow.agents.codex_config import codex_config_overrides
 from benchflow.native_harness.spec import (
@@ -153,25 +153,6 @@ def codex_usage(usage: Any) -> dict[str, int | None] | None:
     }
     snapshot["total_tokens"] = count("input_tokens") + count("output_tokens")
     return snapshot
-
-
-_SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
-
-
-def unwrap_shell(command: str) -> str:
-    """The script of ``/bin/bash -lc '<script>'``, the form exec reports a
-    model's shell command in; any other command unchanged."""
-    try:
-        parts = shlex.split(command)
-    except ValueError:
-        return command
-    if (
-        len(parts) == 3
-        and parts[0].rsplit("/", 1)[-1] in _SHELLS
-        and parts[1] in ("-lc", "-c")
-    ):
-        return parts[2]
-    return command
 
 
 _TERMINAL = {"completed": "completed", "failed": "failed", "declined": "failed"}
@@ -317,11 +298,12 @@ class CodexExecParser:
     ) -> tuple[str, str, Any, Any, list[dict[str, Any]], str] | None:
         """(title, kind, raw input, raw output, content, terminal status).
 
-        Commands take codex-acp's shape (1.13.1's, which 2.0.1 keeps once
-        ``ToolCallRecord`` rebuilds its raw output from the terminal chunks):
-        the title and raw input are the command the model asked for (exec
-        reports it wrapped in the shell that ran it), the content a terminal
-        reference, and the raw output ``{formatted_output, exit_code}``.
+        Commands take the shape BenchFlow records of codex-acp's (1.13.1's;
+        for later ones ``ToolCallRecord`` rebuilds the raw output from the
+        terminal chunks and ``ACPSession`` unwraps the command): the title
+        and raw input are the command the model asked for (exec reports it
+        wrapped in the shell that ran it), the content a terminal reference,
+        and the raw output ``{formatted_output, exit_code}``.
         """
         if kind == "command_execution":
             command = unwrap_shell(str(item.get("command") or ""))
