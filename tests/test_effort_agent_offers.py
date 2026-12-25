@@ -23,13 +23,14 @@ from tests.test_effort_request import _bench_run, _shell
 #: that is read again.
 OPENCODE_VERSION = "1.19.5"
 #: What each agent that declares an effort option offers, at the version it
-#: is pinned to, read from the package (R383D and FX383, 2026-11-14):
-#: claude-agent-acp's ``EFFORT_CONFIG_ID = "effort"``, codex-acp's
-#: ``model[effort]`` ids (no option), OpenCode's ``effort`` (only with model
+#: is pinned to, read from the package (R383D and FX383, 2026-11-14;
+#: codex-acp 2.17.0 on 2026-12-25): claude-agent-acp's
+#: ``EFFORT_CONFIG_ID = "effort"``, codex-acp's ``model[effort]`` ids (its
+#: ``reasoning_effort`` option is not used), OpenCode's ``effort`` (only with model
 #: variants), and BenchFlow's own antigravity and muse shims, checked below.
 _DECLARED_OFFERS = {
     "claude-agent-acp": ("0.81.2", "effort"),
-    "codex-acp": ("2.0.1", None),
+    "codex-acp": ("2.17.0", None),
     "opencode": (OPENCODE_VERSION, "effort"),
     "antigravity": (None, "thinking"),
     "muse-code": (None, "effort"),

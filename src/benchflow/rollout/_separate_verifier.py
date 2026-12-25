@@ -61,6 +61,7 @@ import asyncio
 import contextlib
 import copy
 import errno
+import fnmatch
 import hashlib
 import json
 import logging
@@ -740,12 +741,36 @@ def _check_resolved_roots(
     if owned is not None:
         refuse(declared_root, manifest.workspace, owned)
     base = declared_root or manifest.workspace
+    if artifacts is not None and len(artifacts) != len(manifest.artifacts):
+        raise SeparateVerifierError(
+            "artifact declaration count differs from frozen evidence"
+        )
     captured = []
     for index, artifact in enumerate(manifest.artifacts):
+        if artifact.status == "in_workspace" and artifacts is not None:
+            declared = as_artifact_config(artifacts[index])
+            key = str(PurePosixPath(base) / declared.source)
+            source = _absolute(artifact.source)
+            if not source.is_relative_to(_absolute(manifest.workspace)) or str(
+                source
+            ) not in (
+                posixpath.normpath(key),
+                posixpath.normpath(
+                    str(PurePosixPath(manifest.workspace) / declared.source)
+                ),
+                resolved.get(key),
+            ):
+                raise SeparateVerifierError(
+                    f"workspace artifact {artifact.source} does not match its declaration"
+                )
+            if set(declared.exclude) != set(artifact.exclude):
+                raise SeparateVerifierError(
+                    f"workspace artifact exclusions differ from frozen evidence for {artifact.source}"
+                )
         if artifact.status != "captured":
             continue
         key = None
-        if artifacts is not None and index < len(artifacts):
+        if artifacts is not None:
             key = str(PurePosixPath(base) / as_artifact_config(artifacts[index]).source)
         owned = verifier_owned_overlap(artifact.source)
         if owned is not None:
@@ -983,6 +1008,66 @@ def _logs_entries(collected: dict[str, Any], root: Path) -> list[dict[str, Any]]
     )
 
 
+def _workspace_exclusions(
+    manifest: Any,
+) -> tuple[set[PurePosixPath], dict[int, list[dict[str, str]]]]:
+    """Apply declared filters to the transfer without changing the evidence.
+
+    In-workspace artifacts share one complete snapshot. Match each declaration
+    as an independent capture, including pruned directories. An explicit
+    include can still carry a file left out by another declaration.
+    """
+    sources = [
+        (index, _absolute(a.source), a.exclude)
+        for index, a in enumerate(manifest.artifacts)
+        if a.status == "in_workspace"
+    ]
+    if not any(patterns for _, _, patterns in sources):
+        return set(), {}
+    root = _absolute(manifest.workspace)
+    omitted: set[PurePosixPath] = set()
+    reasons: dict[int, set[str]] = {}
+    for entry in manifest.entries:
+        relative = _safe_relative(entry.path)
+        path = root / relative
+        covered = False
+        kept = False
+        for index, source, patterns in sources:
+            if not path.is_relative_to(source):
+                continue
+            covered = True
+            if not patterns:
+                kept = True
+                continue
+            # Capture compares globs against both the path from the artifact
+            # root and the basename, and stops at the first excluded parent.
+            parts = path.relative_to(source).parts
+            # Capture takes a single file relative to its parent. Only a
+            # directory has "." as its own path relative to the capture.
+            single = not parts and entry.kind != "directory"
+            local = ""
+            for part in (source.name, *parts):
+                if not local:
+                    local = part if single else "."
+                else:
+                    local = part if local == "." else f"{local}/{part}"
+                if any(
+                    fnmatch.fnmatchcase(local, rule) or fnmatch.fnmatchcase(part, rule)
+                    for rule in patterns
+                ):
+                    current = source if single else source / local
+                    reasons.setdefault(index, set()).add(str(current))
+                    break
+            else:
+                kept = True
+        if covered and not kept:
+            omitted.add(relative)
+    return omitted, {
+        i: [{"path": path, "reason": "task_exclude"} for path in sorted(paths)]
+        for i, paths in reasons.items()
+    }
+
+
 def _add_bundle(
     payload: _Payload,
     bundle: Path,
@@ -990,6 +1075,7 @@ def _add_bundle(
     only: Sequence[PurePosixPath] | None = None,
     *,
     artifact_roots: set[PurePosixPath],
+    omitted: set[PurePosixPath] | None = None,
 ) -> None:
     """Pack *bundle*'s frozen tree; with *only*, just the entries at or under
     those paths (relative to its workspace)."""
@@ -1007,6 +1093,8 @@ def _add_bundle(
     artifact_parents = {p for path in artifact_roots for p in path.parents}
     for entry in entries:
         relative = _safe_relative(entry.path)
+        if omitted and relative in omitted:
+            continue
         if only is not None and not any(
             relative == kept or kept in relative.parents for kept in only
         ):
@@ -1084,8 +1172,10 @@ def build_transfer_payload(
     ``artifacts`` are the task's declared artifacts, in order, for that
     judgement, and ``workspace`` the declared workspace (the agent's cwd):
     every packed root must land where they say (:func:`_check_resolved_roots`);
-    without ``artifacts`` only verifier-owned paths and the discovery split are
-    checked. The inventory's ``custody`` lists every member per root.
+    without ``artifacts`` the frozen declarations alone supply artifact
+    filters (missing legacy filters mean no exclusion). If provided, the
+    in-workspace filters must match. The inventory's ``custody`` lists every
+    member per root.
     """
     from benchflow.review.evidence import (
         EvidenceError,
@@ -1106,9 +1196,9 @@ def build_transfer_payload(
         )
         validate_workspace(bundle / "workspace", manifest)
         subs = []
-        left_out: dict[str, list[dict[str, str]]] = {}
+        omitted, left_out = _workspace_exclusions(manifest)
         by_bundle = {}
-        for artifact in manifest.artifacts:
+        for index, artifact in enumerate(manifest.artifacts):
             if artifact.bundle_path is None:
                 continue
             sub = bundle / artifact.bundle_path
@@ -1117,7 +1207,7 @@ def build_transfer_payload(
             )
             validate_workspace(sub / "workspace", sub_manifest)
             subs.append((sub, sub_manifest))
-            left_out[artifact.bundle_path] = [
+            left_out[index] = [
                 {"path": exclusion.original_path, "reason": exclusion.reason}
                 for exclusion in sub_manifest.exclusions
             ]
@@ -1189,7 +1279,12 @@ def build_transfer_payload(
                 _absolute(a.source) for a in manifest.artifacts if a.status != "missing"
             }
             _add_bundle(
-                payload, bundle, manifest, only=kept, artifact_roots=artifact_roots
+                payload,
+                bundle,
+                manifest,
+                only=kept,
+                artifact_roots=artifact_roots,
+                omitted=omitted,
             )
             for sub, sub_manifest in subs:
                 _add_bundle(payload, sub, sub_manifest, artifact_roots=artifact_roots)
@@ -1251,16 +1346,14 @@ def build_transfer_payload(
             {
                 "source": artifact.source,
                 "status": artifact.status,
-                **(
-                    {"left_out": left_out[artifact.bundle_path or ""]}
-                    if left_out.get(artifact.bundle_path or "")
-                    else {}
-                ),
+                **({"left_out": left_out[index]} if left_out.get(index) else {}),
             }
-            for artifact in manifest.artifacts
+            for index, artifact in enumerate(manifest.artifacts)
         ],
         "logs_artifacts": len(logs_files),
-        "excluded": len(manifest.exclusions),
+        # Capture records pruned roots. Transfer counts the entries left
+        # out of the already captured workspace, including descendants.
+        "excluded": len(manifest.exclusions) + len(omitted),
         "sha256": sha256,
         "custody": {
             "tar_sha256": sha256,
@@ -1292,7 +1385,10 @@ def _member_list(root: str, names: list[str]) -> dict[str, Any]:
 
 def _warn_left_out(summary: dict[str, Any], includes: Sequence[str]) -> None:
     """Name every include path, and what of it, that does not cross whole."""
-    for item in summary.get("artifacts", ()):
+    # An unfiltered include is appended after a filtered declaration of
+    # the same path. Only the include's own omissions warrant a warning.
+    by_source = {a["source"]: a for a in summary.get("artifacts", ())}
+    for item in by_source.values():
         if item["source"] not in includes or not item.get("left_out"):
             continue
         left = item["left_out"]

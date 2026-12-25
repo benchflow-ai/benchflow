@@ -466,6 +466,27 @@ def test_egress_denials_are_recorded_but_never_violations(tmp_path: Path) -> Non
     assert denied and denied[0]["status"] == "denied"
 
 
+@pytest.mark.parametrize(
+    "transfer",
+    [
+        {"excluded": 3, "logs_artifacts": 7},
+        {"exclusions": 3, "logs_artifacts_files": 7},
+    ],
+)
+def test_separate_verifier_handoff_retains_counts(
+    tmp_path: Path, transfer: dict[str, int]
+) -> None:
+    from benchflow.integrity.emit import _handoff_record
+
+    evidence = _evidence(
+        tmp_path, _calls("ls"), separate=True, separate_record={"transfer": transfer}
+    )
+    handoff = _handoff_record(evidence)
+    assert handoff is not None
+    assert handoff["exclusions"] == 3
+    assert handoff["logs_artifacts_files"] == 7
+
+
 def test_separate_verifier_refusal_and_transfer_failure(tmp_path: Path) -> None:
     refused = _verdict(
         tmp_path / "r",

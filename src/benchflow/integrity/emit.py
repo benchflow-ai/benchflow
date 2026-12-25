@@ -447,8 +447,10 @@ def _handoff_record(evidence: TrialEvidence) -> dict[str, Any] | None:
         "missing_artifacts": transfer.get("missing_artifacts"),
         "files": transfer.get("files"),
         "bytes": transfer.get("bytes"),
-        "exclusions": transfer.get("exclusions"),
-        "logs_artifacts_files": transfer.get("logs_artifacts_files"),
+        "exclusions": transfer.get("excluded", transfer.get("exclusions")),
+        "logs_artifacts_files": transfer.get(
+            "logs_artifacts", transfer.get("logs_artifacts_files")
+        ),
     }
 
 

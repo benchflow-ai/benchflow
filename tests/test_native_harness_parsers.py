@@ -542,7 +542,7 @@ def test_codex_failed_command_is_a_failed_call():
 
 def test_codex_interrupted_turn_has_no_outcome_and_a_pending_call():
     """The stream the client applies: everything before the cancel, which came
-    while ``sleep 300`` ran. Codex 0.159.3 does not stop on SIGINT: the running
+    while ``sleep 300`` ran. Codex 0.179.0 does not stop on SIGINT: the running
     command gets no completion event, and the sample goes on with a second
     model reply and ``turn.completed``. The client drops those (it applies
     nothing after a cancel) and kills the CLI after CANCEL_GRACE_SEC."""
@@ -570,7 +570,7 @@ def test_codex_turn_failed_and_stream_errors_are_errors():
 
 
 def test_codex_turn_cut_at_the_deadline_fails_in_the_gates_words():
-    """deadline.jsonl (Codex 0.159.3, recorded 2026-11-18): the model call is
+    """deadline.jsonl (Codex 0.179.0, recorded 2026-12-25): the model call is
     held, then answered as BenchFlow's model gate answers a call still open
     at the trial's deadline. exec reports it as an error and turn.failed and
     exits 1. Nothing reaches the trajectory, there is no usage, and the turn's
@@ -585,7 +585,7 @@ def test_codex_turn_cut_at_the_deadline_fails_in_the_gates_words():
 
 
 def test_codex_dropped_connection_fails_with_its_cause_not_a_retry_notice():
-    """dropped.jsonl (Codex 0.159.3, recorded 2026-11-18): every connection
+    """dropped.jsonl (Codex 0.179.0, recorded 2026-12-25): every connection
     to the model is closed unanswered. exec reports five reconnect attempts as
     error events, then the cause and turn.failed. The turn's failure is the
     cause, not the last "Reconnecting..." notice."""

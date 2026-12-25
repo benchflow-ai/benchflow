@@ -682,6 +682,27 @@ def _row_error(error: Any) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _row_categories(info: dict[str, Any]) -> dict[str, str]:
+    """Current diagnostics only. Events may describe a recovered failure."""
+    from benchflow._utils.scoring import ERROR_CATEGORIES, VERIFIER_ERROR_CATEGORIES
+
+    block = info.get("diagnostics")
+    if not isinstance(block, dict):
+        return {}
+    version = block.get("schema_version")
+    if type(version) is not int or version != 1:
+        return {}
+    categories = {}
+    for key, allowed in (
+        ("error_category", ERROR_CATEGORIES),
+        ("verifier_error_category", VERIFIER_ERROR_CATEGORIES),
+    ):
+        value = block.get(key)
+        if isinstance(value, str) and value in allowed:
+            categories[key] = value
+    return categories
+
+
 def load_results_jsonl(path: str | Path) -> list[Trial]:
     """Read every row of a ``results.jsonl`` file as a :class:`Trial`.
 
@@ -741,6 +762,7 @@ def load_results_jsonl(path: str | Path) -> list[Trial]:
             "model": info.get("model"),
             "error": error,
             "verifier_error": verifier_error,
+            **_row_categories(info),
             "scoring": row.get("scoring"),
             "n_tool_calls": _int(
                 metrics.get("n_tool_calls", row.get("total_tool_calls"))

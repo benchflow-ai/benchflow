@@ -307,7 +307,7 @@ def apply_codex_launch_config(
         analytics_default or disable_search or (owns_model and reasoning_effort)
     ):
         if disable_search:
-            # codex-acp (1.6.0 through 2.0.1) ignores CLI -c flags; its CODEX_CONFIG
+            # codex-acp (1.6.0 through 2.17.0) ignores CLI -c flags; its CODEX_CONFIG
             # is forwarded to the Codex app-server's thread configuration.
             config["web_search"] = "disabled"
             _no_web_codex_defaults(config)
@@ -377,7 +377,7 @@ def codex_fallback_tools(names: list[str]) -> bool:
 
     Codex takes a model's tools from its model catalog (the bundled one, or
     a provider's that ``model_catalog_json`` names). Every model the
-    pinned Codex (0.159.3) catalogues has a freeform ``apply_patch``: a
+    pinned Codex (0.179.0) catalogues has a freeform ``apply_patch``: a
     ``code_mode_only`` model reaches it through code mode, whose requests
     offer ``functions.exec`` (and the tools a script calls) instead of
     top-level tools; any other model is offered ``apply_patch`` itself. A

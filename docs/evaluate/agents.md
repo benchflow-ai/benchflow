@@ -151,7 +151,7 @@ Cost:      $0.01, 121,186 tokens
 
 ## Pin the agent's version
 
-Each BenchFlow release installs a fixed version of each agent, so two runs on the same release run the same agent. 0.9.2 installs Claude Code 2.1.280 (through `claude-agent-acp` 0.81.2) and Codex through `codex-acp` 2.0.1, and 0.10.0rc2 installs Claude Code 2.1.316; `bench doctor` prints the versions under "Agent versions". To change an agent's version, change BenchFlow's version. On 0.9.2, a trial's `result.json` doesn't record the agent's version (0.10.0rc2's records it as `harness_versions`); its `agent/install-stdout.txt` does, in the install command it ran (`claude-agent-acp@0.81.2`, `claude-code@2.1.280`). Write the version down with your results ([Before you run an eval](./before-you-run.md#what-to-write-down)).
+Each BenchFlow release installs a fixed version of each agent, so two runs on the same release run the same agent. 0.9.2 installs Claude Code 2.1.280 (through `claude-agent-acp` 0.81.2) and Codex through `codex-acp` 2.0.1, and 0.10.0rc2 installs Claude Code 2.1.316. The release after 0.10.5 installs Codex through `codex-acp` 2.17.0. `bench doctor` prints the versions under "Agent versions". To change an agent's version, change BenchFlow's version. On 0.9.2, a trial's `result.json` doesn't record the agent's version (0.10.0rc2's records it as `harness_versions`); its `agent/install-stdout.txt` does, in the install command it ran (`claude-agent-acp@0.81.2`, `claude-code@2.1.280`). Write the version down with your results ([Before you run an eval](./before-you-run.md#what-to-write-down)).
 
 ## Run Claude Code or Codex through their own CLI
 

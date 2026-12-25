@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from benchflow.acp.session import ACPSession
+from benchflow.acp.types import AgentInfo
 from benchflow.trajectories._capture import _events_to_trajectory
 from benchflow.trajectories.viewer.payload import _build_acp_payload, _raw_io_texts
 
@@ -237,8 +238,10 @@ _CODEX_2_READ = [
 ]
 
 
-def _session_from(updates: list[dict]) -> ACPSession:
+def _session_from(updates: list[dict], agent: str | None = None) -> ACPSession:
     session = ACPSession("s")
+    if agent is not None:
+        session.agent_info = AgentInfo(name=agent, version="2.17.0")
     for update in updates:
         session.handle_update(update)
     return session
@@ -258,6 +261,52 @@ def test_codex_2_shell_output_and_exit_code_survive_from_meta() -> None:
     assert traj["raw_output"]["formatted_output"] == "hello-from-mock\nsecond-line\n"
     texts = _raw_io_texts("execute", traj["raw_input"], traj["raw_output"])
     assert texts[-1] == "hello-from-mock\nsecond-line\n[exit code 3]"
+
+
+# How codex-acp 2.17.0 sends the command ``printf 'Hello, world!\n' > /app/hello.txt``
+# (its title is the script itself), from the deterministic tier's hello-pass trial.
+_CODEX_SCRIPT = "printf 'Hello, world!\\n' > /app/hello.txt"
+_CODEX_WRAPPED = "/bin/bash -lc \"printf 'Hello, world\"'!'\"\\\\n' > /app/hello.txt\""
+
+
+def _shell_call(command: object) -> list[dict]:
+    return [
+        {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_1",
+            "kind": "execute",
+            "title": _CODEX_SCRIPT,
+            "status": "in_progress",
+            "rawInput": {"command": command, "cwd": "/app"},
+        }
+    ]
+
+
+def test_codex_acp_command_is_recorded_as_the_model_wrote_it() -> None:
+    """Guards PR #1279: from codex-acp 2.17.0 rawInput.command is the shell
+    command Codex ran, where 2.0.1 sent the script. The trajectory keeps the
+    script, as the native harness's does; the update itself is not changed."""
+    codex = "@agentclientprotocol/codex-acp"
+    updates = _shell_call(_CODEX_WRAPPED)
+    traj = _events_to_trajectory(_session_from(updates, codex).events)[0]
+    assert traj["raw_input"] == {"command": _CODEX_SCRIPT, "cwd": "/app"}
+    assert updates[0]["rawInput"]["command"] == _CODEX_WRAPPED
+    # A script that calls a shell itself loses only Codex's own wrapper, and
+    # what is no wrapped command stays as sent.
+    for sent, kept in (
+        ("/bin/bash -lc \"bash -lc 'ls /app'\"", "bash -lc 'ls /app'"),
+        ("ls /app", "ls /app"),
+        (["ls", "/app"], ["ls", "/app"]),
+    ):
+        record = _session_from(_shell_call(sent), codex).tool_calls[0]
+        assert record.raw_input == {"command": kept, "cwd": "/app"}
+
+
+def test_another_agents_shell_command_is_kept_as_sent() -> None:
+    """Only codex-acp adds a shell of its own; elsewhere it is the model's."""
+    for agent in (None, "@agentclientprotocol/claude-agent-acp"):
+        record = _session_from(_shell_call(_CODEX_WRAPPED), agent).tool_calls[0]
+        assert record.raw_input["command"] == _CODEX_WRAPPED
 
 
 def test_codex_2_read_command_keeps_its_output() -> None:

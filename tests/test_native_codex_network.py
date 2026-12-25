@@ -687,7 +687,7 @@ async def test_codex_policy_ships_the_guard_beside_the_proxy(monkeypatch):
 
 
 def _env(uid="1000", found=None, code=0):
-    found = {"acp": "2.0.1", "codex": "0.159.3"} if found is None else found
+    found = {"acp": "2.17.0", "codex": "0.179.0"} if found is None else found
 
     async def run(cmd, **kwargs):
         if cmd.startswith("id -u"):
@@ -702,7 +702,7 @@ async def test_codex_admission_records_the_pinned_adapter():
     receipt = await validate_native_codex_transport(_env(), "agent")
     assert receipt["origin"] == "https://chatgpt.com"
     assert receipt["paths"] == [CODEX_MODEL_PATH]
-    assert receipt["versions"] == {"acp": "2.0.1", "codex": "0.159.3"}
+    assert receipt["versions"] == {"acp": "2.17.0", "codex": "0.179.0"}
     assert receipt["sandbox_uid"] == 1000
 
 
@@ -712,7 +712,7 @@ async def test_codex_admission_records_the_pinned_adapter():
     [
         (_env(uid="0"), "agent"),
         (_env(), None),
-        (_env(found={"acp": "2.0.0", "codex": "0.159.3"}), "agent"),
+        (_env(found={"acp": "2.0.1", "codex": "0.159.3"}), "agent"),
         (_env(code=1), "agent"),
     ],
 )

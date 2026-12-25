@@ -351,7 +351,10 @@ _CLAUDE_AGENT_ACP_PACKAGE = "@agentclientprotocol/claude-agent-acp@0.81.2"
 # behind a custom ANTHROPIC_BASE_URL, which failed requests until 2.1.305 and
 # repeated refusals until 2.1.314) and before 2.1.317's change to Read.
 _CLAUDE_CODE_PACKAGE = "@anthropic-ai/claude-code@2.1.316"
-_CODEX_ACP_PACKAGE = "@agentclientprotocol/codex-acp@2.0.1"
+# 2.17.0 (2026-12-24) depends on @openai/codex ^0.179.0, whose catalog has
+# gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra and gpt-6.1-terra; 0.159.3 has
+# none of them, so they ran on the fallback tool surface (#1145).
+_CODEX_ACP_PACKAGE = "@agentclientprotocol/codex-acp@2.17.0"
 # Pi moved to @earendil-works (same maintainers); the old package stopped at
 # 0.73.1, deprecated, and pi-acp 0.0.34 needs pi 0.81.0 or later: with 0.73.1
 # session/new never answered, so every pi-acp trial failed at connect.
@@ -364,7 +367,7 @@ _PI_ACP_PACKAGE = "pi-acp@0.0.34"
 # Both harnesses use this exact engine. The ACP install replaces its adapter's
 # caret dependency with the pin in the same tree the launcher and policy probe
 # resolve, then verifies the running CLI before accepting the installation.
-_CODEX_CLI_PACKAGE = "@openai/codex@0.159.3"
+_CODEX_CLI_PACKAGE = "@openai/codex@0.179.0"
 CODEX_APP_SERVER_EXECUTABLE = f"{_BENCHFLOW_BIN_PREFIX}/codex-app-server"
 
 
@@ -564,9 +567,9 @@ def codex_app_server_launcher(
 ) -> str:
     """Pass session config to every Codex thread without replacing user TOML.
 
-    codex-acp 2.0.1 ignores its own ``-c`` flags but starts CODEX_PATH with
-    ``app-server``. Codex's global overrides apply to that server's implicit
-    title thread too. Resolve the same bundled CLI as the adapter and its Apps
+    codex-acp (2.0.1 through 2.17.0) ignores its own ``-c`` flags but starts
+    CODEX_PATH with ``app-server``. Codex's global overrides apply to that
+    server's implicit title thread too. Resolve the same bundled CLI as the adapter and its Apps
     admission probe, never PATH or a previous role's executable. No config
     parser or image Python is needed.
     """
@@ -1542,14 +1545,15 @@ AGENTS: dict[str, AgentConfig] = {
         # live 2026-08-19 against gpt-5.6-sol via an Azure provider. 1.13.1
         # keeps both behaviours (session/set_model still parses
         # ``model[effort]``; the "model" option still takes bare ids only),
-        # and 2.0.1 leaves session/set_model and its ``model[effort]`` ids
-        # unchanged (#1147).
+        # and 2.0.1 and 2.17.0 leave session/set_model and its
+        # ``model[effort]`` ids unchanged (#1147).
         # The pin decides which models Codex knows: codex resolves a model's
         # tool surface from the catalog bundled with the @openai/codex it
         # depends on, and a model missing from it gets the fallback surface
         # (plain function tools, no code mode / apply_patch / spawn_agent, #1145).
         # 1.6.0 (codex 0.148) lacked gpt-6-astra; 1.13.1 (codex 0.156.1) lacks
-        # gpt-6.1-sol; 2.0.1 (@openai/codex ^0.159.1) lists it.
+        # gpt-6.1-sol; 2.0.1 (@openai/codex ^0.159.1) lists it; 2.17.0
+        # (@openai/codex ^0.179.0) adds gpt-6.3-astra and gpt-6.2-sol.
         install_cmd=_codex_acp_install(),
         # Self-write ~/.codex/auth.json from OPENAI_API_KEY in the launcher itself,
         # ONLY when the key is set (so subscription/host-auth mode is untouched),

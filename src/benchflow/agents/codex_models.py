@@ -7,11 +7,14 @@ Codex does not list is no model at all. Read here, BenchFlow refuses an
 effort a model does not take before anything launches, and names the levels
 it does take, instead of letting the session pick another level.
 
-Taken from ``@openai/codex@0.159.3-linux-x64`` (npm tarball sha256
-0719027cfe326e248971a2dff0a391c3532a3d838b4e3cc660bf93b2a606d2ce), the
-catalog document in ``vendor/x86_64-unknown-linux-musl/bin/codex`` (472,511
-bytes, sha256 719c75b77ed02c783263f8fe62532ecd0abc1d1ccf2c34b12e5d221d509995a1),
-with ``tools/codex_model_catalog.py``. A Codex pin bump must regenerate it:
+Taken from ``@openai/codex@0.179.0-linux-x64`` (npm tarball sha256
+d30846a4ec4cf6176887936b204af7cf2125c06869958194856a4cc5d08e4810), the
+catalog document in ``vendor/x86_64-unknown-linux-musl/bin/codex`` (738,511
+bytes, sha256 2db149a5bd5f63ffb3943074dca965d9005821e5f93d1cfed10dc4869c6c311a),
+with ``tools/codex_model_catalog.py``. Codex lists one more level for
+gpt-6.3-astra, ``persistent`` ("Keep working on long-running tasks"), which is
+no reasoning effort BenchFlow takes (``EFFORT_LEVELS``) and is left out here.
+A Codex pin bump must regenerate it:
 tests/test_effort_request.py fails while :data:`CODEX_CATALOG_VERSION`
 differs from the pin. A model the bundled catalog lacks may be in a
 provider's published catalog that BenchFlow ships and hands Codex
@@ -22,13 +25,17 @@ one next.
 from __future__ import annotations
 
 #: The @openai/codex version this catalog was read from.
-CODEX_CATALOG_VERSION = "0.159.3"
+CODEX_CATALOG_VERSION = "0.179.0"
 
 #: model slug -> (default_reasoning_level, supported_reasoning_levels in
 #: Codex's order).
 CODEX_MODEL_EFFORTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "gpt-6.3-astra": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
+    "gpt-6.2-sol": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
+    "gpt-6.2-astra": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
     "gpt-6-astra": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
     "gpt-6.1-sol": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
+    "gpt-6.1-terra": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),
     "gpt-6-sol": ("medium", ("low", "medium", "high", "xhigh", "max", "ultra")),
     "gpt-6-luna": ("medium", ("low", "medium", "high", "xhigh", "max")),
     "gpt-5.6-sol": ("low", ("low", "medium", "high", "xhigh", "max", "ultra")),

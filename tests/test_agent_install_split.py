@@ -53,7 +53,7 @@ PINNED_SPECS = {
         "@agentclientprotocol/claude-agent-acp@0.81.2",
         "@anthropic-ai/claude-code@2.1.316",
     ),
-    "codex-acp": ("@agentclientprotocol/codex-acp@2.0.1",),
+    "codex-acp": ("@agentclientprotocol/codex-acp@2.17.0",),
     "gemini": ("@google/gemini-cli@0.42.0",),
     "opencode": ("opencode-ai@1.19.5",),
     "mimo": ("@mimo-ai/cli@0.1.15",),
