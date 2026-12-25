@@ -147,7 +147,7 @@ def test_a_level_the_model_does_not_take_is_refused_before_launch(model, effort)
     asked = effort or "max"
     expected = (
         f"gpt-5.5 does not take reasoning effort {asked} in the pinned Codex "
-        f"0.159.3 (codex-acp); it takes low, medium, high, xhigh"
+        f"{CODEX_CATALOG_VERSION} (codex-acp); it takes low, medium, high, xhigh"
     )
     with pytest.raises(EffortRequestError) as caught:
         settle_effort("codex-acp", model, effort, {})

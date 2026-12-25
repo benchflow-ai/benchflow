@@ -307,7 +307,7 @@ def apply_codex_launch_config(
         analytics_default or disable_search or (owns_model and reasoning_effort)
     ):
         if disable_search:
-            # codex-acp (1.6.0 through 2.0.1) ignores CLI -c flags; its CODEX_CONFIG
+            # codex-acp (1.6.0 through 2.17.0) ignores CLI -c flags; its CODEX_CONFIG
             # is forwarded to the Codex app-server's thread configuration.
             config["web_search"] = "disabled"
             _no_web_codex_defaults(config)
