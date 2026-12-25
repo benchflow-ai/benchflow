@@ -6,16 +6,11 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-_SKILL_TOOL_NAMES = frozenset({"invoke_skill", "activate_skill", "skill"})
-
-# ``skill`` is unambiguous as a tool *kind* or tool *name*, but a title is
-# display text — a file or command merely named "skill" can produce it. A title
-# therefore proves a skill invocation outright only under the explicit
-# spellings; the bare word is honored for unclassified kinds alone, behind the
-# same gate as content sniffing (see ``is_skill_invocation_event``). Deriving
-# the subset here keeps the two sets from drifting apart — the inline-literal
-# drift is how PR #597 lost the ``skill`` spelling in the first place.
-_EXPLICIT_SKILL_TOOL_NAMES = _SKILL_TOOL_NAMES - {"skill"}
+# Keep title matching derived from the same names as structured tool identity
+# (PR #597). Only the explicit invocation titles override a concrete ACP kind.
+# AReaL-Harness reports skill_load as kind="other" and title="skill_load".
+_EXPLICIT_SKILL_TOOL_NAMES = frozenset({"invoke_skill", "activate_skill"})
+_SKILL_TOOL_NAMES = _EXPLICIT_SKILL_TOOL_NAMES | {"skill", "skill_load"}
 
 # OpenHands legacy ACP artifacts render an invoke-skill *result* as a text block
 # that begins with the tool header (``Tool: invoke_skill``) and carries a
@@ -165,11 +160,8 @@ def is_skill_invocation_event(event: Mapping[str, Any]) -> bool:
     if kind not in _CONTENT_SNIFFABLE_KINDS:
         return False
 
-    # opencode and claude-agent-acp label the call simply ``skill``. That bare
-    # word is too generic to trust on a tool that already declares a real ACP
-    # kind, so unlike the explicit ``invoke_skill`` spellings above it is only
-    # honored for the unclassified kinds -- the same gate the content sniffing
-    # sits behind.
+    # A file or command can also be titled "skill" or "skill_load". Only
+    # trust these display titles when the tool has no more specific kind.
     if title in _SKILL_TOOL_NAMES:
         return True
 
