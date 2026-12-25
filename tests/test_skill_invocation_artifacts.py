@@ -7,6 +7,7 @@ from benchflow._utils.evaluation_results import (
     rollout_result_payload,
     skill_invocation_summary,
 )
+from benchflow.acp.session import ACPSession
 from benchflow.models import RolloutResult
 from benchflow.rollout import _build_rollout_result
 from benchflow.trajectories.metrics import count_skill_invocations
@@ -196,6 +197,45 @@ def test_skill_titled_tool_with_real_kind_is_not_a_skill_invocation() -> None:
     ]
 
     assert count_skill_invocations(trajectory) == 0
+
+
+def test_areal_skill_load_in_capture_and_rescan() -> None:
+    """Cover the ACP projection in AReaL-Harness commit e5a1c26c6af0."""
+    opening = {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "load-1",
+        "title": "skill_load",
+        "kind": "other",
+        "status": "in_progress",
+    }
+    session = ACPSession("test")
+    session.handle_update(opening)
+    session.handle_update(
+        {**opening, "sessionUpdate": "tool_call_update", "status": "completed"}
+    )
+    assert [call.kind for call in session.tool_calls] == ["skill"]
+
+    # Older exports retain the original ACP kind. A load is distinct from
+    # discovery and attachment reads, even in the same trajectory.
+    events = [
+        {"type": "tool_call", "kind": "other", "title": "skill_list"},
+        {"type": "tool_call", "kind": "other", "title": "skill_load"},
+        {"type": "tool_call", "kind": "other", "title": "skill_resource_read"},
+    ]
+    assert count_skill_invocations(events) == 1
+    assert (
+        count_skill_invocations([{"type": "tool_call", "tool_name": "skill_load"}]) == 1
+    )
+
+
+def test_skill_load_title_respects_declared_kind() -> None:
+    """Keep the PR #939 title guard for files and commands named skill_load."""
+    events = [
+        {"type": "tool_call", "kind": "read", "title": "skill_load"},
+        {"type": "tool_call", "kind": "execute", "title": "skill_load"},
+        {"type": "agent_message", "text": "skill_load"},
+    ]
+    assert count_skill_invocations(events) == 0
 
 
 def test_skill_invocation_count_accepts_opencode_export_appended_title() -> None:
