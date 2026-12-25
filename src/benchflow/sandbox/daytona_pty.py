@@ -167,14 +167,27 @@ def stamp_transient_transport[M: Callable[..., Coroutine[Any, Any, Any]]](fn: M)
     async def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return await fn(*args, **kwargs)
-        except TransientSandboxTransportError:
-            raise
         except Exception as exc:
-            stopped = _sandbox_stopped_error(exc)
-            if stopped is not None:
-                raise stopped from exc
-            if _is_daytona_transient_retry_error(exc):
-                raise TransientSandboxTransportError(describe_exception(exc)) from exc
-            raise
+            stamped = stamped_transport_error(exc)
+            if stamped is None:
+                raise
+            raise stamped from exc
 
     return cast(M, wrapper)
+
+
+def stamped_transport_error(exc: BaseException) -> BaseException | None:
+    """What :func:`stamp_transient_transport` raises in place of *exc*.
+
+    :class:`DaytonaSandboxStoppedError` when Daytona says the sandbox is not
+    running, :class:`TransientSandboxTransportError` for a transient
+    transport failure, else None: *exc* stands.
+    """
+    if isinstance(exc, TransientSandboxTransportError):
+        return None
+    stopped = _sandbox_stopped_error(exc)
+    if stopped is not None:
+        return stopped
+    if _is_daytona_transient_retry_error(exc):
+        return TransientSandboxTransportError(describe_exception(exc))
+    return None

@@ -33,6 +33,7 @@ from benchflow.sandbox._root_launch import (
     terminal_env,
     typed_root_prelude,
 )
+from benchflow.sandbox.daytona_pty import stamped_transport_error
 from benchflow.sandbox.process._base import (
     _ANSI_CSI_RE_BYTES,
     _ANSI_OSC_RE_BYTES,
@@ -780,6 +781,7 @@ class DaytonaPtyProcess(LiveProcess):
             # (PY8-PT-R8-8).
             pty_env.update(terminal_env(self._route))
 
+        launched = False
         try:
             self._pty = await self._sandbox.process.create_pty_session(
                 id=session_id,
@@ -935,10 +937,24 @@ class DaytonaPtyProcess(LiveProcess):
                     ) from e
             self._clear_startup_output()
             _transport.sent("Daytona", setup_exec_cmd)
+            launched = True
             await self._pty.send_input(setup_exec_cmd + "\n")
-        except Exception:
+        except Exception as exc:
             await self._cleanup_started_env_file()
             await self.close()
+            # Before the agent's launch line, nothing of the agent runs. The
+            # SDK's own transient error (a DaytonaConnectionTimeoutError on
+            # the env file's exec, a websocket that closed before it
+            # connected) is no ConnectionError, so connect_acp gave up on it
+            # and the trial ended as "other" (EN-1651). Stamped, it gets
+            # connect_acp's bounded retries, each on a new PTY with fresh
+            # staging names, and the last one reads as an infrastructure
+            # failure. A ConnectionError is retried already and keeps its
+            # diagnostic; after the launch line the agent may be running.
+            if not launched and not isinstance(exc, ConnectionError):
+                stamped = stamped_transport_error(exc)
+                if stamped is not None:
+                    raise stamped from exc
             raise
 
         logger.info("DaytonaPtyProcess: marker seen, agent starting")
